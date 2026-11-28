@@ -18,6 +18,12 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **prov**: proveedor del fix (`gps` / `fused` / `network`).
 - **telemetría** (*telemetry*): estado del device (batería, red/cobertura, uso/inventario de apps, integridad,
   pantalla). **Estado, no contenido privado.**
+- **muestra** (*sample*): lectura de estado del device en un instante (batería y red), con su ID de cliente y su
+  `ts`. Evitar: *lectura de telemetría*, *reporte*.
+- **retención** (*retention*): tiempo que el server conserva un fix o una muestra, contado desde su `ts`; por defecto
+  24 horas. Evitar: *caducidad*, *TTL*, *expiración*.
+- **purga** (*purge*): borrado, por el server, de los fixes y las muestras que superan la retención. Evitar:
+  *limpieza*, *cleanup*, *GC*.
 - **track / traza**: secuencia ordenada de fixes que dibuja el recorrido.
 - **última vez visto**: `últimoContacto`, cuándo se supo por última vez del device.
 
