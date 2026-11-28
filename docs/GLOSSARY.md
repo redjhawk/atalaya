@@ -19,6 +19,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **telemetría** (*telemetry*): estado del device (batería, red/cobertura, uso/inventario de apps, integridad,
   pantalla). **Estado, no contenido privado.**
 - **track / traza**: secuencia ordenada de fixes que dibuja el recorrido.
+- **estado del device** (*device status*): último contacto y última muestra (batería y red) de un device, como los
+  muestra el panel junto al mapa. El último contacto se guarda aparte de los fixes. Evitar *salud*, *health*,
+  *heartbeat* (que es una señal del device, no lo que muestra el panel).
 - **última vez visto**: `últimoContacto`, cuándo se supo por última vez del device.
 
 ## Protocolo
