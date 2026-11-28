@@ -1,0 +1,26 @@
+[
+  {
+    "file": "server/src/telemetry.rs",
+    "line": 309,
+    "category": "test",
+    "body": "Rule: factory-testing-rules, 'One logical assertion per test, and a name that says what behaviour it proves' and 'Write the expected value as a literal or a state you know'. The round-3 test `the_last_contact_only_moves_forward` (lines 260-316) proves two behaviours in one loop: a reception earlier than the stored last contact keeps the later value, and a NULL last contact takes the reception time. It picks the expected value with a branch on the loop variable (`let expected = if device == \"ahead\" { later } else { received[0] };`), so each iteration asserts something different and a failure does not say which behaviour broke. Suggested fix: split it into two tests with no loop and no branch, e.g. `a_reception_before_the_last_contact_keeps_it` (expects `Some(later)`) and `a_first_reception_sets_the_last_contact` (expects `Some(received[0])`), each enrolling one device.",
+    "axis": "standards",
+    "id": "R4-01"
+  },
+  {
+    "file": "server/src/telemetry.rs",
+    "line": 277,
+    "category": "simplify",
+    "body": "Smell: duplicated code. Both tests in the in-source `mod tests` repeat the same setup: a temp dir, `crate::open_database(&dir.path().join(\"atalaya.db\"))`, and `crate::device_router(pool.clone(), HeaderName::from_static(\"x-client-cert-sha256\"))` (lines 220-227 and 262-280). The request building (POST, content-type, fingerprint header, `VALID` body) is also repeated at lines 230-235 and 284-290, and it mirrors `common::fix_request` in server/tests/common/mod.rs. server/tests is locked for this round, so this module cannot use the shared helpers. Suggested fix: add a small `async fn setup() -> (TempDir, SqlitePool, Router)` and a `fn fix_request(device: &str, fingerprint: Option<&str>) -> Request<Body>` inside `mod tests`, and use them in both tests. R2-02 already tracks moving the module into server/tests.",
+    "axis": "standards",
+    "id": "R4-02"
+  },
+  {
+    "file": "server/src/telemetry.rs",
+    "line": 282,
+    "category": "nit",
+    "body": "Smell: mysterious name. The second fingerprint is built twice as `FP.replace('a', \"b\")` (lines 273 and 282), so the reader has to work out that it is a different, valid 64-hex value. server/tests/common/mod.rs names the same value `FP_B`. Suggested fix: declare `const FP_B: &str` with 64 'b' characters next to `FP` in `mod tests`, use it in both places, and drop the `.to_owned()` on `FP` in the loop.",
+    "axis": "standards",
+    "id": "R4-03"
+  }
+]
