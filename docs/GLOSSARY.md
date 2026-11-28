@@ -20,6 +20,17 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   pantalla). **Estado, no contenido privado.**
 - **track / traza**: secuencia ordenada de fixes que dibuja el recorrido.
 - **última vez visto**: `últimoContacto`, cuándo se supo por última vez del device.
+- **última posición**: el fix con el `ts` más alto del día seleccionado en el mapa. No es el último
+  contacto. Evitar *posición actual*, *último fix* a secas.
+- **día** (del mapa): día del calendario en la zona horaria del navegador, de 00:00 a 00:00 local.
+  Evitar *fecha UTC*, *jornada*.
+
+## Panel
+- **panel**: listener del server para la interfaz web, tras login interactivo en el edge. Evitar
+  *dashboard*, *admin*.
+- **persona del panel**: quien usa el panel en un navegador. Evitar *usuario*, *admin*.
+- **mapa** (*map*): página del panel de un device con su última posición y su traza del día
+  seleccionado. Evitar *vista*, *dashboard*.
 
 ## Protocolo
 - **comando** (*command*): orden del server al device (p. ej. `REQUEST_LOCATION`, `pm disable-user`).
