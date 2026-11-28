@@ -29,3 +29,15 @@ server/tests/telemetry.rs:120-122: replace the `while now_ms() < l1 + 5 { yield_
 ## R2-02 
 
 server/src/telemetry.rs:203-252: move the non-UTF-8 `{device}` case to server/tests/telemetry.rs next to the other identity-failure cases. Use `common::fix_request("%FF", fingerprint, VALID)`, `common::send` and `common::count_all_fixes`, split the `[None, Some(FP)]` loop into two tests, and delete the in-source module.
+
+## R4-01 
+
+server/src/telemetry.rs:256-316: split `the_last_contact_only_moves_forward` into two tests with no loop and no branch: `a_reception_before_the_last_contact_keeps_it` (enrol one device with `last_contact` in the future, expect `Some(later)`) and `a_first_reception_sets_the_last_contact` (enrol one device with NULL `last_contact`, expect `Some(received_at)`). Move them together with R2-02 if the module goes to server/tests/telemetry.rs.
+
+## R4-02 
+
+server/src/telemetry.rs:206-317: when doing R2-02, move these tests to server/tests/telemetry.rs and use `common` helpers (`fix_request`, `send`, setup) in place of the repeated setup. If the module stays in-source, add a local `setup()` and `fix_request()` inside `mod tests`.
+
+## R4-03 
+
+server/src/telemetry.rs:212, 273, 282: declare `const FP_B: &str` (64 'b' characters) next to `FP` in `mod tests`, use it in both places, and drop the `FP.to_owned()` in the loop. Moot if R2-02 moves the module to server/tests.

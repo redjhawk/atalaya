@@ -1,0 +1,29 @@
+[
+  {
+    "id": "R4-01",
+    "blocking": false,
+    "reason": "Accurate about the style: server/src/telemetry.rs:282-315 checks two behaviours in one loop and picks the expected value with a branch (309-313). The test still proves both cases. Going back to `SET last_contact = ?` fails the 'ahead' iteration, and dropping the `COALESCE` leaves NULL, which fails the 'fresh' iteration. So this is a readability and diagnosability problem, not a test that fails to prove its case.",
+    "followup": "note",
+    "consequence": "",
+    "title": "",
+    "todo": "server/src/telemetry.rs:256-316: split `the_last_contact_only_moves_forward` into two tests with no loop and no branch: `a_reception_before_the_last_contact_keeps_it` (enrol one device with `last_contact` in the future, expect `Some(later)`) and `a_first_reception_sets_the_last_contact` (enrol one device with NULL `last_contact`, expect `Some(received_at)`). Move them together with R2-02 if the module goes to server/tests/telemetry.rs."
+  },
+  {
+    "id": "R4-02",
+    "blocking": false,
+    "reason": "Confirmed: both in-source tests repeat the temp-db, `open_database` and `device_router` setup (220-227, 262-280) plus the request building that `common::fix_request` already offers. This is test-only duplication in a module that R2-02 already plans to move into server/tests, where the shared helpers exist.",
+    "followup": "note",
+    "consequence": "",
+    "title": "",
+    "todo": "server/src/telemetry.rs:206-317: when doing R2-02, move these tests to server/tests/telemetry.rs and use `common` helpers (`fix_request`, `send`, setup) in place of the repeated setup. If the module stays in-source, add a local `setup()` and `fix_request()` inside `mod tests`."
+  },
+  {
+    "id": "R4-03",
+    "blocking": false,
+    "reason": "Confirmed: `FP.replace('a', \"b\")` appears at lines 273 and 282 where server/tests/common/mod.rs names the same value `FP_B`. This is a naming nit with no effect on behaviour.",
+    "followup": "note",
+    "consequence": "",
+    "title": "",
+    "todo": "server/src/telemetry.rs:212, 273, 282: declare `const FP_B: &str` (64 'b' characters) next to `FP` in `mod tests`, use it in both places, and drop the `FP.to_owned()` in the loop. Moot if R2-02 moves the module to server/tests."
+  }
+]
