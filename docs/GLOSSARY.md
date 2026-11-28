@@ -24,6 +24,11 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 ## Protocolo
 - **comando** (*command*): orden del server al device (p. ej. `REQUEST_LOCATION`, `pm disable-user`).
 - **ack**: confirmación del device de que recibió o completó un comando.
+- **estado del comando** (*command status*): `pending` (pendiente, aún no entregado), `sent` (enviado
+  al device, sin ack), `ok` o `error` (según el ack). Evitar *queued*, *delivered*, *entregado*,
+  *done*, *failed*.
+- **forzar actualización** (*refresh*): petición desde el panel de un fix fresco; crea un comando
+  `REQUEST_LOCATION` pendiente, o devuelve el que ya lo está. Evitar *refresco*, *ping*, *locate*.
 - **cola offline**: reportes guardados en el device cuando no hay red, reenviados al reconectar
   (store-and-forward, con IDs de cliente para no duplicar).
 - **heartbeat**: señal ligera periódica para saber que el device sigue vivo.
