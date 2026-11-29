@@ -3,6 +3,8 @@
 pub mod cli;
 pub mod config;
 pub mod devices;
+pub mod locations;
+mod panel_assets;
 pub mod telemetry;
 
 use std::future::Future;
@@ -59,6 +61,9 @@ pub fn device_router(pool: SqlitePool, fingerprint_header: HeaderName) -> Router
 pub fn panel_router(pool: SqlitePool) -> Router {
     Router::new()
         .route("/healthz", get(health))
+        .route("/locations/{device}", get(locations::list))
+        .route("/map/{device}", get(panel_assets::map_page))
+        .route("/static/{*path}", get(panel_assets::asset))
         .with_state(pool)
 }
 

@@ -1,0 +1,87 @@
+//! The map page and the files it loads, compiled into the binary: copying the
+//! binary alone is enough to serve them. Served on the panel listener only.
+
+use axum::extract::Path;
+use axum::http::{HeaderName, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+
+const MAP_PAGE: &[u8] = include_bytes!("../static/map.html");
+
+const JS: &str = "text/javascript; charset=utf-8";
+const CSS: &str = "text/css; charset=utf-8";
+const PNG: &str = "image/png";
+
+/// `(path under /static/, content type, bytes)` of every served file.
+const ASSETS: &[(&str, &str, &[u8])] = &[
+    ("map.js", JS, include_bytes!("../static/map.js")),
+    ("map.css", CSS, include_bytes!("../static/map.css")),
+    (
+        "leaflet/leaflet.js",
+        JS,
+        include_bytes!("../static/leaflet/leaflet.js"),
+    ),
+    (
+        "leaflet/leaflet.css",
+        CSS,
+        include_bytes!("../static/leaflet/leaflet.css"),
+    ),
+    (
+        "leaflet/images/marker-icon.png",
+        PNG,
+        include_bytes!("../static/leaflet/images/marker-icon.png"),
+    ),
+    (
+        "leaflet/images/marker-icon-2x.png",
+        PNG,
+        include_bytes!("../static/leaflet/images/marker-icon-2x.png"),
+    ),
+    (
+        "leaflet/images/marker-shadow.png",
+        PNG,
+        include_bytes!("../static/leaflet/images/marker-shadow.png"),
+    ),
+    (
+        "leaflet/images/layers.png",
+        PNG,
+        include_bytes!("../static/leaflet/images/layers.png"),
+    ),
+    (
+        "leaflet/images/layers-2x.png",
+        PNG,
+        include_bytes!("../static/leaflet/images/layers-2x.png"),
+    ),
+];
+
+/// Scripts, styles and fetches from the panel only; images also from the
+/// OpenStreetMap tile server. Inline styles are allowed for the markup
+/// Leaflet inserts; the page has no inline script or `<style>`.
+const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; \
+    style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; \
+    connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/// The same page for every device: the script reads the id from the URL.
+pub async fn map_page(Path(_device): Path<String>) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+            (header::CONTENT_SECURITY_POLICY, CONTENT_SECURITY_POLICY),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ],
+        MAP_PAGE,
+    )
+        .into_response()
+}
+
+/// An embedded file by its exact path; anything else is `404`.
+pub async fn asset(Path(path): Path<String>) -> Response {
+    let Some((_, content_type, bytes)) = ASSETS.iter().find(|(name, _, _)| *name == path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let headers: [(HeaderName, &str); 3] = [
+        (header::CONTENT_TYPE, content_type),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::CACHE_CONTROL, "no-cache"),
+    ];
+    (headers, *bytes).into_response()
+}
