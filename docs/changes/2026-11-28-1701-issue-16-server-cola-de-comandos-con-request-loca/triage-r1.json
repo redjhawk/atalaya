@@ -1,0 +1,23 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "TC-029 is implemented exactly as the test case specifies (pool closed before the requests), so the test proves its case. The code meets FR-COMMAND-022 by inspection: `deliver` and `apply` commit before the response is built, and a failed step drops the transaction, which rolls back. A failure induced inside the transaction (busy lock or dropped table) would also hit before any write, so the suggested test would add little over the current one.",
+    "followup": "note",
+    "todo": "**Problem:** TC-029 (`server/tests/commands.rs:523`) closes the pool, so query and ack fail in `identity::authenticate` and never reach the transaction in `commands::deliver` / `commands::apply` (`server/src/commands.rs:223`, `:291`). The 'no partial change' half of FR-COMMAND-022 is shown by code inspection, not by the test.\n\n**Suggested work:** if a later change touches the delivery path, add a test case where authentication succeeds and the failure happens inside the transaction (for example, another connection holds a write lock past the busy timeout), then check the command is still `pending`."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Correct: this diff adds `identity::still_enrolled` for the in-transaction re-check, but `telemetry::store` (server/src/telemetry.rs:90-97) keeps its own copy of the same query and `receive` splits `Identity` back into two strings (line 58). The behaviour is the same, so this is duplication, not a bug.",
+    "followup": "note",
+    "todo": "**Problem:** `telemetry::store` repeats the `SELECT 1 FROM devices WHERE id = ? AND fingerprint = ?` check that `identity::still_enrolled` now provides, and `receive` destructures `Identity` into `(device, fingerprint)` (`server/src/telemetry.rs:58`, `:80-98`).\n\n**Suggested work:** make `store` take `&Identity`, call `still_enrolled(&mut tx, identity)` in place of the inline query, and bind `&identity.device` in the inserts, as `commands::deliver` and `commands::apply` do."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Correct but minor: the column list `id, type, status, created_at` that `Command::from_row` relies on appears in three queries (server/src/commands.rs:165, 233, 301). All three are in one file next to each other, and a missing column fails as a decode error that the tests would catch.",
+    "followup": "note",
+    "todo": "**Problem:** the column list read by `Command::from_row` is written out in three SQL strings in `server/src/commands.rs` (lines 165, 233, 301).\n\n**Suggested work:** define `const COMMAND_COLUMNS` next to `Command::from_row` and build the queries from it, or name the three dependent queries in the `from_row` doc comment."
+  }
+]

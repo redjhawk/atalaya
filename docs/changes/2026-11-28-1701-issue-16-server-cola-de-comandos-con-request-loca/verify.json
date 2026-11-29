@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"step": "1. Desde el panel, la persona fuerza la actualización de ese device. Observa que se ha creado un comando REQUEST_LOCATION en estado pendiente, con su id.", "status": "pass", "observed": "POST :8081/locations/verify-phone/refresh -> 201 application/json {\"id\":1,\"type\":\"REQUEST_LOCATION\",\"status\":\"pending\",\"created_at\":1795979317315}"},
+    {"step": "2. Fuerza la actualización otra vez. Observa el mismo comando, con el mismo id, todavía pendiente: no se ha creado un segundo.", "status": "pass", "observed": "Second POST -> 200 with the identical body (id 1, pending, same created_at). Before step 3, a query with an unknown fingerprint and one with no header both got 401 'unauthorized', and an ack of id 1 while pending got 409 'status conflict'. None of them changed the command (step 3 still delivered it)."},
+    {"step": "3. El device, presentándose con su huella, consulta sus comandos. Observa en la lista ese único comando REQUEST_LOCATION, ahora en estado enviado.", "status": "pass", "observed": "GET :8080/commands/verify-phone with the enrolled fingerprint -> 200 {\"commands\":[{\"id\":1,\"type\":\"REQUEST_LOCATION\",\"status\":\"sent\",\"created_at\":1795979317315}]}"},
+    {"step": "4. El device vuelve a consultar. Observa una lista vacía.", "status": "pass", "observed": "GET again -> 200 {\"commands\":[]}"},
+    {"step": "5. El device confirma el comando con un ack ok. Observa el comando en estado ok.", "status": "pass", "observed": "POST :8080/commands/verify-phone/ack {\"id\":1,\"status\":\"ok\"} -> 200 {\"id\":1,\"type\":\"REQUEST_LOCATION\",\"status\":\"ok\",...}. Before that: string id -> 400 'invalid ack', unknown fingerprint -> 401, unknown id 999 -> 404 'command not found'. Afterwards: a repeated ok ack -> 200 (retry), an error ack -> 409 'status conflict'."},
+    {"step": "6. Desde el panel, la persona fuerza la actualización de nuevo. Observa un comando pendiente nuevo, con un id distinto del anterior.", "status": "pass", "observed": "POST :8081/locations/verify-phone/refresh -> 201 {\"id\":2,\"type\":\"REQUEST_LOCATION\",\"status\":\"pending\",\"created_at\":1795979346500}"}
+  ],
+  "findings": [
+    {"blocking": false, "body": "Extra checks matched server/README.md. On the panel listener, GET /commands/verify-phone -> 404. On the device listener, POST /locations/verify-phone/refresh -> 404. Refresh for an unknown device -> 404 'device not found'. GET /commands/other-phone with verify-phone's fingerprint -> 401. Only one device is enrolled, so the case of one enrolled device trying to read another enrolled device's commands could not be tested live. The system log has no errors, warnings or panics."}
+  ]
+}
