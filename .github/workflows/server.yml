@@ -33,11 +33,11 @@ jobs:
         env:
           BASE: origin/${{ github.base_ref }}
         run: |
-          latest=$(git ls-tree --name-only "$BASE" migrations/ | xargs -rn1 basename | sort | tail -n1)
-          added=$(git diff --name-only --diff-filter=A "$BASE"...HEAD -- migrations/ | xargs -rn1 basename | sort)
+          latest=$(git ls-tree --name-only "$BASE" migrations/ | grep '\.sql$' | xargs -rn1 basename | sort | tail -n1)
+          added=$(git diff --name-only --diff-filter=A "$BASE"...HEAD -- migrations/ | grep '\.sql$' | xargs -rn1 basename | sort)
           status=0
           for m in $added; do
-            if [[ ! "$m" > "$latest" ]]; then
+            if (( 10#${m%%_*} <= 10#${latest%%_*} )); then
               echo "::error file=server/migrations/$m::$m must sort after $latest, the newest migration on the base branch"
               status=1
             fi
