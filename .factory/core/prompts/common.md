@@ -9,4 +9,5 @@ Rules for every stage:
 - Use the domain terms of the glossary (run context) when it exists. Respect the decision records (ADRs) in the area you touch.
 - Keep IDs stable: `FR-<SUBJECT>-NNN` requirements, `UC-<SUBJECT>-NNN` use cases, `TC-NNN` test cases. Existing IDs keep their numbers.
 - File deletion goes through a list: write the paths (relative to the repository root, one per line) to `<change folder>/delete.txt`, and the pipeline deletes after your run those your stage may edit. `rm` and `git rm` are refused; that is expected and never a reason to write `blocked.md`.
+- You are already at the repository root. Run commands from there, without `cd` or `git -C`, and read files with the Read, Glob and Grep tools, not `cat`, `ls` or `sed`: only the commands your stage allows run, and a command that starts with `cd` is refused.
 - Write in English, concisely. Choose the simplest design that satisfies the specification, and keep the change to what the issue asks.

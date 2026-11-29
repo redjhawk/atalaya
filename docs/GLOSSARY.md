@@ -18,6 +18,12 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **prov**: proveedor del fix (`gps` / `fused` / `network`).
 - **telemetría** (*telemetry*): estado del device (batería, red/cobertura, uso/inventario de apps, integridad,
   pantalla). **Estado, no contenido privado.**
+- **muestra** (*sample*): lectura de estado del device en un instante (batería y red), con su ID de cliente y su
+  `ts`. Evitar: *lectura de telemetría*, *reporte*.
+- **ID de cliente** (*client ID*, campo `id`): identificador que el device genera para cada fix y cada muestra; el
+  server lo usa para no guardar dos veces un reenvío. Evitar: *ID de mensaje*, *clave de idempotencia*.
+- **lote** (*batch*): cuerpo de un `POST /telemetry/{device}` con varios fixes y muestras. Evitar: *paquete*,
+  *bulk*.
 - **track / traza**: secuencia ordenada de fixes que dibuja el recorrido.
 - **última vez visto**: `últimoContacto`, cuándo se supo por última vez del device.
 - **última posición**: el fix con el `ts` más alto del día seleccionado en el mapa. No es el último
@@ -31,6 +37,19 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **persona del panel**: quien usa el panel en un navegador. Evitar *usuario*, *admin*.
 - **mapa** (*map*): página del panel de un device con su última posición y su traza del día
   seleccionado. Evitar *vista*, *dashboard*.
+
+## Identidad y acceso
+- **operador** (*operator*): la persona que administra el server y despliega el device. Evitar
+  *admin*, *usuario*.
+- **huella** (*fingerprint*): SHA-256 del certificado de cliente del device, 64 caracteres hex en
+  minúsculas; identifica al device (ADR 0003). No es un secreto. Evitar *token*, *clave*, *hash*.
+- **alta** (*enrolment*): registro manual de un device en el server con id, nombre y huella, por línea
+  de comandos. Evitar *registro*, *signup*, *provisioning*.
+- **revocar** (*revoke*): dejar un device sin huella; sus peticiones se rechazan hasta asignarle otra.
+- **device API**: listener del server para el device, tras mTLS en el edge; el único donde se confía
+  en la cabecera de huella.
+- **panel**: listener del server para la interfaz web, tras login interactivo. Evitar *dashboard*,
+  *admin*.
 
 ## Protocolo
 - **comando** (*command*): orden del server al device (p. ej. `REQUEST_LOCATION`, `pm disable-user`).

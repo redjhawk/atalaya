@@ -14,7 +14,7 @@ The release target is `x86_64-unknown-linux-musl` for the T310.
 
 ## Current state
 
-The server starts, creates and migrates its SQLite database, and answers a health check. It serves no device or panel functionality yet.
+The server starts, creates and migrates its SQLite database, and answers a health check. The operator enrols a device from the command line, and the enrolled device stores batches of fixes and battery and network samples through `POST /telemetry/{device}`, without duplicates on a resend, authenticated by its certificate fingerprint (ADR 0003). The panel serves nothing but its health check yet.
 
 It runs two listeners, both on the loopback interface only:
 
@@ -25,6 +25,82 @@ They are separate because the certificate fingerprint header is only trusted on 
 
 `GET /healthz` on either listener returns `200` when the database answers a query and `503` when it does not.
 
+## Device enrolment
+
+Enrolment is manual and on site: there is no enrolment route on any listener. The same binary, with arguments, changes the database at `ATALAYA_DATABASE_PATH` (created and migrated when missing) and exits; it never opens a listener. A running server sees the change on its next request, without a restart.
+
+```sh
+atalaya-server device add phone-1 "Móvil de ejemplo" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+atalaya-server device set-fingerprint phone-1 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+atalaya-server device revoke phone-1
+```
+
+- **id**: 1 to 64 characters `a-z`, `0-9` or `-`, not starting with `-`.
+- **name**: 1 to 100 characters, not only spaces.
+- **fingerprint**: the SHA-256 of the client certificate, 64 hex digits without separators. Stored lowercase, the form the edge forwards. One fingerprint belongs to one device; a revoked one is free again.
+
+`set-fingerprint` and `revoke` keep the device's name, fixes and last contact. A revoked device is rejected until it gets a fingerprint again.
+
+Exit codes: `0` with one confirmation line on stdout; `2` for wrong arguments (the usage is printed) or invalid values; `1` for an existing id, an unknown id, a fingerprint taken by another device, or a configuration or database error.
+
+## Telemetry intake: POST /telemetry/{device}
+
+Device listener only; the panel has no telemetry route (`404`). This section is the contract the locator follows to empty its offline queue. The body is a batch with two lists, `fixes` and `samples`; an absent list is an empty one. Every item carries an `id` chosen by the device.
+
+```json
+{
+  "fixes": [
+    { "id": "fix-0001", "lat": 40.0, "lon": -3.0, "acc": 12.5, "ts": 1700000000000, "prov": "gps" }
+  ],
+  "samples": [
+    {
+      "id": "sample-0001",
+      "ts": 1700000000000,
+      "battery": { "level": 72, "charging": false },
+      "network": { "type": "mobile", "signal": -90 }
+    }
+  ]
+}
+```
+
+The values of the example are fake.
+
+| Field | Rule |
+| --- | --- |
+| `fixes`, `samples` | Lists of 0 to 500 items each. Optional, but the batch has at least one fix or one sample. |
+| `id` (fix and sample) | 1 to 64 characters `A-Z`, `a-z`, `0-9`, `-` or `_`. Case-sensitive. Not repeated within the same list. |
+| `lat` | Number in [-90, 90]. |
+| `lon` | Number in [-180, 180]. |
+| `acc` | Number ≥ 0, metres. |
+| `ts` (fix and sample) | Integer > 0: Unix ms, device clock, when the reading was taken. |
+| `prov` | `gps`, `fused` or `network`. |
+| `battery` | Object with `level`, an integer in [0, 100] (percent), and `charging`, `true` or `false`. |
+| `network` | Object with `type`: `wifi`, `mobile` or `none`; and `signal`, an integer in [-150, 0] dBm, optional with `wifi` and `mobile`. With `none`, `signal` must be absent: a `null` counts as present. |
+
+Every field is required unless the table says otherwise. Unknown fields, at any level, are ignored and not stored. The body is at most 1 MiB.
+
+Idempotency: an `id` already received for the device is not stored again and keeps its first values and reception time; fix ids and sample ids are independent of each other, and each device has its own. They stay known after a fingerprint change or a restart. A batch whose ids were partly received stores only the new ones.
+
+| Status | When |
+| --- | --- |
+| `200` | The fingerprint header is exactly the one enrolled for `{device}` and the batch is valid. New items are stored with the reception time, which also becomes the device's last contact. The body is `{"fixes":[…],"samples":[…]}` (`application/json`): every `id` of the batch in request order, new and already received alike; drop them from the queue. An identical batch gets an identical body. |
+| `400` | Right fingerprint, but the body is not valid: not JSON, over 1 MiB, no items, a repeated `id` or a broken rule. The text body is `invalid batch: <first problem>`, naming the field with its position, as in `fixes[1].lat`. |
+| `401` | No header, unknown fingerprint, another device's fingerprint, unknown or revoked device. Always the same body, and checked before the body. |
+| `503` | The database fails; nothing of the batch is stored. |
+
+A rejected request stores nothing of the batch and leaves the last contact unchanged.
+
+- A `401` or `503` batch may be resent unchanged later.
+- A `400` batch must not be resent: the same body is always rejected with the same message, so drop it from the queue.
+
+## Schema
+
+Migrations in `migrations/`, applied on startup and by every subcommand:
+
+- `devices`: `id`, `name`, `fingerprint` (unique, lowercase, `NULL` when revoked), `last_contact` (Unix ms, `NULL` until the first fix).
+- `fixes`: `device_id`, `client_id` (the device's `id`, unique per device; `NULL` on fixes stored before batches), `lat`, `lon`, `acc`, `ts` (device clock), `prov`, `received_at` (server clock).
+- `samples`: `device_id`, `client_id` (unique per device), `ts` (device clock), `battery_level`, `battery_charging`, `network_type`, `network_signal` (dBm, `NULL` when absent), `received_at` (server clock).
+
 ## Configuration
 
 Environment variables, all optional:
@@ -34,7 +110,7 @@ Environment variables, all optional:
 | `ATALAYA_DEVICE_PORT` | `8080` | Port of the device API listener. |
 | `ATALAYA_PANEL_PORT` | `8081` | Port of the panel listener. |
 | `ATALAYA_DATABASE_PATH` | `atalaya.db` | SQLite file. Created on startup when missing. |
-| `ATALAYA_FINGERPRINT_HEADER` | `x-client-cert-sha256` | Request header carrying the client certificate fingerprint. Read, not used yet. |
+| `ATALAYA_FINGERPRINT_HEADER` | `x-client-cert-sha256` | Request header carrying the client certificate fingerprint, read on the device listener only. |
 
 The server exits with an error message when a value is invalid.
 
@@ -62,4 +138,4 @@ The server stops cleanly on Ctrl-C or `SIGTERM`.
 
 ## Tests
 
-Tests exercise public behavior at the HTTP boundary: the routers run in process against a temporary SQLite database, and a request goes in. New tests follow `tests/health.rs`. Schema changes go in `migrations/` as `<version>_<name>.sql` files and are applied on startup.
+Tests exercise public behavior at the HTTP boundary and the command line: the routers run in process against a temporary SQLite database, the CLI runs as a child process on the same file, and the end-to-end cases run the whole server over TCP. Shared helpers are in `tests/common/mod.rs`. Schema changes go in `migrations/` as `<version>_<name>.sql` files and are applied on startup.

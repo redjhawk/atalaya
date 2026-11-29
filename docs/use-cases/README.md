@@ -2,6 +2,26 @@
 
 Un fichero por caso de uso, agrupados por subject. Cada caso cita los requisitos `FR-` que cubre.
 
+## device-enrolment
+
+- [UC-ENROL-001 Dar de alta un device](device-enrolment/UC-ENROL-001-dar-de-alta-un-device.md)
+- [UC-ENROL-002 Sustituir la huella de un device](device-enrolment/UC-ENROL-002-sustituir-la-huella.md)
+- [UC-ENROL-003 Revocar la huella de un device](device-enrolment/UC-ENROL-003-revocar-la-huella.md)
+- [UC-ENROL-004 Arrancar el server](device-enrolment/UC-ENROL-004-arrancar-el-server.md)
+
+## telemetry-intake
+
+- [UC-TELEMETRY-001 Enviar un fix](telemetry-intake/UC-TELEMETRY-001-enviar-un-fix.md)
+- [UC-TELEMETRY-002 Enviar un fix al panel](telemetry-intake/UC-TELEMETRY-002-enviar-un-fix-al-panel.md)
+
+## telemetry-batch
+
+Especificación: [telemetry-batch](../specifications/telemetry-batch/functional.md).
+
+- [UC-TELEMETRY-BATCH-001](telemetry-batch/UC-TELEMETRY-BATCH-001-enviar-lote.md): el device envía un lote de fixes y muestras; éxito, rechazo y `503`.
+- [UC-TELEMETRY-BATCH-002](telemetry-batch/UC-TELEMETRY-BATCH-002-reenviar-lote-tras-ack-perdido.md): el device reenvía un lote tras perder el ack, completo o en parte, sin duplicar.
+- [UC-TELEMETRY-BATCH-003](telemetry-batch/UC-TELEMETRY-BATCH-003-consultar-contrato-del-lote.md): el desarrollador del locator consulta el contrato del lote en `server/README.md`.
+
 ## Mapa del panel (`location-map`)
 
 Especificación: `docs/specifications/location-map/functional.md`.

@@ -12,14 +12,15 @@ The documentation root is `FACTORY_DOCS` in `.factory/config.sh` (`docs` by defa
 
 ## Decision record
 
-1. Finish this sentence with a concrete mistake: "Without this record, a competent agent would …". Then check that neither the compiler, the tests nor the code itself would stop that mistake. If you cannot finish it, or something else already stops the mistake, there is nothing to record: say so and stop. If the decision concerns a single place in the code, propose a comment there instead.
+1. Describe the design consequence: state what a future contributor would wrongly change or assume if the context were missing. A record earns its place only when that consequence is concrete, survives review tools and tests, and would cost meaningful work to undo. When no such consequence exists, stop; put a one-place rule in the nearest source comment instead.
 2. Take the next free number in `<docs>/adr/` (create the folder on the first record).
-3. Write one paragraph that starts with the sentence from step 1, then states the decision and why. Add the measurement or fact that ruled out an alternative when there is one. Add `Status: superseded by NNNN` to an older record this one replaces, rather than deleting it.
+3. Write one dense paragraph. Open with `Design consequence:` and name the incorrect future change or assumption. Continue with `Decision:`, `Reason:` and, when a measurement removed an alternative, `Evidence:`. Mark an older record as `Status: superseded by NNNN` instead of deleting it.
 
 ```md
 # <Short title of the decision>
 
-Without this record, a competent agent would <mistake>. We <decision> because <reason>; <the fact that ruled out the alternative>.
+**Design consequence:** A future contributor may <incorrect change or assumption>.
+**Decision:** We <choice>.<Optional reason and evidence>.
 ```
 
 ## Glossary term
