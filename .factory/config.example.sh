@@ -36,7 +36,9 @@ FACTORY_SENSITIVE_PATTERN='^(deploy/|infra/|Dockerfile$)'
 # ---- stages ----
 # FACTORY_SKIP_STAGES="usecases techspec"   # optional stages: usecases, techspec, verify
 # FACTORY_SKILL_DIRS=".agents/skills .claude/skills project-skills skills"   # where the project's skills live (read, never edited)
+# FACTORY_SKILL_EXCLUDE="grilling prototype"   # skills to leave out of the agents' prompts (user-invoked ones always are)
 # FACTORY_LOG_NOISE='^\[WebServer\]'        # gate output lines to hide in issue comments (regex)
+# FACTORY_LIMIT_PATTERN='RESOURCE_EXHAUSTED|my-gateway: budget spent'   # more account-limit messages (regex), added to .factory/core/limits.tsv
 
 # ---- commands (bash functions) ----
 
@@ -54,7 +56,8 @@ project_tests() { npm test && npm run build; }
 
 # ---- verify stage: an agent drives the feature path on the running system ----
 # Define project_start to enable it. It runs in the background, without credentials, and is stopped afterwards.
-# project_start() { npm run build && PORT=4173 npm run preview; }
-# project_ready() { curl -fs http://localhost:4173 >/dev/null; }
+# project_start() { npm run build && PORT=4173 npm run preview; }   # in the foreground, or one that returns (docker compose up -d)
+# project_ready() { curl -fs http://localhost:4173 >/dev/null; }    # polled until it succeeds (FACTORY_VERIFY_WAIT checks, 2 s apart)
+# project_stop() { docker compose down; }                           # only for a system that project_start left running elsewhere
 # FACTORY_VERIFY_URL=http://localhost:4173
 # FACTORY_VERIFY_COMMANDS=("Bash(npx playwright-cli:*)" "Bash(curl:*)")

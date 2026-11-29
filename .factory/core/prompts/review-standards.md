@@ -11,4 +11,4 @@ A documented repository standard always wins over the baseline: where the reposi
 
 Write a JSON array to the file named in the run context (`[]` when there is nothing to say). Each element:
 `{"file": "<path in the diff>", "line": <line number in the new version, on a changed line>, "category": "standard|simplify|readability|test|nit", "body": "<the rule or smell, the hunk, and a suggested fix>"}`
-Write only the file; no other output is used.
+Write the file with the Write tool, and nothing else is needed. If the write is refused, end your answer with the same array in a ```json block: the factory reads it from there.
