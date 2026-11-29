@@ -5,7 +5,7 @@
 //
 //   usage-limit                               after the reset (resets_at in the stop marker)
 //   error, crash, merge-failed                after 15, 30, 45 minutes; at most 3 times per stage and round
-//   base-bug                                  when the issue it waits for is closed
+//   base-bug, waiting-issue                   when the issue it waits for is closed
 //   an owner comment that started no run      15 minutes after the comment
 //
 // Technical stops that a relaunch does not cure are repaired: a failed gate, a blocked environment, and the
@@ -173,7 +173,7 @@ export function decide(s) {
     if (now < until) return none(`usage limit until ${iso(until)}`, true, { limitUntil: until });
     return relaunch(reason, progress, false, 'the usage limit has reset');
   }
-  if (reason === 'base-bug') {
+  if (reason === 'base-bug' || reason === 'waiting-issue') {
     if (s.blockers?.[m.waiting_on] !== 'CLOSED') return none(`waiting for #${m.waiting_on}`, true);
     return counted(since, `#${m.waiting_on} is closed`);
   }
@@ -453,6 +453,7 @@ function relaunchText(d) {
     case 'owner-comment': return 'Your last comment started no factory run: the supervisor starts one now.';
     case 'usage-limit': return 'The Claude usage limit has reset: the supervisor resumes the factory.';
     case 'base-bug': return `${d.why}: the supervisor resumes the factory, which merges the base branch before implementing.`;
+    case 'waiting-issue': return `${d.why}: the supervisor resumes the factory, which merges the base branch, with that change, before the stage runs again.`;
     case 'not-started': return `No factory run started on this issue: the supervisor starts one (attempt ${d.attempt} of ${DEFAULTS.maxRetries}).`;
     default: {
       const [stage, round] = d.progress.split('/');
