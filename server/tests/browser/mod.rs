@@ -302,7 +302,69 @@ pub enum Rule {
 #[derive(Debug, Clone)]
 pub struct Seen {
     pub url: String,
+    pub method: String,
     pub resource_type: String,
+    /// When the browser paused it.
+    pub at: Instant,
+}
+
+/// Reads the «Actualizar ahora» button and its indicator.
+const REFRESH_SNAPSHOT: &str = r#"(() => {
+  const button = document.getElementById('refresh');
+  const status = document.getElementById('refresh-status');
+  const shown = el => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return !el.closest('[hidden]') && style.display !== 'none' &&
+      style.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+  };
+  const inView = el => {
+    if (!shown(el)) return false;
+    const r = el.getBoundingClientRect();
+    return r.left >= -0.5 && r.right <= innerWidth + 0.5 && r.top < innerHeight && r.bottom > 0;
+  };
+  return {
+    buttonPresent: !!button,
+    buttonText: button ? button.textContent.trim() : '',
+    buttonShown: shown(button),
+    buttonInView: inView(button),
+    buttonDisabled: button ? button.disabled : false,
+    state: status ? (status.dataset.state ?? null) : null,
+    text: status ? status.textContent.trim() : '',
+    statusShown: shown(status),
+    scrollWidth: document.documentElement ? document.documentElement.scrollWidth : 0,
+    innerWidth: innerWidth,
+  };
+})()"#;
+
+/// What the «Actualizar ahora» button and its indicator show at one moment.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshView {
+    pub button_present: bool,
+    pub button_text: String,
+    pub button_shown: bool,
+    pub button_in_view: bool,
+    pub button_disabled: bool,
+    /// `data-state` of `#refresh-status`.
+    pub state: Option<String>,
+    /// The text of `#refresh-status`.
+    pub text: String,
+    pub status_shown: bool,
+    pub scroll_width: f64,
+    pub inner_width: f64,
+}
+
+impl RefreshView {
+    pub fn is(&self, state: &str) -> bool {
+        self.state.as_deref() == Some(state)
+    }
+
+    /// The button is shown and can be pressed.
+    pub fn usable(&self) -> bool {
+        self.button_shown && !self.button_disabled
+    }
 }
 
 /// A paused `/locations/` request.
@@ -435,6 +497,86 @@ impl Browser {
                 host == self.panel_host && path.starts_with(prefix)
             })
             .count()
+    }
+
+    /// The requests the page made to the panel with `method` and exactly
+    /// `path` (query included).
+    pub fn requests(&self, method: &str, path: &str) -> Vec<Seen> {
+        self.seen
+            .iter()
+            .filter(|seen| {
+                let (host, seen_path) = host_and_path(&seen.url);
+                host == self.panel_host && seen.method == method && seen_path == path
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Emulates the browser going offline (`true`) or back online.
+    pub fn set_offline(&mut self, offline: bool) {
+        self.call(
+            "Network.emulateNetworkConditions",
+            json!({
+                "offline": offline, "latency": 0,
+                "downloadThroughput": -1, "uploadThroughput": -1,
+            }),
+        );
+    }
+
+    /// Reloads the page.
+    pub fn reload(&mut self) {
+        self.call("Page.reload", json!({}));
+    }
+
+    /// What the «Actualizar ahora» button and its indicator show now; `None`
+    /// before the page has loaded.
+    pub fn refresh_view(&mut self) -> Option<RefreshView> {
+        let value = self.eval(REFRESH_SNAPSHOT)?;
+        serde_json::from_value(value).ok()
+    }
+
+    /// Polls every 50 ms until `done` holds for the refresh view, failing
+    /// after `deadline`.
+    pub fn wait_refresh_for(
+        &mut self,
+        what: &str,
+        deadline: Duration,
+        done: impl Fn(&RefreshView) -> bool,
+    ) -> RefreshView {
+        let deadline = Instant::now() + deadline;
+        let mut last = None;
+        loop {
+            if let Some(view) = self.refresh_view() {
+                if done(&view) {
+                    return view;
+                }
+                last = Some(view);
+            }
+            if Instant::now() >= deadline {
+                panic!("the refresh indicator never showed {what}; last view: {last:#?}");
+            }
+            self.pump(Duration::from_millis(50));
+        }
+    }
+
+    /// Waits up to `PAGE_DEADLINE` until the indicator is in `state`.
+    pub fn wait_refresh(&mut self, state: &str) -> RefreshView {
+        self.wait_refresh_for(&format!("state {state}"), PAGE_DEADLINE, |view| {
+            view.is(state)
+        })
+    }
+
+    /// Polls the page for `duration`, returning every view seen.
+    pub fn watch(&mut self, duration: Duration) -> Vec<(View, RefreshView)> {
+        let deadline = Instant::now() + duration;
+        let mut views = Vec::new();
+        while Instant::now() < deadline {
+            if let (Some(view), Some(refresh)) = (self.view(), self.refresh_view()) {
+                views.push((view, refresh));
+            }
+            self.pump(Duration::from_millis(250));
+        }
+        views
     }
 
     fn start(panel_port: u16) -> Self {
@@ -655,10 +797,15 @@ impl Browser {
             .to_string();
         self.seen.push(Seen {
             url: url.clone(),
+            method: params["request"]["method"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
             resource_type: params["resourceType"]
                 .as_str()
                 .unwrap_or_default()
                 .to_string(),
+            at: Instant::now(),
         });
         let (host, path) = host_and_path(&url);
         let routed = self
@@ -885,6 +1032,13 @@ impl Browser {
     /// Presses Tab until the element with `id` has the focus (at most 20
     /// times), then Enter: the control is used with the keyboard only.
     pub fn press_with_keyboard(&mut self, id: &str) {
+        self.tab_to(id);
+        self.press_enter();
+    }
+
+    /// Presses Tab until the element with `id` has the focus; fails after 20
+    /// presses.
+    pub fn tab_to(&mut self, id: &str) {
         let focused = |browser: &mut Self| {
             browser.eval("document.activeElement ? document.activeElement.id : ''")
                 == Some(Value::from(id))
@@ -895,6 +1049,26 @@ impl Browser {
             self.key("Tab", 9, None);
             presses += 1;
         }
+    }
+
+    /// Presses Enter on the focused element.
+    pub fn press_enter(&mut self) {
         self.key("Enter", 13, Some("\r"));
+    }
+
+    /// Presses Space on the focused element.
+    pub fn press_space(&mut self) {
+        let down = json!({
+            "type": "keyDown", "key": " ", "code": "Space", "text": " ",
+            "windowsVirtualKeyCode": 32, "nativeVirtualKeyCode": 32,
+        });
+        self.call("Input.dispatchKeyEvent", down);
+        self.call(
+            "Input.dispatchKeyEvent",
+            json!({
+                "type": "keyUp", "key": " ", "code": "Space",
+                "windowsVirtualKeyCode": 32, "nativeVirtualKeyCode": 32,
+            }),
+        );
     }
 }

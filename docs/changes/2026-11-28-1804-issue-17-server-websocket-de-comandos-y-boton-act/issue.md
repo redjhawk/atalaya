@@ -1,4 +1,4 @@
-# Issue #17 Server: WebSocket de comandos y botón «actualizar ahora»
+# Issue #17 [#2] Server: WebSocket de comandos y botón «actualizar ahora»
 
 ## Parent
 

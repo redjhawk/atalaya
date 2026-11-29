@@ -1,6 +1,7 @@
 //! Atalaya server: the device API and the panel, on two separate listeners.
 
 pub mod cli;
+pub mod command_connection;
 pub mod commands;
 pub mod config;
 pub mod devices;
@@ -24,8 +25,25 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
+pub use command_connection::{Connections, KeepAlive};
 pub use config::{Config, ConfigError};
 use identity::DeviceState;
+
+/// Both routers of one server, sharing one registry of command connections.
+pub struct Routers {
+    pub device: Router,
+    pub panel: Router,
+    pub connections: Connections,
+}
+
+/// Stub: the routers do not share the registry yet.
+pub fn routers(pool: SqlitePool, fingerprint_header: HeaderName, keep_alive: KeepAlive) -> Routers {
+    Routers {
+        device: device_router(pool.clone(), fingerprint_header),
+        panel: panel_router(pool),
+        connections: Connections::new(keep_alive),
+    }
+}
 
 /// Opens the SQLite database, creating the file when missing, and applies
 /// every pending migration. A writer waits up to five seconds for another
