@@ -1,4 +1,4 @@
-# Issue #15 Server: estado del device en el panel (batería, cobertura, última vez visto)
+# Issue #15 [#2] Server: estado del device en el panel (batería, cobertura, última vez visto)
 
 ## Parent
 
