@@ -6,7 +6,9 @@ Implement the change so that every test passes, following the functional and tec
 - When you cannot finish for a reason outside this change, write it to `<change folder>/blocked.md` and stop. The first line names the category, because the factory acts on it:
   - `Category: environment`: a command does not run (missing tool, Bash unavailable, sandbox error).
   - `Category: base-branch`: tests that are not in `tests.lock` fail, and the failure does not come from this change. List each failing test and its error, and explain why this change cannot cause it. The factory runs the whole suite on the base branch: if it fails there too, a fix goes to the base branch first and this stage resumes after it; if it passes there, the failures come from your change and you get them back to fix.
+  - `Category: dependency`: the change needs a dependency the project does not have yet, or a different version of one. Dependency manifests belong to the owner. Name the package, the version and what in the specification needs it; say what you tried with the dependencies the project already has. The run stops until the owner adds it.
 - Implement specified behaviour only, with readable code, focused functions and the smallest sufficient design. Follow the project skills.
 - Before finishing, run the whole suite (run context) and make it pass.
 - When the run context mentions blocking findings or a failed gate, fix exactly those, and say in your summary how each one is fixed.
+- When the run context names an earlier implementation of this change, the tests stage reset the code to write new tests: start from that implementation (`git show <commit>`), keep what still fits the specifications and the tests, and change what they now ask for.
 - Keep the technical specification true: update it when the implementation legitimately differs.
