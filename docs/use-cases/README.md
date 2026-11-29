@@ -1,5 +1,62 @@
 # Casos de uso
 
+Un fichero por caso de uso, agrupados por subject. Cada caso cita los requisitos `FR-` que cubre.
+
+## device-enrolment
+
+- [UC-ENROL-001 Dar de alta un device](device-enrolment/UC-ENROL-001-dar-de-alta-un-device.md)
+- [UC-ENROL-002 Sustituir la huella de un device](device-enrolment/UC-ENROL-002-sustituir-la-huella.md)
+- [UC-ENROL-003 Revocar la huella de un device](device-enrolment/UC-ENROL-003-revocar-la-huella.md)
+- [UC-ENROL-004 Arrancar el server](device-enrolment/UC-ENROL-004-arrancar-el-server.md)
+
+## telemetry-intake
+
+- [UC-TELEMETRY-001 Enviar un fix](telemetry-intake/UC-TELEMETRY-001-enviar-un-fix.md)
+- [UC-TELEMETRY-002 Enviar un fix al panel](telemetry-intake/UC-TELEMETRY-002-enviar-un-fix-al-panel.md)
+
+## telemetry-batch
+
+Especificación: [telemetry-batch](../specifications/telemetry-batch/functional.md).
+
+- [UC-TELEMETRY-BATCH-001](telemetry-batch/UC-TELEMETRY-BATCH-001-enviar-lote.md): el device envía un lote de fixes y muestras; éxito, rechazo y `503`.
+- [UC-TELEMETRY-BATCH-002](telemetry-batch/UC-TELEMETRY-BATCH-002-reenviar-lote-tras-ack-perdido.md): el device reenvía un lote tras perder el ack, completo o en parte, sin duplicar.
+- [UC-TELEMETRY-BATCH-003](telemetry-batch/UC-TELEMETRY-BATCH-003-consultar-contrato-del-lote.md): el desarrollador del locator consulta el contrato del lote en `server/README.md`.
+
+## Mapa del panel (`location-map`)
+
+Especificación: `docs/specifications/location-map/functional.md`.
+
+- [UC-MAP-001: Ver la última posición y la traza del día](location-map/UC-MAP-001-ver-ultima-posicion-y-traza.md)
+- [UC-MAP-002: Cambiar de día en el mapa](location-map/UC-MAP-002-cambiar-de-dia.md)
+- [UC-MAP-003: Consultar los fixes de un device en un rango](location-map/UC-MAP-003-consultar-fixes-por-rango.md)
+
+FR-MAP-026 (documentación en `server/README.md`) no tiene comportamiento visible en el panel y no
+pertenece a ningún caso de uso.
+
+## command
+
+Cola de comandos (`docs/specifications/command-queue/functional.md`, `FR-COMMAND`).
+
+- [UC-COMMAND-001](command/UC-COMMAND-001-forzar-actualizacion.md): forzar actualización desde el panel.
+- [UC-COMMAND-002](command/UC-COMMAND-002-consultar-comandos.md): el device consulta sus comandos.
+- [UC-COMMAND-003](command/UC-COMMAND-003-confirmar-comando.md): el device confirma un comando con un ack.
+
+FR-COMMAND-023 (formato de comando y de ack en `server/README.md`) es el contrato que el locator sigue
+en UC-COMMAND-002 y UC-COMMAND-003.
+
+## device-status (`FR-STATUS`)
+
+Especificación: [device-status](../specifications/device-status/functional.md).
+
+- [UC-STATUS-001](device-status/UC-STATUS-001-ver-estado-junto-al-mapa.md): ver el estado del device junto al mapa.
+- [UC-STATUS-002](device-status/UC-STATUS-002-consultar-estado-por-ruta.md): consultar el estado de un device por
+  `GET /status/{device}`.
+- [UC-STATUS-003](device-status/UC-STATUS-003-registrar-ultimo-contacto.md): registrar el último contacto del
+  device al aceptar su telemetría.
+
+FR-STATUS-023 (documentación de la ruta en `server/README.md`) no tiene comportamiento visible para el usuario y no
+pertenece a ningún caso de uso.
+
 ## command-websocket
 
 Conexión de comandos por WebSocket (`docs/specifications/command-websocket/functional.md`, `FR-WS`).

@@ -1,0 +1,26 @@
+[
+  {
+    "file": "server/tests/commands.rs",
+    "line": 529,
+    "category": "test",
+    "body": "FR-COMMAND-022: 'Si la base de datos falla, las tres rutas responden 503 ... un comando no queda marcado como sent sin haberse entregado en la respuesta.' TC-029 closes the whole pool before the requests, so query and ack fail in identity::authenticate at pool.acquire() and never reach the BEGIN IMMEDIATE / UPDATE ... RETURNING / COMMIT path in commands::deliver and commands::apply. The test would still pass with an implementation that builds the response before the commit, or one that commits the 'sent' update and then returns 503 on a later failure. The current code is correct (deliver commits before the response is built), but the test does not prove the 'no partial change' half of the requirement. Suggested fix (needs a triage decision, because test files are locked): add a case where the identity check succeeds and the failure happens inside the transaction, for example by holding an exclusive write lock from another connection past the busy timeout, or by dropping the commands table, and then check the command is still pending.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/telemetry.rs",
+    "line": 58,
+    "category": "simplify",
+    "body": "Duplicated code and a data clump (baseline smells). The diff moves the fingerprint check into `identity::still_enrolled` so that every device route re-checks inside its transaction the same way (the module doc of `identity.rs` says it is shared 'so that all of them reject with the same response'). But `telemetry::store` still has its own copy of the same query (`SELECT 1 FROM devices WHERE id = ? AND fingerprint = ?` at telemetry.rs:90-97). Also, `receive` breaks the new `Identity` back into `(device, fingerprint)` strings here, only to pass them on as two loose parameters. Suggested fix: change `store` to take `identity: &Identity` and call `still_enrolled(&mut tx, identity)` in place of the inline query, as `commands::deliver` and `commands::apply` already do. Then remove this destructuring line and use `&identity.device` where the inserts need the device id.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/commands.rs",
+    "line": 301,
+    "category": "nit",
+    "body": "Duplicated code (baseline smell): `Command::from_row` relies on the column list `id, type, status, created_at`, and that list is written out in three SQL strings (lines 165, 233 and 301). If a column is added to `Command`, all three have to change together (shotgun surgery). Suggested fix: put the list in one `const COMMAND_COLUMNS: &str = \"id, type, status, created_at\";` next to `Command::from_row` and build the queries from it with `concat!` or `format!`. Or leave a short comment on `from_row` that names the three queries that depend on it.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

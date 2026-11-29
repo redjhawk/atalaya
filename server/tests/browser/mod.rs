@@ -1,0 +1,900 @@
+//! A headless Chromium driven through the DevTools protocol over
+//! `--remote-debugging-pipe`, with only `std` and `serde_json`.
+//!
+//! The browser runs in the `Europe/Madrid` time zone with its clock fixed at
+//! 2026-11-18 12:00:00 local (time is a boundary). Every request of the page
+//! is paused and recorded: requests to another host than the panel get an
+//! empty `200` (no external network), and requests to `/locations/` follow
+//! the rule the test sets.
+
+#![allow(dead_code)]
+
+use std::collections::{HashMap, HashSet};
+use std::io::{BufRead, BufReader, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+/// 2026-11-18 12:00:00 Europe/Madrid, in Unix milliseconds.
+pub const NOW_MS: i64 = 1_794_999_600_000;
+
+/// How long a wait in the page may take before the test fails.
+pub const PAGE_DEADLINE: Duration = Duration::from_secs(10);
+
+/// How long the browser may take to start and open its page. A cold start
+/// with a new profile on a CI runner can take longer than a page wait (#47).
+pub const STARTUP_DEADLINE: Duration = Duration::from_secs(60);
+
+/// One browser at a time: the cases are heavy and their timing matters.
+static ONE_BROWSER: Mutex<()> = Mutex::new(());
+
+unsafe extern "C" {
+    fn dup2(old: i32, new: i32) -> i32;
+}
+
+/// The `Date` of the page, replaced before any page script runs: with no
+/// argument it starts at `NOW_MS` and then advances with real time.
+const FIXED_CLOCK: &str = r#"(() => {
+  const RealDate = Date;
+  const start = RealDate.now();
+  const now = () => NOW_MS + (RealDate.now() - start);
+  class FixedDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) { super(now()); } else { super(...args); }
+    }
+    static now() { return now(); }
+  }
+  globalThis.Date = FixedDate;
+})();"#;
+
+/// The `Date` of the page for the frozen-clock cases: with no argument it
+/// returns the test-set value `NOW_MS` until the test sets another one
+/// through `globalThis.__atalayaClock.set`. `Date` with arguments is
+/// unchanged.
+const FROZEN_CLOCK: &str = r#"(() => {
+  const RealDate = Date;
+  let now = NOW_MS;
+  class FrozenDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) { super(now); } else { super(...args); }
+    }
+    static now() { return now; }
+  }
+  globalThis.Date = FrozenDate;
+  globalThis.__atalayaClock = { set: (t) => { now = t; } };
+})();"#;
+
+/// Reads the device status block and the visible text of the page.
+const STATUS_SNAPSHOT: &str = r#"(() => {
+  const byId = id => document.getElementById(id);
+  const shownEl = el => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return !el.closest('[hidden]') && !el.closest('details:not([open])') &&
+      style.display !== 'none' && style.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+  };
+  const box = el => {
+    if (!el) return { present: false, shown: false, inView: false };
+    const r = el.getBoundingClientRect();
+    const shown = shownEl(el);
+    const inView = shown && r.left >= -0.5 && r.right <= innerWidth + 0.5 &&
+      r.top < innerHeight && r.bottom > 0;
+    return { present: true, shown, inView };
+  };
+  const visibleText = root => {
+    if (!root) return '';
+    const parts = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const text = node.textContent.trim();
+      if (text && shownEl(node.parentElement)) parts.push(text);
+    }
+    return parts.join(' ');
+  };
+  const block = byId('device-status');
+  const result = {
+    state: block ? (block.dataset.state ?? null) : null,
+    text: visibleText(block),
+    pageText: visibleText(document.body),
+    message: visibleText(byId('device-status-message')),
+    lastSeen: visibleText(byId('last-seen-text')),
+    boxes: {},
+    scrollWidth: document.documentElement ? document.documentElement.scrollWidth : 0,
+    innerWidth: innerWidth,
+  };
+  for (const id of ['device-status', 'device-status-message', 'battery', 'battery-level',
+    'battery-charging', 'network', 'network-type', 'network-signal', 'last-seen',
+    'last-seen-text', 'map']) {
+    result.boxes[id] = box(byId(id));
+  }
+  return result;
+})()"#;
+
+/// Reads everything a test checks from the page in one evaluation.
+const SNAPSHOT: &str = r#"(() => {
+  const byId = id => document.getElementById(id);
+  const box = el => {
+    if (!el) return { present: false, shown: false, inView: false };
+    const r = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const shown = !el.closest('[hidden]') && style.display !== 'none' &&
+      style.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+    const inView = shown && r.left >= -0.5 && r.right <= innerWidth + 0.5 &&
+      r.top < innerHeight && r.bottom > 0;
+    return { present: true, shown, inView };
+  };
+  const flat = list => list.flatMap(p => Array.isArray(p) ? flat(p) : [[p.lat, p.lng]]);
+  const status = byId('status');
+  const result = {
+    state: status ? (status.dataset.state ?? null) : null,
+    statusText: status ? status.textContent.trim() : '',
+    day: byId('day') ? byId('day').value : '',
+    lastTime: byId('last-time') ? byId('last-time').textContent.trim() : '',
+    lastAcc: byId('last-acc') ? byId('last-acc').textContent.trim() : '',
+    boxes: {},
+    markers: [],
+    circles: [],
+    lines: [],
+    bounds: null,
+    attribution: '',
+    scrollWidth: document.documentElement ? document.documentElement.scrollWidth : 0,
+    innerWidth: innerWidth,
+    activeId: document.activeElement ? document.activeElement.id : '',
+  };
+  for (const id of ['status', 'last', 'last-time', 'last-acc', 'map', 'day', 'prev', 'next']) {
+    result.boxes[id] = box(byId(id));
+  }
+  const map = window.atalayaMap;
+  if (map && window.L) {
+    const view = map.getBounds();
+    map.eachLayer(layer => {
+      if (layer instanceof L.Marker) {
+        const p = layer.getLatLng();
+        result.markers.push([p.lat, p.lng]);
+      } else if (layer instanceof L.Circle) {
+        const p = layer.getLatLng();
+        result.circles.push({ lat: p.lat, lon: p.lng, radius: layer.getRadius(),
+          inView: view.contains(layer.getBounds()) });
+      } else if (layer instanceof L.Polyline && !(layer instanceof L.Polygon)) {
+        result.lines.push(flat(layer.getLatLngs()));
+      }
+    });
+    result.bounds = { south: view.getSouth(), west: view.getWest(),
+      north: view.getNorth(), east: view.getEast() };
+  }
+  const attribution = document.querySelector('.leaflet-control-attribution');
+  result.attribution = attribution ? attribution.textContent : '';
+  return result;
+})()"#;
+
+/// Whether an element exists, is shown and is inside the viewport.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Area {
+    pub present: bool,
+    pub shown: bool,
+    pub in_view: bool,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Circle {
+    pub lat: f64,
+    pub lon: f64,
+    pub radius: f64,
+    pub in_view: bool,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+pub struct Bounds {
+    pub south: f64,
+    pub west: f64,
+    pub north: f64,
+    pub east: f64,
+}
+
+impl Bounds {
+    pub fn contains(&self, (lat, lon): (f64, f64)) -> bool {
+        self.south <= lat && lat <= self.north && self.west <= lon && lon <= self.east
+    }
+}
+
+/// What the page shows at one moment.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    pub state: Option<String>,
+    pub status_text: String,
+    pub day: String,
+    pub last_time: String,
+    pub last_acc: String,
+    pub boxes: HashMap<String, Area>,
+    pub markers: Vec<(f64, f64)>,
+    pub circles: Vec<Circle>,
+    pub lines: Vec<Vec<(f64, f64)>>,
+    pub bounds: Option<Bounds>,
+    pub attribution: String,
+    pub scroll_width: f64,
+    pub inner_width: f64,
+    pub active_id: String,
+}
+
+impl View {
+    pub fn is(&self, state: &str) -> bool {
+        self.state.as_deref() == Some(state)
+    }
+
+    pub fn shown(&self, id: &str) -> bool {
+        self.boxes.get(id).is_some_and(|b| b.shown)
+    }
+
+    pub fn in_view(&self, id: &str) -> bool {
+        self.boxes.get(id).is_some_and(|b| b.in_view)
+    }
+
+    /// No marker, circle, line, time or accuracy is shown.
+    pub fn draws_nothing(&self) -> bool {
+        self.markers.is_empty()
+            && self.circles.is_empty()
+            && self.lines.is_empty()
+            && !self.shown("last")
+            && !self.shown("last-time")
+            && !self.shown("last-acc")
+    }
+}
+
+/// What the device status block shows at one moment.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusView {
+    /// `data-state` of `#device-status`.
+    pub state: Option<String>,
+    /// The visible text of the block.
+    pub text: String,
+    /// The visible text of the whole page.
+    pub page_text: String,
+    /// The visible text of `#device-status-message`.
+    pub message: String,
+    /// The visible text of `#last-seen-text`.
+    pub last_seen: String,
+    pub boxes: HashMap<String, Area>,
+    pub scroll_width: f64,
+    pub inner_width: f64,
+}
+
+impl StatusView {
+    pub fn is(&self, state: &str) -> bool {
+        self.state.as_deref() == Some(state)
+    }
+
+    pub fn shown(&self, id: &str) -> bool {
+        self.boxes.get(id).is_some_and(|b| b.shown)
+    }
+
+    pub fn in_view(&self, id: &str) -> bool {
+        self.boxes.get(id).is_some_and(|b| b.in_view)
+    }
+}
+
+/// What the test does with the page's requests to `/locations/`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rule {
+    /// Sent to the server.
+    Continue,
+    /// Kept paused until the test releases it.
+    Hold,
+    /// Failed at the network level.
+    Fail,
+    /// Answered by the browser with this status and an empty body.
+    Status(u16),
+}
+
+/// A request the page made.
+#[derive(Debug, Clone)]
+pub struct Seen {
+    pub url: String,
+    pub resource_type: String,
+}
+
+/// A paused `/locations/` request.
+#[derive(Debug, Clone)]
+pub struct Held {
+    pub request_id: String,
+    pub network_id: Option<String>,
+    pub url: String,
+}
+
+pub struct Browser {
+    child: Child,
+    commands: std::io::PipeWriter,
+    messages: Receiver<Value>,
+    next_id: u64,
+    replies: HashMap<u64, Value>,
+    session: String,
+    panel_host: String,
+    pub rule: Rule,
+    /// Rules for other path prefixes of the panel, checked before `rule`.
+    routes: Vec<(String, Rule)>,
+    /// The init script of the frozen clock, when one is installed.
+    clock_script: Option<String>,
+    pub seen: Vec<Seen>,
+    pub held: Vec<Held>,
+    finished: HashSet<String>,
+    _profile: TempDir,
+    _one: MutexGuard<'static, ()>,
+}
+
+impl Drop for Browser {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// `ATALAYA_TEST_BROWSER`, else the first known Chromium on `PATH`.
+fn browser_binary() -> std::path::PathBuf {
+    if let Some(path) = std::env::var_os("ATALAYA_TEST_BROWSER") {
+        return path.into();
+    }
+    let names = [
+        "chromium",
+        "chromium-browser",
+        "google-chrome",
+        "google-chrome-stable",
+    ];
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    for dir in std::env::split_paths(&path) {
+        for name in names {
+            let candidate = dir.join(name);
+            if candidate.is_file() {
+                return candidate;
+            }
+        }
+    }
+    panic!(
+        "no Chromium found: install chromium or google-chrome, or set ATALAYA_TEST_BROWSER \
+         to the browser binary"
+    );
+}
+
+/// The host (with port) and the path (with query) of an `http(s)` URL.
+pub fn host_and_path(url: &str) -> (&str, &str) {
+    let rest = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))
+        .unwrap_or(url);
+    match rest.find('/') {
+        Some(at) => (&rest[..at], &rest[at..]),
+        None => (rest, "/"),
+    }
+}
+
+impl Browser {
+    /// Starts the browser and opens one page whose panel is at `panel_port`
+    /// on the loopback interface, with the clock starting at `NOW_MS` and
+    /// advancing with real time.
+    pub fn launch(panel_port: u16) -> Self {
+        let mut browser = Self::start(panel_port);
+        browser.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({"source": FIXED_CLOCK.replace("NOW_MS", &NOW_MS.to_string())}),
+        );
+        browser
+    }
+
+    /// Like `launch`, with the clock frozen at `now` (Unix ms) until the
+    /// test calls `set_clock`.
+    pub fn launch_frozen(panel_port: u16, now: i64) -> Self {
+        let mut browser = Self::start(panel_port);
+        browser.set_clock(now);
+        browser
+    }
+
+    /// Sets the frozen clock to `now`, both for the current page and for
+    /// every page opened later.
+    pub fn set_clock(&mut self, now: i64) {
+        if let Some(identifier) = self.clock_script.take() {
+            self.call(
+                "Page.removeScriptToEvaluateOnNewDocument",
+                json!({"identifier": identifier}),
+            );
+        }
+        let added = self.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({"source": FROZEN_CLOCK.replace("NOW_MS", &now.to_string())}),
+        );
+        self.clock_script = added["identifier"].as_str().map(str::to_string);
+        self.eval(&format!(
+            "globalThis.__atalayaClock ? (globalThis.__atalayaClock.set({now}), true) : false"
+        ));
+    }
+
+    /// Applies `rule` to the panel requests whose path starts with `prefix`
+    /// (for example `/status/`), instead of sending them to the server.
+    pub fn route(&mut self, prefix: &str, rule: Rule) {
+        self.routes.retain(|(known, _)| known != prefix);
+        self.routes.push((prefix.to_string(), rule));
+    }
+
+    /// The number of requests the page made to the panel whose path starts
+    /// with `prefix`.
+    pub fn requests_to(&self, prefix: &str) -> usize {
+        self.seen
+            .iter()
+            .filter(|seen| {
+                let (host, path) = host_and_path(&seen.url);
+                host == self.panel_host && path.starts_with(prefix)
+            })
+            .count()
+    }
+
+    fn start(panel_port: u16) -> Self {
+        let one = ONE_BROWSER
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let profile = TempDir::new().unwrap();
+        let (browser_reads, commands) = std::io::pipe().unwrap();
+        let (replies_reader, browser_writes) = std::io::pipe().unwrap();
+        let (read_fd, write_fd) = (browser_reads.as_raw_fd(), browser_writes.as_raw_fd());
+
+        let mut command = Command::new(browser_binary());
+        command
+            .args([
+                "--headless=new",
+                "--no-sandbox",
+                "--disable-gpu",
+                "--disable-dev-shm-usage",
+                "--remote-debugging-pipe",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-extensions",
+                "--disable-background-networking",
+                "--disable-sync",
+            ])
+            .arg(format!("--user-data-dir={}", profile.path().display()))
+            .arg("about:blank")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        // SAFETY: only `dup2`, which is async-signal-safe, runs between fork
+        // and exec. The pipe ends go through high descriptors first, so that
+        // moving one to 3 or 4 never closes the other.
+        unsafe {
+            command.pre_exec(move || {
+                if dup2(read_fd, 200) < 0
+                    || dup2(write_fd, 201) < 0
+                    || dup2(200, 3) < 0
+                    || dup2(201, 4) < 0
+                {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let child = command.spawn().expect("the browser starts");
+        drop(browser_reads);
+        drop(browser_writes);
+
+        let (sender, messages) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(replies_reader);
+            let mut buffer = Vec::new();
+            loop {
+                buffer.clear();
+                match reader.read_until(0, &mut buffer) {
+                    Ok(0) | Err(_) => return,
+                    Ok(_) => {}
+                }
+                if buffer.last() == Some(&0) {
+                    buffer.pop();
+                }
+                let Ok(message) = serde_json::from_slice::<Value>(&buffer) else {
+                    continue;
+                };
+                if sender.send(message).is_err() {
+                    return;
+                }
+            }
+        });
+
+        let mut browser = Self {
+            child,
+            commands,
+            messages,
+            next_id: 0,
+            replies: HashMap::new(),
+            session: String::new(),
+            panel_host: format!("127.0.0.1:{panel_port}"),
+            rule: Rule::Continue,
+            routes: Vec::new(),
+            clock_script: None,
+            seen: Vec::new(),
+            held: Vec::new(),
+            finished: HashSet::new(),
+            _profile: profile,
+            _one: one,
+        };
+        let target = browser.call_browser("Target.createTarget", json!({"url": "about:blank"}));
+        let target_id = target["targetId"]
+            .as_str()
+            .expect("a target id")
+            .to_string();
+        let attached = browser.call_browser(
+            "Target.attachToTarget",
+            json!({"targetId": target_id, "flatten": true}),
+        );
+        browser.session = attached["sessionId"]
+            .as_str()
+            .expect("a session id")
+            .to_string();
+        browser.call("Page.enable", json!({}));
+        browser.call("Network.enable", json!({}));
+        browser.call(
+            "Emulation.setTimezoneOverride",
+            json!({"timezoneId": "Europe/Madrid"}),
+        );
+        browser.call(
+            "Fetch.enable",
+            json!({"patterns": [{"urlPattern": "*", "requestStage": "Request"}]}),
+        );
+        browser
+    }
+
+    /// The panel origin, `http://127.0.0.1:<port>`.
+    pub fn origin(&self) -> String {
+        format!("http://{}", self.panel_host)
+    }
+
+    pub fn panel_host(&self) -> &str {
+        &self.panel_host
+    }
+
+    /// Sets the viewport to `width` × `height` CSS pixels.
+    pub fn viewport(&mut self, width: u32, height: u32) {
+        self.call(
+            "Emulation.setDeviceMetricsOverride",
+            json!({"width": width, "height": height, "deviceScaleFactor": 1, "mobile": false}),
+        );
+    }
+
+    /// Opens `path` of the panel.
+    pub fn open(&mut self, path: &str) {
+        let url = format!("{}{path}", self.origin());
+        self.call("Page.navigate", json!({"url": url}));
+    }
+
+    fn write(&mut self, message: Value) {
+        let mut bytes = serde_json::to_vec(&message).unwrap();
+        bytes.push(0);
+        self.commands
+            .write_all(&bytes)
+            .expect("the browser reads its pipe");
+    }
+
+    /// Sends a command to the page session without waiting for its reply.
+    fn post(&mut self, method: &str, params: Value) -> u64 {
+        self.next_id += 1;
+        let id = self.next_id;
+        let session = self.session.clone();
+        self.write(json!({"id": id, "method": method, "params": params, "sessionId": session}));
+        id
+    }
+
+    /// Sends a command to the browser itself, while it starts.
+    fn call_browser(&mut self, method: &str, params: Value) -> Value {
+        self.next_id += 1;
+        let id = self.next_id;
+        self.write(json!({"id": id, "method": method, "params": params}));
+        self.reply_within(id, method, STARTUP_DEADLINE)
+    }
+
+    /// Sends a command to the page session and returns its result.
+    pub fn call(&mut self, method: &str, params: Value) -> Value {
+        let id = self.post(method, params);
+        self.reply_to(id, method)
+    }
+
+    fn reply_to(&mut self, id: u64, method: &str) -> Value {
+        self.reply_within(id, method, PAGE_DEADLINE)
+    }
+
+    fn reply_within(&mut self, id: u64, method: &str, within: Duration) -> Value {
+        let deadline = Instant::now() + within;
+        loop {
+            if let Some(reply) = self.replies.remove(&id) {
+                if let Some(error) = reply.get("error") {
+                    panic!("{method} failed: {error}");
+                }
+                return reply["result"].clone();
+            }
+            if !self.handle_next(deadline) {
+                panic!("no reply to {method} within {within:?}");
+            }
+        }
+    }
+
+    /// Handles the next message; `false` when none came before `deadline`.
+    fn handle_next(&mut self, deadline: Instant) -> bool {
+        let wait = deadline.saturating_duration_since(Instant::now());
+        let message = match self.messages.recv_timeout(wait) {
+            Ok(message) => message,
+            Err(RecvTimeoutError::Timeout) => return false,
+            Err(RecvTimeoutError::Disconnected) => panic!("the browser closed its pipe"),
+        };
+        if let Some(id) = message.get("id").and_then(Value::as_u64) {
+            self.replies.insert(id, message);
+            return true;
+        }
+        let params = &message["params"];
+        match message["method"].as_str().unwrap_or_default() {
+            "Fetch.requestPaused" => self.paused(params.clone()),
+            "Network.loadingFinished" | "Network.loadingFailed" => {
+                if let Some(id) = params["requestId"].as_str() {
+                    self.finished.insert(id.to_string());
+                }
+            }
+            _ => {}
+        }
+        true
+    }
+
+    fn paused(&mut self, params: Value) {
+        let request_id = params["requestId"].as_str().unwrap_or_default().to_string();
+        let url = params["request"]["url"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        self.seen.push(Seen {
+            url: url.clone(),
+            resource_type: params["resourceType"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
+        });
+        let (host, path) = host_and_path(&url);
+        let routed = self
+            .routes
+            .iter()
+            .find(|(prefix, _)| path.starts_with(prefix.as_str()))
+            .map(|(_, rule)| *rule);
+        let rule = if host != self.panel_host {
+            None
+        } else if routed.is_some() {
+            routed
+        } else if path.starts_with("/locations/") {
+            Some(self.rule)
+        } else {
+            Some(Rule::Continue)
+        };
+        match rule {
+            None => self.fulfil(&request_id, 200),
+            Some(Rule::Continue) => self.resume(&request_id),
+            Some(Rule::Hold) => self.held.push(Held {
+                request_id,
+                network_id: params["networkId"].as_str().map(str::to_string),
+                url,
+            }),
+            Some(Rule::Fail) => {
+                self.post(
+                    "Fetch.failRequest",
+                    json!({"requestId": request_id, "errorReason": "Failed"}),
+                );
+            }
+            Some(Rule::Status(code)) => self.fulfil(&request_id, code),
+        }
+    }
+
+    fn resume(&mut self, request_id: &str) {
+        self.post("Fetch.continueRequest", json!({"requestId": request_id}));
+    }
+
+    fn fulfil(&mut self, request_id: &str, code: u16) {
+        self.post(
+            "Fetch.fulfillRequest",
+            json!({"requestId": request_id, "responseCode": code, "responseHeaders": [], "body": ""}),
+        );
+    }
+
+    /// Handles events for `duration`.
+    pub fn pump(&mut self, duration: Duration) {
+        let deadline = Instant::now() + duration;
+        while self.handle_next(deadline) {}
+    }
+
+    /// Waits until `count` `/locations/` requests are held.
+    pub fn wait_held(&mut self, count: usize) {
+        let deadline = Instant::now() + PAGE_DEADLINE;
+        while self.held.len() < count {
+            if !self.handle_next(deadline) {
+                panic!("{count} held requests expected, got {:?}", self.held);
+            }
+        }
+    }
+
+    /// Sends the held request whose URL contains `text` to the server, and
+    /// returns once its response has reached the page and the page has had
+    /// time to handle it.
+    pub fn release(&mut self, text: &str) {
+        let at = self
+            .held
+            .iter()
+            .position(|held| held.url.contains(text))
+            .unwrap_or_else(|| panic!("no held request contains {text}: {:?}", self.held));
+        let held = self.held.remove(at);
+        self.resume(&held.request_id);
+        if let Some(network_id) = held.network_id {
+            let deadline = Instant::now() + PAGE_DEADLINE;
+            while !self.finished.contains(&network_id) {
+                if !self.handle_next(deadline) {
+                    panic!("the released request {} did not finish", held.url);
+                }
+            }
+        }
+        self.settle();
+    }
+
+    /// Lets the page run its pending tasks (a response being parsed).
+    pub fn settle(&mut self) {
+        let id = self.post(
+            "Runtime.evaluate",
+            json!({
+                "expression": "new Promise(done => setTimeout(done, 300))",
+                "awaitPromise": true,
+            }),
+        );
+        self.reply_to(id, "Runtime.evaluate");
+    }
+
+    /// Evaluates `expression` in the page; `None` when it throws.
+    pub fn eval(&mut self, expression: &str) -> Option<Value> {
+        let result = self.call(
+            "Runtime.evaluate",
+            json!({"expression": expression, "returnByValue": true}),
+        );
+        if result.get("exceptionDetails").is_some() {
+            return None;
+        }
+        result["result"].get("value").cloned()
+    }
+
+    /// What the page shows now; `None` before the page has loaded.
+    pub fn view(&mut self) -> Option<View> {
+        let value = self.eval(SNAPSHOT)?;
+        serde_json::from_value(value).ok()
+    }
+
+    /// Polls every 50 ms until `done` holds for the view, failing after
+    /// `PAGE_DEADLINE`.
+    pub fn wait_until(&mut self, what: &str, done: impl Fn(&View) -> bool) -> View {
+        let deadline = Instant::now() + PAGE_DEADLINE;
+        let mut last = None;
+        loop {
+            if let Some(view) = self.view() {
+                if done(&view) {
+                    return view;
+                }
+                last = Some(view);
+            }
+            if Instant::now() >= deadline {
+                panic!("the page never showed {what}; last view: {last:#?}");
+            }
+            self.pump(Duration::from_millis(50));
+        }
+    }
+
+    /// Waits until the page has a state that is not `loading`.
+    pub fn wait_loaded(&mut self) -> View {
+        self.wait_until("a loaded state", |view| {
+            view.state.is_some() && !view.is("loading")
+        })
+    }
+
+    /// What the device status block shows now; `None` before the page has
+    /// loaded.
+    pub fn status_view(&mut self) -> Option<StatusView> {
+        let value = self.eval(STATUS_SNAPSHOT)?;
+        serde_json::from_value(value).ok()
+    }
+
+    /// Polls every 50 ms until `done` holds for the status view, failing
+    /// after `deadline`.
+    pub fn wait_status_for(
+        &mut self,
+        what: &str,
+        deadline: Duration,
+        done: impl Fn(&StatusView) -> bool,
+    ) -> StatusView {
+        let deadline = Instant::now() + deadline;
+        let mut last = None;
+        loop {
+            if let Some(view) = self.status_view() {
+                if done(&view) {
+                    return view;
+                }
+                last = Some(view);
+            }
+            if Instant::now() >= deadline {
+                panic!("the status block never showed {what}; last view: {last:#?}");
+            }
+            self.pump(Duration::from_millis(50));
+        }
+    }
+
+    /// Waits until the status block has a state that is not `loading`.
+    pub fn wait_status_loaded(&mut self) -> StatusView {
+        self.wait_status_for("a loaded state", PAGE_DEADLINE, |view| {
+            view.state.is_some() && !view.is("loading")
+        })
+    }
+
+    /// Waits up to 3 s (the page re-renders every second) until
+    /// `#last-seen-text` shows exactly `text`.
+    pub fn wait_last_seen(&mut self, text: &str) -> StatusView {
+        self.wait_status_for(
+            &format!("last seen {text:?}"),
+            Duration::from_secs(3),
+            |view| view.last_seen == text,
+        )
+    }
+
+    /// Picks `date` (`YYYY-MM-DD`) in the date control, as a user would.
+    pub fn pick(&mut self, date: &str) {
+        let script = format!(
+            "(() => {{ const day = document.getElementById('day'); day.value = '{date}'; \
+             day.dispatchEvent(new Event('change', {{ bubbles: true }})); return true; }})()"
+        );
+        assert_eq!(self.eval(&script), Some(Value::Bool(true)), "#day exists");
+    }
+
+    /// Clicks the element with `id`.
+    pub fn click(&mut self, id: &str) {
+        let script = format!(
+            "(() => {{ const el = document.getElementById('{id}'); if (!el) return false; \
+             el.click(); return true; }})()"
+        );
+        assert_eq!(self.eval(&script), Some(Value::Bool(true)), "#{id} exists");
+    }
+
+    fn key(&mut self, key: &str, code: u32, text: Option<&str>) {
+        let mut down = json!({
+            "type": "keyDown", "key": key, "code": key,
+            "windowsVirtualKeyCode": code, "nativeVirtualKeyCode": code,
+        });
+        if let Some(text) = text {
+            down["text"] = Value::from(text);
+        }
+        self.call("Input.dispatchKeyEvent", down);
+        self.call(
+            "Input.dispatchKeyEvent",
+            json!({
+                "type": "keyUp", "key": key, "code": key,
+                "windowsVirtualKeyCode": code, "nativeVirtualKeyCode": code,
+            }),
+        );
+    }
+
+    /// Presses Tab until the element with `id` has the focus (at most 20
+    /// times), then Enter: the control is used with the keyboard only.
+    pub fn press_with_keyboard(&mut self, id: &str) {
+        let focused = |browser: &mut Self| {
+            browser.eval("document.activeElement ? document.activeElement.id : ''")
+                == Some(Value::from(id))
+        };
+        let mut presses = 0;
+        while !focused(self) {
+            assert!(presses < 20, "#{id} never got the focus with Tab");
+            self.key("Tab", 9, None);
+            presses += 1;
+        }
+        self.key("Enter", 13, Some("\r"));
+    }
+}

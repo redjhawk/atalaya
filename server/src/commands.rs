@@ -1,0 +1,326 @@
+//! The command queue: the panel asks for a fresh fix with
+//! `POST /locations/{device}/refresh`, which leaves a pending
+//! `REQUEST_LOCATION` command; the device takes its pending commands with
+//! `GET /commands/{device}` and confirms each one with
+//! `POST /commands/{device}/ack`. The two device routes check the identity
+//! exactly as telemetry does (ADR 0003).
+
+use axum::Json;
+use axum::body::Body;
+use axum::extract::rejection::PathRejection;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use serde::{Deserialize, Serialize};
+use sqlx::sqlite::SqliteRow;
+use sqlx::{Row, SqlitePool};
+
+use crate::identity::{
+    self, DeviceState, Identity, database_unavailable, now_ms, still_enrolled, unauthorized,
+};
+
+/// Largest ack body read, in bytes: 64 KiB.
+const ACK_LIMIT: usize = 64 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+enum CommandType {
+    #[serde(rename = "REQUEST_LOCATION")]
+    RequestLocation,
+}
+
+impl CommandType {
+    fn parse(text: &str) -> Option<Self> {
+        (text == "REQUEST_LOCATION").then_some(Self::RequestLocation)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum CommandStatus {
+    Pending,
+    Sent,
+    Ok,
+    Error,
+}
+
+impl CommandStatus {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Sent => "sent",
+            Self::Ok => "ok",
+            Self::Error => "error",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        [Self::Pending, Self::Sent, Self::Ok, Self::Error]
+            .into_iter()
+            .find(|status| status.as_str() == text)
+    }
+}
+
+/// A command as every route returns it: exactly these four fields.
+#[derive(Debug, Serialize)]
+struct Command {
+    id: i64,
+    #[serde(rename = "type")]
+    kind: CommandType,
+    status: CommandStatus,
+    created_at: i64,
+}
+
+impl Command {
+    /// Reads a row with `id`, `type`, `status` and `created_at`. A stored
+    /// value the server does not know is a database fault.
+    fn from_row(row: &SqliteRow) -> Result<Self, sqlx::Error> {
+        let kind: String = row.try_get("type")?;
+        let status: String = row.try_get("status")?;
+        Ok(Self {
+            id: row.try_get("id")?,
+            kind: CommandType::parse(&kind).ok_or_else(|| unknown("type", &kind))?,
+            status: CommandStatus::parse(&status).ok_or_else(|| unknown("status", &status))?,
+            created_at: row.try_get("created_at")?,
+        })
+    }
+}
+
+fn unknown(column: &str, value: &str) -> sqlx::Error {
+    sqlx::Error::Decode(format!("unknown command {column} {value:?}").into())
+}
+
+#[derive(Serialize)]
+struct CommandList {
+    commands: Vec<Command>,
+}
+
+/// The ack body. Other fields are ignored.
+#[derive(Deserialize)]
+struct Ack {
+    id: i64,
+    status: AckStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum AckStatus {
+    Ok,
+    Error,
+}
+
+impl From<AckStatus> for CommandStatus {
+    fn from(status: AckStatus) -> Self {
+        match status {
+            AckStatus::Ok => Self::Ok,
+            AckStatus::Error => Self::Error,
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// POST /locations/{device}/refresh (panel)
+// ---------------------------------------------------------------------------
+
+enum Refresh {
+    Created(Command),
+    AlreadyPending(Command),
+    NoDevice,
+}
+
+/// Leaves one pending `REQUEST_LOCATION` command for the device. The body
+/// and the headers are never read.
+pub async fn refresh(
+    State(pool): State<SqlitePool>,
+    device: Result<Path<String>, PathRejection>,
+) -> Response {
+    let created_at = now_ms();
+    // A segment that does not decode names a device that cannot exist.
+    let Ok(Path(device)) = device else {
+        return device_not_found();
+    };
+    match request_location(&pool, &device, created_at).await {
+        Ok(Refresh::Created(command)) => (StatusCode::CREATED, Json(command)).into_response(),
+        Ok(Refresh::AlreadyPending(command)) => Json(command).into_response(),
+        Ok(Refresh::NoDevice) => device_not_found(),
+        Err(_) => database_unavailable(),
+    }
+}
+
+/// The write lock taken before the first read serialises concurrent
+/// refreshes, so a second one sees the first one's pending command.
+async fn request_location(
+    pool: &SqlitePool,
+    device: &str,
+    created_at: i64,
+) -> Result<Refresh, sqlx::Error> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM devices WHERE id = ?")
+        .bind(device)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if exists.is_none() {
+        return Ok(Refresh::NoDevice);
+    }
+    let pending = sqlx::query(
+        "SELECT id, type, status, created_at FROM commands \
+         WHERE device_id = ? AND type = 'REQUEST_LOCATION' AND status = 'pending' \
+         ORDER BY created_at, id LIMIT 1",
+    )
+    .bind(device)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(row) = pending {
+        let command = Command::from_row(&row)?;
+        tx.commit().await?;
+        return Ok(Refresh::AlreadyPending(command));
+    }
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO commands (device_id, type, status, created_at) \
+         VALUES (?, 'REQUEST_LOCATION', 'pending', ?) RETURNING id",
+    )
+    .bind(device)
+    .bind(created_at)
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Refresh::Created(Command {
+        id,
+        kind: CommandType::RequestLocation,
+        status: CommandStatus::Pending,
+        created_at,
+    }))
+}
+
+fn device_not_found() -> Response {
+    (StatusCode::NOT_FOUND, "device not found\n").into_response()
+}
+
+// ---------------------------------------------------------------------------
+// GET /commands/{device} (device)
+// ---------------------------------------------------------------------------
+
+/// Delivers every pending command of the device, once, as `sent`.
+pub async fn query(
+    State(state): State<DeviceState>,
+    device: Result<Path<String>, PathRejection>,
+    headers: HeaderMap,
+) -> Response {
+    let identity = match identity::authenticate(&state, device, &headers).await {
+        Ok(identity) => identity,
+        Err(rejection) => return rejection.into_response(),
+    };
+    match deliver(&state.pool, &identity).await {
+        Ok(Some(commands)) => Json(CommandList { commands }).into_response(),
+        Ok(None) => unauthorized(),
+        Err(_) => database_unavailable(),
+    }
+}
+
+/// Marks the pending commands `sent` and returns them, ordered by
+/// `(created_at, id)`; `None` when the fingerprint no longer matches. The
+/// commands are returned only once the change is committed, so none is left
+/// `sent` without being delivered.
+async fn deliver(
+    pool: &SqlitePool,
+    identity: &Identity,
+) -> Result<Option<Vec<Command>>, sqlx::Error> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    if !still_enrolled(&mut tx, identity).await? {
+        return Ok(None);
+    }
+    let rows = sqlx::query(
+        "UPDATE commands SET status = 'sent' WHERE device_id = ? AND status = 'pending' \
+         RETURNING id, type, status, created_at",
+    )
+    .bind(&identity.device)
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut commands = rows
+        .iter()
+        .map(Command::from_row)
+        .collect::<Result<Vec<_>, _>>()?;
+    commands.sort_by_key(|command| (command.created_at, command.id));
+    tx.commit().await?;
+    Ok(Some(commands))
+}
+
+// ---------------------------------------------------------------------------
+// POST /commands/{device}/ack (device)
+// ---------------------------------------------------------------------------
+
+enum AckOutcome {
+    Done(Command),
+    NotFound,
+    Conflict,
+    Unauthorized,
+}
+
+/// Moves a sent command of the device to `ok` or `error`. Identity is
+/// checked before the body is read.
+pub async fn ack(
+    State(state): State<DeviceState>,
+    device: Result<Path<String>, PathRejection>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    let identity = match identity::authenticate(&state, device, &headers).await {
+        Ok(identity) => identity,
+        Err(rejection) => return rejection.into_response(),
+    };
+    let Some(ack) = parse_ack(body).await else {
+        return (StatusCode::BAD_REQUEST, "invalid ack\n").into_response();
+    };
+    match apply(&state.pool, &identity, &ack).await {
+        Ok(AckOutcome::Done(command)) => Json(command).into_response(),
+        Ok(AckOutcome::NotFound) => (StatusCode::NOT_FOUND, "command not found\n").into_response(),
+        Ok(AckOutcome::Conflict) => (StatusCode::CONFLICT, "status conflict\n").into_response(),
+        Ok(AckOutcome::Unauthorized) => unauthorized(),
+        Err(_) => database_unavailable(),
+    }
+}
+
+async fn parse_ack(body: Body) -> Option<Ack> {
+    let bytes = axum::body::to_bytes(body, ACK_LIMIT).await.ok()?;
+    let ack: Ack = serde_json::from_slice(&bytes).ok()?;
+    (ack.id >= 1).then_some(ack)
+}
+
+/// Only a `sent` command takes an ack; repeating the status it already has
+/// succeeds without a write. Unknown ids and other devices' ids are looked
+/// up the same way, so they get the same answer.
+async fn apply(
+    pool: &SqlitePool,
+    identity: &Identity,
+    ack: &Ack,
+) -> Result<AckOutcome, sqlx::Error> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    if !still_enrolled(&mut tx, identity).await? {
+        return Ok(AckOutcome::Unauthorized);
+    }
+    let row = sqlx::query(
+        "SELECT id, type, status, created_at FROM commands WHERE id = ? AND device_id = ?",
+    )
+    .bind(ack.id)
+    .bind(&identity.device)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(row) = row else {
+        return Ok(AckOutcome::NotFound);
+    };
+    let mut command = Command::from_row(&row)?;
+    let target = CommandStatus::from(ack.status);
+    if command.status == target {
+        return Ok(AckOutcome::Done(command));
+    }
+    if command.status != CommandStatus::Sent {
+        return Ok(AckOutcome::Conflict);
+    }
+    sqlx::query("UPDATE commands SET status = ? WHERE id = ?")
+        .bind(target.as_str())
+        .bind(command.id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    command.status = target;
+    Ok(AckOutcome::Done(command))
+}

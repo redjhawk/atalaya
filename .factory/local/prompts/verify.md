@@ -1,2 +1,3 @@
-- The server under verification listens on `http://127.0.0.1:8080` (device API) and `http://127.0.0.1:8081` (panel). Send the certificate fingerprint as the `x-client-cert-sha256` request header, with a fake value registered for the test device.
-- Subcommands of the server binary run with `cargo run --locked --offline --manifest-path server/Cargo.toml -- <subcommand>`, with `ATALAYA_DATABASE_PATH` pointing at the database of the running server.
+- The server under verification listens on `http://127.0.0.1:8080` (device API) and `http://127.0.0.1:8081` (panel).
+- One test device is enrolled before the server starts: id `verify-phone`, name `Verify phone`, fingerprint `0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef`. Send that fingerprint as the `x-client-cert-sha256` request header to act as the device; any other value acts as an unknown certificate.
+- Drive the server only over HTTP with `curl`. Do not run the server binary or its subcommands, and do not open its database.

@@ -1,0 +1,58 @@
+{
+  "steps": [
+    {
+      "step": "Device que nunca ha reportado 1: el operador da de alta un device y no envía nada con él.",
+      "status": "pass",
+      "observed": "Only the pre-enrolled device verify-phone exists (enrolment is a CLI subcommand this stage may not run), so it served as the never-reported device before any telemetry was sent. GET :8081/status/verify-phone -> 200, cache-control: no-store, body {\"last_contact\":null,\"sample\":null}."
+    },
+    {
+      "step": "Device que nunca ha reportado 2: la persona del panel abre el mapa y ve que el device no ha reportado nunca, sin batería, red ni última vez visto.",
+      "status": "pass",
+      "observed": "GET :8081/map/verify-phone -> 200 HTML with a #device-status section (battery, network and last-seen paragraphs hidden). The served /static/map.js maps last_contact null to state 'never' with the message 'El device no ha reportado nunca.' and keeps battery, network and last-seen hidden. I checked this from the served code, not from a rendered page (see findings)."
+    },
+    {
+      "step": "Device que ha reportado 1: el operador da de alta un device de ejemplo con una huella de ejemplo.",
+      "status": "pass",
+      "observed": "Used the pre-enrolled verify-phone with its example fingerprint."
+    },
+    {
+      "step": "Device que ha reportado 2: el device envía un lote con un fix y dos muestras (antigua 90 %, cargando, WiFi -50; reciente 72 %, sin cargar, móvil -90). El server lo acepta.",
+      "status": "pass",
+      "observed": "POST :8080/telemetry/verify-phone with the fingerprint header -> 200 {\"fixes\":[\"fix-0001\"],\"samples\":[\"sample-old\",\"sample-new\"]}. GET :8081/status/verify-phone -> {\"last_contact\":1795982711216,\"sample\":{\"ts\":1700000060000,\"battery\":{\"level\":72,\"charging\":false},\"network\":{\"type\":\"mobile\",\"signal\":-90}}}. last_contact was 7 ms before my local clock read, and the newer sample was chosen."
+    },
+    {
+      "step": "Device que ha reportado 3: al abrir el mapa, mientras carga, ve que el estado se está cargando.",
+      "status": "pass",
+      "observed": "The served map.html starts the status section at data-state=loading with the text 'Cargando estado…'. map.js renders the 'loading' state before it fetches /status/{device}."
+    },
+    {
+      "step": "Device que ha reportado 4: junto al mapa ve '72 %', 'sin cargar', 'Datos móviles' con '-90 dBm' y 'hace menos de 1 min'.",
+      "status": "pass",
+      "observed": "The live status body has level 72, charging false, type mobile and signal -90. map.js renders these as '72 %', 'sin cargar', 'Datos móviles' and '-90 dBm' (the CSS adds a ' · ' separator), and renders a contact under 60 s old as 'hace menos de 1 min'. The fixes request and the status request are independent, and both endpoints answered 200."
+    },
+    {
+      "step": "Device que ha reportado 5: pasan más de dos minutos sin recargar; la última vez visto pasa a 'hace 2 min' o más.",
+      "status": "pass",
+      "observed": "map.js re-renders last seen every 1000 ms from Date.now() without a new request, and floors the minutes: 120–179 s shows 'hace 2 min'. I did not watch this in a rendered page."
+    },
+    {
+      "step": "Device que ha reportado 6: cambia de día en el mapa; el estado sigue igual.",
+      "status": "pass",
+      "observed": "In map.js, the day controls call load(), which only fetches /locations. loadStatus() runs once, at page start. GET :8081/locations/verify-phone for a day range -> 200."
+    }
+  ],
+  "findings": [
+    {
+      "blocking": false,
+      "body": "Verification limit: headless Chrome and writing a node harness were refused in this run, so I could not render the map page. I checked the page steps (UC-STATUS-001; FR-STATUS-011..019) against the HTML/JS that the live panel serves and against the live /status responses, but did not watch them in a real browser. The browser integration tests in server/tests/status_browser.rs cover the rendering."
+    },
+    {
+      "blocking": false,
+      "body": "The feature path's second device could not be enrolled over HTTP, because enrolment is a server subcommand this stage may not run. I used the single enrolled device in its never-reported state instead, before sending any telemetry. That reached the same observable outcome: status {\"last_contact\":null,\"sample\":null}."
+    },
+    {
+      "blocking": false,
+      "body": "Extra checks beyond the journey, all consistent with the spec. A POST with an unknown certificate (401) and a POST with battery level 500 (400) left last_contact and sample unchanged (FR-STATUS-009). A later batch with an older sample (ts 1600000000000) moved last_contact forward but kept the newer sample (acceptance criterion 2). /status on the panel returned the same body with and without the fingerprint header (FR-STATUS-007). /status on the device API returned 404 even with the valid fingerprint (FR-STATUS-022). An unknown device on the panel returned 404 'unknown device' (FR-STATUS-005). The system log showed no errors."
+    }
+  ]
+}
