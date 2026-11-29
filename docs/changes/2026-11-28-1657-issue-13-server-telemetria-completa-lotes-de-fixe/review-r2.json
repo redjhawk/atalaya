@@ -1,0 +1,26 @@
+[
+  {
+    "file": "atalaya.db",
+    "line": 1,
+    "category": "refactor-pr",
+    "body": "Still unresolved from round 1 (R1-01, triaged as blocking). Issue #13 asks for batch intake, idempotency and the README contract. The technical specification's 'Files to change' lists only the migration, server/src/telemetry.rs, server/src/telemetry/batch.rs and server/README.md, and nothing in the spec asks for a database file at the repository root. Evidence: `git ls-files atalaya.db` still lists the 45 KiB SQLite file added by commit 32420ec (verify stage). It is still in `git diff origin/main...HEAD` (Bin 0 -> 45056 bytes). The round-1 fix commit ae8d33b only removed blocking.md, and the change folder has no delete.txt. The file is a runtime database, created by the default path in server/src/config.rs when the verification server ran from the repository root. It holds an enrolled device row with a (fake) certificate fingerprint. That breaks AGENTS.md rule 5 and the project rule 'Never write ... certificate fingerprints'. It also lies outside the paths the code stages may edit. Fix: list `atalaya.db` in the change folder's delete.txt. If the pipeline refuses because the path is outside the code stages' editable paths, a human must remove it from the branch before merge. The verify stage should also set ATALAYA_DATABASE_PATH to a temporary directory so the file is not committed again.",
+    "axis": "spec",
+    "id": "R2-01"
+  },
+  {
+    "file": "atalaya.db",
+    "line": 1,
+    "category": "standard",
+    "body": "Still not fixed from round 1 (R1-01/R1-02, triaged as blocking). Round 1 (commit ae8d33b) changed only blocking.md and state.json, and the change folder has no delete.txt, so the 45 KiB SQLite file added by the verify run (commit 32420ec) is still tracked at the repository root. Rules broken: AGENTS.md 'Delivery rules' 2 (keep changes inside the smallest relevant component; this file sits outside every component and outside the paths the code stages may edit) and 5 (no device tokens or location data in source control), plus the project rule 'Never write ... certificate fingerprints or real location data'. The file is a runtime database holding a device row with a fingerprint. Fix: write `atalaya.db` to `<change folder>/delete.txt`. If the pipeline will not delete paths outside the editable set, a human has to remove it. Also have verification set `ATALAYA_DATABASE_PATH` to a temporary directory, and ask a human to ignore `*.db`, `*.db-wal` and `*.db-shm` in .gitignore so that this does not happen again.",
+    "axis": "standards",
+    "id": "R2-02"
+  },
+  {
+    "file": "server/tests/common/mod.rs",
+    "line": 55,
+    "category": "nit",
+    "body": "Duplicated code: `VALID` (line 55) repeats the `F1` literal (line 44) character for character inside `{\"fixes\":[...]}`, and `VALID_2` (line 61) does the same with `F2` (line 48). The doc comments ('A valid batch: `{\"fixes\":[F1]}`') state the relationship, but nothing enforces it, so editing F1 leaves VALID silently different. Fix: build them with `concat!(r#\"{\"fixes\":[\"#, F1_LITERAL, \"]}\")` from a shared literal macro, or turn them into functions (`fixes_only(&[json(F1)])`), as `fix(id)` and `sample(id)` already do.",
+    "axis": "standards",
+    "id": "R2-03"
+  }
+]

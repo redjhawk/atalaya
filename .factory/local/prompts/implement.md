@@ -1,0 +1,1 @@
+- A new migration must sort after every file in `server/migrations/` once the base branch is merged. If the technical specification names an older version, because another change merged a later migration in the meantime, give it a later version and update the specification to match. CI checks this.

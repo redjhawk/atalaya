@@ -1,0 +1,79 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: commit 32420ec (verify) adds the 45 KiB SQLite file `atalaya.db` at the repository root (`git ls-files` lists it, `.gitignore` does not ignore it). It is a run artifact unrelated to issue #13, outside every component, and it stores a device fingerprint, so it is unrelated work mixed into the PR and conflicts with AGENTS.md rule 5. The fix is to list `atalaya.db` in the change folder's delete.txt; the path lies outside the code stages' editable paths, so a human may have to remove it if the pipeline will not.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Same defect as R1-01, seen on the standards axis: the committed `atalaya.db` from the verify run holds a device row with a fingerprint. The same fix covers it: list `atalaya.db` in delete.txt.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "The client id is a bare `String` on `Fix::id` and `Sample::id`, but `client_id` (batch.rs:209) enforces the rule in one place inside the only constructor, `parse`, so no invalid id can reach storage. A `ClientId` newtype would match devices.rs, but this is consistency, not a defect.",
+    "followup": "note",
+    "todo": "**Problem:** `server/src/telemetry/batch.rs:23,36,209` keeps the client id as a bare `String`, while `server/src/devices.rs` wraps validated identifiers in newtypes (`DeviceId`, `Fingerprint`).\n\n**Suggested work:** add `ClientId(String)` with `parse` and `as_str`, and use it for `Fix::id` and `Sample::id`."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Confirmed: the wire values of `Provider` and `NetworkType` appear in `as_str`, in the inline matches in `read_fix`/`read_sample` (batch.rs:158-165, 177-184) and in the rule text. Today all three agree, and the tests pin the accepted values, so nothing is wrong now. It is a simplification.",
+    "followup": "note",
+    "todo": "**Problem:** `server/src/telemetry/batch.rs:55-78,158-184` lists each enum's wire values three times (`as_str`, the parse match, the rule message).\n\n**Suggested work:** add `fn parse(&str) -> Option<Self>` (or `const ALL`) next to `as_str`, use it in `read_fix`/`read_sample`, and derive the rule text from it."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "Naming only: `Fields { fields, path }` (batch.rs:228) makes `network.fields.contains_key(\"signal\")` stutter. Behaviour is correct.",
+    "followup": "note",
+    "todo": "**Problem:** `server/src/telemetry/batch.rs:228-231,185`: the struct `Fields` has a field named `fields`.\n\n**Suggested work:** rename the field to `map` (or the struct to `Object`), and add `fn has(&self, name: &str) -> bool` for the `signal` check."
+  },
+  {
+    "id": "R1-06",
+    "blocking": false,
+    "reason": "Confirmed: `telemetry::invalid` (telemetry.rs:200) builds the 400 response, and the private `batch::invalid` (batch.rs:91) builds an `Invalid`. They are in separate modules, `batch::invalid` is not visible in telemetry.rs, and their types differ, so they cannot be confused at compile time. Readability only.",
+    "followup": "note",
+    "todo": "**Problem:** `server/src/telemetry.rs:200` `invalid(...) -> Response` and `server/src/telemetry/batch.rs:91` `invalid(...) -> Invalid` share a name.\n\n**Suggested work:** rename the response builder (e.g. `rejected_batch`), next to `unauthorized` and `database_unavailable`."
+  },
+  {
+    "id": "R1-07",
+    "blocking": false,
+    "reason": "Confirmed: telemetry.rs:85 hardcodes \"1 MiB\" next to `BODY_LIMIT` (line 22). Both agree today, and the limit is also part of the README contract, so changing it already means editing more than one place.",
+    "followup": "note",
+    "todo": "**Problem:** `server/src/telemetry.rs:85` repeats the body limit as the literal \"1 MiB\" beside `BODY_LIMIT` (line 22).\n\n**Suggested work:** build the message from the constant, or keep a `BODY_LIMIT_TEXT` constant beside it."
+  },
+  {
+    "id": "R1-08",
+    "blocking": false,
+    "reason": "Confirmed: `fix_ids` (operator_flows.rs:99) and `as_json` (operator_flows.rs:205) repeat helpers of server/tests/common/mod.rs (`Db::fix_ids` at 520, `Reply::json` at 769). This is duplicated test support code, not a test that fails to prove its case.",
+    "followup": "note",
+    "todo": "**Problem:** `server/tests/operator_flows.rs:99,205` duplicate `Db::fix_ids` and `Reply::json` from `server/tests/common/mod.rs`.\n\n**Suggested work:** move a path-based `fix_ids` and a `json_or_text(&[u8]) -> Value` into `common/mod.rs`, have the existing helpers delegate to them, and drop the local copies."
+  },
+  {
+    "id": "R1-09",
+    "blocking": false,
+    "reason": "The expected rows for `BATCH_3_2` appear in both server/tests/telemetry.rs and tc_042 in server/tests/telemetry_batch.rs. Both are independent literals that prove their cases, so the duplication is a maintenance cost, not a defect.",
+    "followup": "note",
+    "todo": "**Problem:** `server/tests/telemetry.rs:13` (`fixes_of_batch_3_2`, `samples_of_batch_3_2`) and `server/tests/telemetry_batch.rs:37-90` (tc_042) spell out the same stored rows of `BATCH_3_2`.\n\n**Suggested work:** move the two helpers next to `BATCH_3_2` in `server/tests/common/mod.rs` and reuse them in tc_042."
+  },
+  {
+    "id": "R1-10",
+    "blocking": false,
+    "reason": "TC-065 is specified as a unit (document) check that the README names the fields and limits and states the retry guidance, with the guidance \"also checked in review\" (testcases.md:126). The test does that, and the current README passes it. The keyword heuristic is brittle against rewording (\"not\" also matches \"note\"), but the test does not fail to prove its specified case, so this does not block.",
+    "followup": "note",
+    "todo": "**Problem:** `server/tests/contract.rs:119-145` (TC-065) finds the retry guidance with keyword heuristics (`contains(\"not\")`, any \"401\"/\"503\" on a line about resending). A rewording that keeps the contract can break it, and some wrong text can pass.\n\n**Suggested work:** give the README contract a structured element (e.g. a status table with a `Resend?` yes/no column) and parse that in TC-065."
+  },
+  {
+    "id": "R1-11",
+    "blocking": false,
+    "reason": "Confirmed: the unit tests at batch.rs:316 and 329 group several rejection messages under one name. The same rules are proven one by one through HTTP by the integration tests (TC-036/TC-055/TC-056), so coverage is intact. Test style only.",
+    "followup": "note",
+    "todo": "**Problem:** `server/src/telemetry/batch.rs:316,329`: `the_body_is_checked_before_its_items` and `the_first_problem_is_named_with_its_path` each assert 4-5 unrelated messages, and they duplicate integration cases TC-036/TC-055/TC-056.\n\n**Suggested work:** drop the duplicated unit cases, or split them into one test per rule, or use a table that collects the mismatches."
+  }
+]

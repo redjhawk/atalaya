@@ -1,0 +1,23 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed and still open from R1-01: `git ls-files atalaya.db` lists the file, `git diff origin/main...HEAD` shows it added (Bin 0 -> 45056 bytes, commit 32420ec), and the change folder has no delete.txt. It is a runtime database with an enrolled device row, unrelated to issue #13, outside every component, and against AGENTS.md rule 5. Fix: write `atalaya.db` to the change folder's delete.txt; if the pipeline refuses because the path is outside the code stages' editable paths, a human must remove it before merge.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Same defect as R2-01 on the standards axis: the tracked `atalaya.db` from the verify run is still in the branch. The same fix covers it: list `atalaya.db` in delete.txt (or a human removes it). Ignoring `*.db` in .gitignore is outside the editable paths and is for a human.",
+    "followup": "none"
+  },
+  {
+    "id": "R2-03",
+    "blocking": false,
+    "reason": "Confirmed: `VALID` (server/tests/common/mod.rs:55) and `VALID_2` (line 61) repeat the `F1` (line 44) and `F2` (line 48) literals character for character. They match today, so every test still proves its case; this is a maintenance risk in test support code, not a defect.",
+    "followup": "note",
+    "todo": "**Problem:** `server/tests/common/mod.rs:55,61`: `VALID` and `VALID_2` copy the `F1` and `F2` literals (lines 44, 48) inside `{\"fixes\":[...]}`; editing a fix leaves its batch silently different.\n\n**Suggested work:** build the batches from the fix literals (a shared literal macro with `concat!`, or functions like `fixes_only(&[F1])`), as `fix(id)` and `sample(id)` already do."
+  }
+]

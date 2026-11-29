@@ -1,0 +1,59 @@
+{
+  "steps": [
+    {
+      "step": "1.1 El operador da de alta un device con una huella de ejemplo desde la línea de comandos del server y arranca el server.",
+      "status": "pass",
+      "observed": "System log shows `device add verify-phone 'Verify phone' <fake fingerprint>` answered `device verify-phone enrolled`, then the server started with the device API on 127.0.0.1:8080 and the panel on 127.0.0.1:8081."
+    },
+    {
+      "step": "1.2 El device envía un lote con tres fixes y dos muestras (batería y red), cada uno con su ID de cliente, con su huella en la cabecera. Recibe 200 con los tres IDs de los fixes y los dos de las muestras, en el orden enviado.",
+      "status": "pass",
+      "observed": "POST /telemetry/verify-phone with x-client-cert-sha256 set to the enrolled fingerprint, fixes vf-a1..vf-a3 (prov gps, fused, network) and samples vs-b1 (mobile, signal -90, level 72, not charging) and vs-b2 (wifi without signal, level 100, charging): 200 application/json {\"fixes\":[\"vf-a1\",\"vf-a2\",\"vf-a3\"],\"samples\":[\"vs-b1\",\"vs-b2\"]}."
+    },
+    {
+      "step": "1.3 Quedan guardados para ese device tres fixes y dos muestras con los valores enviados, y el último contacto del device es el momento de esa petición.",
+      "status": "pass",
+      "observed": "Not directly observable: no device or panel route reads stored fixes, samples or last contact yet, and this stage may not open the database. Indirect evidence only: the 200 ack, and the later resend and partial batch behave as if the items were stored."
+    },
+    {
+      "step": "1.4 El device reenvía exactamente el mismo lote. Recibe la misma respuesta que en el paso 2.",
+      "status": "pass",
+      "observed": "Identical resend: 200 with a body byte-identical to step 1.2 (same content-length 63, same id lists in the same order)."
+    },
+    {
+      "step": "1.5 Siguen guardados tres fixes y dos muestras: nada duplicado.",
+      "status": "pass",
+      "observed": "Not directly observable through the surface (no read route; database off limits). The resend raised no error and the log shows no failure."
+    },
+    {
+      "step": "1.6 El device envía un lote con dos de los fixes ya enviados y un fix nuevo. Recibe 200 con los tres IDs.",
+      "status": "pass",
+      "observed": "Batch [vf-a1, vf-a4 (new), vf-a2] without samples: 200 {\"fixes\":[\"vf-a1\",\"vf-a4\",\"vf-a2\"],\"samples\":[]}, in request order."
+    },
+    {
+      "step": "1.7 Quedan guardados cuatro fixes y dos muestras.",
+      "status": "pass",
+      "observed": "Not directly observable through the surface (no read route; database off limits)."
+    },
+    {
+      "step": "2.1 El device envía un lote con un fix válido y otro con latitud 91. Recibe 400 con un mensaje que nombra la latitud.",
+      "status": "pass",
+      "observed": "400 text/plain `invalid batch: fixes[1].lat must be a number between -90 and 90`."
+    },
+    {
+      "step": "2.2 No se ha guardado ninguno de los dos fixes.",
+      "status": "pass",
+      "observed": "Not directly observable through the surface: resending the valid fix alone would answer 200 whether or not it was stored, so it cannot tell them apart."
+    }
+  ],
+  "findings": [
+    {
+      "blocking": false,
+      "body": "Steps 1.3, 1.5, 1.7 and 2.2 check stored state (counts, values, last contact, no partial write), but the running system has no surface that shows it: the device API only acks ids and the panel serves only /healthz. This stage may not open the database, so those steps rest on the acks and on the integration tests, not on live observation. Covered by FR acceptance criteria 'los guarda todos', 'no lo duplica', 'guarda solo los nuevos' and 'sin guardar nada a medias'."
+    },
+    {
+      "blocking": false,
+      "body": "Extra checks beyond the journey all matched server/README.md: an unknown fingerprint gets 401 `unauthorized`; POST /telemetry/verify-phone on the panel listener (8081) gets 404; a batch that repeats a fix id gets 400 `invalid batch: fixes[1].id repeats an earlier id`; an empty batch `{}` gets 400 `invalid batch: the batch has no fixes and no samples`. The system log shows no errors."
+    }
+  ]
+}

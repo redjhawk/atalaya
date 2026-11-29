@@ -1,6 +1,6 @@
 ---
 name: factory-request
-description: Design session with the owner that turns a need into GitHub issues the agent factory can build alone (user story, rules, acceptance criteria, feature path, dependencies).
+description: Structured design session that converts an owner's need into buildable, independently testable issue slices (outcome, context, observable behavior, decision rules, acceptance examples, live proof, dependencies).
 disable-model-invocation: true
 ---
 
@@ -32,30 +32,30 @@ Show the slices as a numbered list (title, what it delivers, blocked by) and ite
 
 ## 4. Write each issue
 
-Title: `<verb> <object>` in domain terms. Body:
+Title: `<verb> <object>` in domain terms; when published, a use case's title starts with its request's number (section 5). Body:
 
 ```markdown
-**Intention**
-As <role>, I want <capability>, so that <benefit: the value, not the mechanism>.
+**Outcome**
+<The observable value this slice creates for a named role. Say the benefit, not the implementation.>
 
-**Context**
-<What a reader who was not in this session needs: what exists, what is deliberately left for later.>
+**Situation**
+<What a reader missed in the design session needs to know: current state, settled assumptions and the smallest useful starting point.>
 
-**Expected behaviour**
-- <Main flow: action → visible effect.>
-- <Rejected case: the reason the user sees; nothing is written.>
+**Visible behavior**
+- <Primary flow: action → observable result.>
+- <Rejected or incomplete flow: reason the user sees; state must remain unchanged.>
 
-**Business rules**
-1. <Numbered, so the other sections can cite them.>
+**Decision rules**
+1. <Numbered rule whose result can be checked without implementation knowledge.>
 
-**Acceptance criteria**
-- <Action> → <observable result>
+**Acceptance examples**
+- <Concrete input or action> → <observable result>
 
 **Feature path**
-1. <The journey a user takes through the UI, CLI or API to see it work: action → what they observe. Domain terms; no ports, selectors or file names.>
+1. <Journey through the UI, CLI or API: action → what is observed. Use domain terms; omit selectors, ports and file names.>
 
 **Out of scope**
-- <What this issue deliberately leaves out, and where it goes.>
+- <Boundary and its destination: defer, sibling change or later release.>
 
 **Depends on**
 - #<n> <title>, or "nothing".
@@ -65,4 +65,17 @@ Use the glossary's terms. When the session settled a decision worth recording, s
 
 ## 5. Publish
 
-Show the final issues and ask before creating them. Create them with `gh issue create`, in dependency order, so each "Depends on" can cite a real number. The factory label (`FACTORY_LABEL` in `.factory/config.sh`, `ai-dev` by default) starts the factory: add it only when the owner asks; otherwise the supervisor's queue picks the issues up when it is enabled. Report the issue links.
+Show the final issues and ask before creating them. The issues form a tree, told apart by a `type:` label:
+
+- **the request**, labelled `type:request`: the owner's need in their words and the outcome it seeks; GitHub lists its use cases as its sub-issues. The factory never develops it.
+- **its use cases**, labelled `type:use-case`: the slices of section 4, each a GitHub sub-issue of the request, with `Part of #<request>` as the first line of the body.
+- technical tasks, labelled `type:technical`, are not written here: the factory opens them as sub-issues of the use case they come from.
+
+Create the labels when missing (`gh label create type:request --color 5319E7`, `type:use-case --color 1D76DB`, `type:technical --color C5DEF5`; an existing label is left as it is). Create the request first, then the use cases with `gh issue create --label type:use-case`, each titled `[#<request>] <title>` (`[#10] Apply a discount code`) so that a list of issues shows where each one comes from, in dependency order, so each "Part of" and "Depends on" cites a real number. Make each use case a sub-issue of the request:
+
+```sh
+id=$(gh api repos/{owner}/{repo}/issues/<use case> -q .id)
+gh api -X POST repos/{owner}/{repo}/issues/<request>/sub_issues -F sub_issue_id="$id"
+```
+
+When that call fails, say so and go on: the `Part of` line keeps the link readable. The factory label (`FACTORY_LABEL` in `.factory/config.sh`, `ai-dev` by default) starts the factory: add it only to use cases and only when the owner asks; otherwise the supervisor's queue picks the use cases up when it is enabled (it never launches a `type:request`). Report the issue links as the tree.

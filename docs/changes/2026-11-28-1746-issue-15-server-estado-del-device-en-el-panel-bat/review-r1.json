@@ -1,0 +1,34 @@
+[
+  {
+    "file": "server/src/status.rs",
+    "line": 41,
+    "category": "readability",
+    "body": "Smell: primitive obsession / data clump, and it departs from the surrounding convention. `type Row = (Option<i64>, Option<i64>, Option<i64>, Option<bool>, Option<String>, Option<i64>)` is a positional tuple, so `status_of` depends on the column order of `STATUS_QUERY`: swapping `battery_level` and `network_signal` in the SELECT would still compile and would silently mix up the values. The sibling panel module `server/src/locations.rs:48` reads rows into a named struct with `#[derive(Serialize, sqlx::FromRow)]`. Suggested fix: replace the tuple with `#[derive(sqlx::FromRow)] struct Row { last_contact: Option<i64>, ts: Option<i64>, battery_level: Option<i64>, battery_charging: Option<bool>, network_type: Option<String>, network_signal: Option<i64> }` and destructure it by field name in `status_of`.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/status.rs",
+    "line": 76,
+    "category": "simplify",
+    "body": "Smell: duplicated code. The handler builds `(StatusCode::SERVICE_UNAVAILABLE, \"database unavailable\\n\").into_response()` inline, while the same module adds an `unknown_device()` helper for its other error. `locations.rs:109` and `identity.rs:115` already have a `database_unavailable()` helper for this response. Suggested fix: add a local `database_unavailable()` next to `unknown_device()`, as `locations.rs` does, and write `Err(_) => return database_unavailable()`. Better still, share one helper for the panel's `unknown device` / `database unavailable` responses so their bodies cannot drift apart.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/status.rs",
+    "line": 69,
+    "category": "readability",
+    "body": "Departs from the surrounding convention. `locations.rs` keeps the handler as HTTP mapping only and puts each SQL read in its own async fn that returns `Result<_, sqlx::Error>` (`device_exists`, `fixes_in`). `status::show` runs `sqlx::query_as(STATUS_QUERY)...` inline inside a `match`. Suggested fix: extract `async fn status_row(pool: &SqlitePool, device: &str) -> Result<Option<Row>, sqlx::Error>` and match on its result in `show`, which also shortens the handler's nested `match`/`return`.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/tests/browser/mod.rs",
+    "line": 655,
+    "category": "nit",
+    "body": "`routed` searches `self.routes` before checking `host != self.panel_host`, so a tile request with a path such as `/status/...` on another host is looked up and then discarded, and the reader has to work out which check wins. Suggested fix: compute the rule in one `if host != self.panel_host { None } else if let Some((_, rule)) = self.routes.iter().find(...) { Some(*rule) } else if path.starts_with(\"/locations/\") { ... }` chain, so the route lookup only runs for panel requests.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]

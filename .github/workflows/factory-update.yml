@@ -1,0 +1,60 @@
+# Updates of the agent factory (.factory/core/bin/factory update, .factory/core/docs/UPDATING.md). Every Monday and
+# on demand, it checks the factory's latest release; when it is newer than the installed one, it opens (or
+# refreshes) a pull request that updates the factory, with the upgrade notes and what is left to merge by hand.
+# It never merges: .factory/ and .github/ are for a human to review. Off switch: FACTORY_UPDATES=off.
+# Pushing a change to .github/workflows/ needs FACTORY_TOKEN with Workflows: read and write.
+# Installed by the agent factory installer. Local edits are merged on update.
+name: factory-update
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      ref: {description: 'Release tag (empty: the latest)', required: false, default: ''}
+jobs:
+  update:
+    if: vars.FACTORY_UPDATES != 'off'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ secrets.FACTORY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ vars.FACTORY_BASE_BRANCH || 'main' }}
+          fetch-depth: 0 # the history holds the installed versions, the bases of the three-way merges
+          persist-credentials: false
+      - name: Check
+        id: check
+        run: |
+          out=$(.factory/core/bin/factory update --check ${{ inputs.ref && format('--ref {0}', inputs.ref) || '' }})
+          echo "$out"
+          read -r state tag < <(tail -1 <<<"$out")
+          echo "state=$state" >>"$GITHUB_OUTPUT"; echo "tag=$tag" >>"$GITHUB_OUTPUT"
+      - name: Update
+        if: steps.check.outputs.state == 'available'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          BASE: ${{ vars.FACTORY_BASE_BRANCH || 'main' }}
+        run: |
+          gh auth setup-git
+          git config user.name "${{ vars.FACTORY_GIT_NAME || 'agent-factory' }}"
+          git config user.email "${{ vars.FACTORY_GIT_EMAIL || 'agent-factory@users.noreply.github.com' }}"
+          branch="factory/update-$TAG"
+          # A pull request for this release that was closed without merging: the owner declined it. Wait for a newer one.
+          if [ -n "$(gh pr list --head "$branch" --state closed --json number,mergedAt -q '.[] | select(.mergedAt == null) | .number')" ]; then
+            echo "The update to $TAG was declined (its pull request is closed); waiting for a newer release."; exit 0
+          fi
+          git switch -q -c "$branch"
+          .factory/core/bin/factory update --ref "$TAG" --summary "$RUNNER_TEMP/summary.md"
+          git add -A
+          git commit -q -m "chore(factory): update the agent factory to $TAG" -m "$(sed -n '1p' "$RUNNER_TEMP/summary.md")"
+          git push -q --force -u origin "$branch"
+          gh label create factory-update --color 5319E7 --description "Updates the agent factory" --force >/dev/null 2>&1 || true
+          if pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number') && [ -n "$pr" ]; then
+            gh pr edit "$pr" --body-file "$RUNNER_TEMP/summary.md"
+          else
+            gh pr create --base "$BASE" --head "$branch" --title "Update the agent factory to $TAG" --label factory-update --body-file "$RUNNER_TEMP/summary.md"
+          fi

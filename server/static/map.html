@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atalaya · Mapa</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/map.css">
+</head>
+<body>
+<header class="bar">
+<h1 id="device"></h1>
+<nav class="days" aria-label="Día">
+<button type="button" id="prev">← Día anterior</button>
+<input type="date" id="day" aria-label="Día seleccionado">
+<button type="button" id="next">Día siguiente →</button>
+</nav>
+<button type="button" id="refresh" hidden>Actualizar ahora</button>
+<p id="refresh-status" data-state="idle" role="status" aria-live="polite" hidden></p>
+<p id="status" data-state="loading" role="status">Cargando fixes…</p>
+<p id="last" hidden>Última posición: <span id="last-time"></span> · precisión <span id="last-acc"></span></p>
+<section id="device-status" data-state="loading" aria-live="polite" aria-label="Estado del device">
+<p id="device-status-message">Cargando estado…</p>
+<p id="battery" hidden>Batería: <span id="battery-level"></span> · <span id="battery-charging"></span></p>
+<p id="network" hidden>Red: <span id="network-type"></span><span id="network-signal"></span></p>
+<p id="last-seen" hidden>Última vez visto: <span id="last-seen-text"></span></p>
+</section>
+</header>
+<main id="map"></main>
+<script src="/static/leaflet/leaflet.js"></script>
+<script src="/static/map.js"></script>
+</body>
+</html>

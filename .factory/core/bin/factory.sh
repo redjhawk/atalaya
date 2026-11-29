@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR
 # Agent factory: takes one GitHub issue from specification to a merged pull request.
 #
 #   .factory/core/bin/factory.sh <issue> [--no-push] [--until <stage>]
@@ -16,9 +17,7 @@
 set -euo pipefail
 
 FACTORY_BIN="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=lib.sh
 source "$FACTORY_BIN/lib.sh"
-# shellcheck source=gates.sh
 source "$FACTORY_BIN/gates.sh"
 
 usage() { sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -46,14 +45,19 @@ if [ "$(uname -s)" = Linux ]; then
   for cmd in bwrap socat; do command -v "$cmd" >/dev/null || die "$cmd is required by the Claude Code sandbox"; done
 fi
 
+# MODEL, MAX_TURNS and TRUSTED_ACTORS are read by lib.sh (run_agent, refresh_issue_context); the effort is
+# resolved per agent there (effort_for).
+# shellcheck disable=SC2034
 MODEL=${FACTORY_MODEL:-claude-opus-5-5}
-EFFORT=${FACTORY_EFFORT:-high}
+efforts=$(check_efforts) || die "$efforts"
+# shellcheck disable=SC2034
 MAX_TURNS=${FACTORY_MAX_TURNS:-150}
 MAX_ROUNDS=${FACTORY_MAX_ROUNDS:-3}         # review → fix rounds before asking the owner
 MAX_ATTEMPTS=${FACTORY_MAX_ATTEMPTS:-3}     # implementation attempts against the green gate per round
 STAGE_ATTEMPTS=${FACTORY_STAGE_ATTEMPTS:-2} # attempts of the other agent stages against their gate
 MAX_VERIFY=${FACTORY_MAX_VERIFY:-2}         # verify failures sent back to implementation before asking
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
+# shellcheck disable=SC2034
 TRUSTED_ACTORS=${FACTORY_TRUSTED_ACTORS:-${REPO%%/*}}
 LOG_DIR=${FACTORY_LOG_DIR:-$(mktemp -d)}; mkdir -p "$LOG_DIR"
 BRANCH="ai-dev/issue-$ISSUE"
@@ -62,6 +66,7 @@ STAGES=(spec usecases testcases techspec tests implement verify pr review triage
 # ---- branch and change folder ----
 
 [ -z "$(git status --porcelain)" ] || die "the working tree is not clean"
+git var GIT_COMMITTER_IDENT >/dev/null 2>&1 || die "git has no identity to commit with: set user.name and user.email (the workflows set them from FACTORY_GIT_NAME and FACTORY_GIT_EMAIL)"
 git fetch -q origin "$FACTORY_BASE_BRANCH"
 if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
   git fetch -q origin "$BRANCH"
@@ -91,6 +96,7 @@ FAIL_REASON=error FAIL_EXTRA='{}' FAIL_DETAIL='' FAIL_COMMAND=''
 report_failure() {
   local code=$? detail
   set +e
+  [ -z "${SYSTEM_PID:-}" ] || stop_system # a run that dies during verify leaves no system behind
   [ "$code" -ne 0 ] && [ "${FACTORY_PUSH:-1}" = 1 ] || return 0
   detail=${FAIL_DETAIL:-"\`${FAIL_COMMAND:-?}\` failed with exit status $code"}
   if [ "$FAIL_REASON" = usage-limit ]; then
@@ -107,12 +113,12 @@ run_link() { [ -z "${GITHUB_RUN_ID:-}" ] || echo "Run: $GITHUB_SERVER_URL/$GITHU
 set -E # the ERR trap also runs in functions
 trap 'FAIL_COMMAND=$BASH_COMMAND' ERR
 trap report_failure EXIT
-trap 'trap - EXIT; exit 130' INT TERM
+trap 'trap - EXIT; [ -z "${SYSTEM_PID:-}" ] || stop_system; exit 130' INT TERM
 
 # ---- stage transitions ----
 
 next_stage() { # next_stage <stage>: the following stage that is not skipped
-  local i found=0 s
+  local found=0 s
   for s in "${STAGES[@]}"; do
     if [ $found = 1 ]; then
       case $s in
@@ -123,7 +129,7 @@ next_stage() { # next_stage <stage>: the following stage that is not skipped
     fi
     [ "$s" != "$1" ] || found=1
   done
-  echo done
+  echo "done"
 }
 
 advance() { # advance <commit message>: move to the next stage
@@ -144,8 +150,9 @@ goto_stage() { # goto_stage <stage> <commit message>: jump back (blocking findin
 stop_for_user() {
   local next
   case "$2" in
-    base-bug) next="The supervisor resumes it when that issue is closed." ;;
+    base-bug|waiting-issue) next="The supervisor resumes it when that issue is closed." ;;
     blocked-env|merge-failed) next="The supervisor retries it; you can also answer in a comment." ;;
+    dependency) next="Answer in a comment once the dependency is on the base branch." ;;
     *) next="Answer in a comment to resume it." ;;
   esac
   printf '%s\n\n_Agent factory, stage `%s`. %s_\n' "$3" "$(state_get stage)" "$next" | issue_comment "$(stop_marker "$2" "${4:-}")"
@@ -172,10 +179,16 @@ $(gate_log <<<"$2" | tail -30)
 # An agent stage, run again with the gate's output while the gate fails (STAGE_ATTEMPTS): agents sometimes
 # miss one item that a gate checks, such as a requirement without a test case.
 run_stage() {
-  local name=$1 profile=$2 gate=$3 extra=${4:-} attempt out feedback=""
+  local name=$1 profile=$2 gate=$3 extra=${4:-} attempt out feedback="" refused
   for attempt in $(seq 1 "$STAGE_ATTEMPTS"); do
     run_agent "$name" "$profile" "$extra$feedback"
-    [ "$name" != spec ] || stop_if_questions
+    [ "$name" != spec ] || { stop_if_declined; stop_if_questions; }
+    if [ "$name" = tests ] && [ -s "$CHANGE_DIR/blocked.md" ]; then
+      handle_blocked tests "the test author" "the same specifications"
+      feedback="
+$BLOCKED_FEEDBACK"
+      continue
+    fi
     if out=$(run_gate "$gate" 2>&1); then return 0; fi
     log "attempt $attempt of $name failed $gate: $(gate_log <<<"$out" | tail -1)"
     feedback="
@@ -183,8 +196,23 @@ run_stage() {
 \`\`\`
 $(gate_log <<<"$out" | tail -40)
 \`\`\`"
+    refused=$(refused_calls "$name")
+    [ -z "$refused" ] || feedback+="
+- These tool calls of the previous attempt were refused by its permissions. Use the paths and commands your stage is allowed, with paths relative to the repository root:
+\`\`\`
+$refused
+\`\`\`"
   done
   gate_failed "$gate" "$out"
+}
+
+stop_if_declined() {
+  [ -s "$CHANGE_DIR/declined.md" ] || return 0
+  stop_for_user needs-input declined "## The specification stage declines this request
+
+$(cat "$CHANGE_DIR/declined.md")
+
+Answer in a comment (for example with the change that makes it buildable, or to confirm it should be built anyway) to resume it."
 }
 
 stop_if_questions() {
@@ -197,7 +225,8 @@ $(cat "$CHANGE_DIR/questions.md")"
 # ---- stages ----
 
 stage_spec() {
-  local extra="- The verify stage is $(verify_enabled && echo "enabled: write $CHANGE_DIR/feature-path.md" || echo "disabled: no feature path is needed")."
+  local extra
+  extra="- The verify stage is $(verify_enabled && echo "enabled: write $CHANGE_DIR/feature-path.md" || echo "disabled: no feature path is needed")."
   run_stage spec spec gate_spec "$extra"
   advance "docs(spec): functional specification for #$ISSUE"
 }
@@ -218,10 +247,76 @@ stage_techspec() {
   advance "docs(tech): technical specification for #$ISSUE"
 }
 
+# handle_blocked <stage> <who> <what it resumes with>: acts on $CHANGE_DIR/blocked.md, which an agent writes when it
+# cannot finish for a reason outside this change. The first line names the category:
+#   dependency   a package or third-party files from outside the repository: stops for the owner; an environment
+#                report about a download is one (DOWNLOAD_PATTERN), since no agent has network;
+#   issue        code of another issue that is not on the base branch yet (the report names it, #n): waits for
+#                that issue to be closed, then the supervisor resumes this one; when it is closed already, the
+#                stage runs again on the merged base branch;
+#   base-branch  tests outside this change fail: the whole suite runs on the base branch; failing there too, a
+#                base-bug issue is opened and waited for; passing, the stage runs again with that verdict;
+#   anything else, environment included: a blocked-env stop, which the supervisor repairs.
+# Returns only when the stage should run again, with the feedback for its agent in BLOCKED_FEEDBACK.
+BLOCKED_FEEDBACK=""
+DOWNLOAD_PATTERN='download|network|offline|internet|registry|https?://|\b(curl|wget|npm (pack|install|i)|pip (download|install)|cargo (add|fetch)|go get|git (clone|ls-remote))\b'
+handle_blocked() {
+  local stage=$1 who=$2 resumes=$3 blocked out rc waits state
+  blocked=$(cat "$CHANGE_DIR/blocked.md")
+  rm -f "$CHANGE_DIR/blocked.md"
+  # Agents have no network: an environment report about a download asks for a dependency, which only the owner can
+  # add. A repair, offline too, would fail the same way.
+  if grep -qiE '^Category:[[:space:]]*environment' <<<"$blocked" && grep -qiE "$DOWNLOAD_PATTERN" <<<"$blocked"; then
+    log "$stage stage: the environment report is about a download, so it is a dependency"
+    blocked=$(sed -E '0,/^Category:[[:space:]]*environment/I s//Category: dependency (reported as environment: a download)/' <<<"$blocked")
+  fi
+  if grep -qiE '^Category:[[:space:]]*dependency' <<<"$blocked"; then
+    stop_for_user needs-human dependency "${who^} needs something from outside the repository: a package or third-party files, which only the owner adds (agents have no network, and dependency manifests are the owner's):
+
+$blocked
+
+Add it on \`$FACTORY_BASE_BRANCH\` (or say in a comment how to do without it), then answer here: the run resumes at \`$stage\` with $resumes."
+  fi
+  if grep -qiE '^Category:[[:space:]]*issue' <<<"$blocked"; then
+    waits=$(grep -oE '#[0-9]+' <<<"$blocked" | tr -d '#' | grep -vx "$ISSUE" | head -1 || true)
+    if [ -n "$waits" ]; then
+      state=$(gh issue view "$waits" --json state -q .state 2>/dev/null || true)
+      if [ "$state" = CLOSED ]; then
+        sync_base
+        BLOCKED_FEEDBACK="The previous attempt reported that this change needs #$waits, which is closed: its change is on \`$FACTORY_BASE_BRANCH\`, merged into this branch now. Build on it. That report:
+$blocked"
+        log "$stage stage: #$waits is closed; running again on the merged base branch"
+        return 0
+      fi
+      stop_for_user waiting waiting-issue "${who^} needs the change of #$waits, which is not on \`$FACTORY_BASE_BRANCH\` yet:
+
+$blocked
+
+The run resumes at \`$stage\` once #$waits is closed (its pull request merged)." "{\"waiting_on\": $waits}"
+    fi
+  fi
+  if grep -qiE '^Category:[[:space:]]*base-branch' <<<"$blocked"; then
+    rc=0; out=$(base_suite 2>&1) || rc=$?
+    case $rc in
+      0) log "$stage stage: the suite passes on $FACTORY_BASE_BRANCH, so the reported failures come from this change"
+         BLOCKED_FEEDBACK="The previous attempt wrote blocked.md about tests failing outside this change, but the whole suite passes on \`$FACTORY_BASE_BRANCH\`: this change causes those failures. Fix them and do not report them as a base-branch problem again. That report:
+$blocked"
+         return 0 ;;
+      1) wait_for_base_fix "$blocked" "$out" ;;
+      *) die "could not prepare a worktree of $FACTORY_BASE_BRANCH to check the report: $(tail -5 <<<"$out")" ;;
+    esac
+  fi
+  stop_for_user blocked blocked-env "${who^} cannot finish for a reason outside this change:
+
+$blocked
+
+Fix it on the runner and run the factory again, or let the supervisor retry: it resumes at \`$stage\` with $resumes."
+}
+
 stage_tests() {
   prepare_tests
   run_stage tests code gate_red
-  rm -f "$CHANGE_DIR/test-problem.md" # answered by this stage
+  rm -f "$CHANGE_DIR/test-problem.md" "$CHANGE_DIR/test-findings.md" # answered by this stage
   advance "test: failing tests for #$ISSUE (TDD red)"
 }
 
@@ -332,7 +427,7 @@ base_suite() {
   return $rc
 }
 
-BASE_BUG_LABEL=base-bug # no factory: prefix, which set_stage_label replaces on the bug's own issue
+BASE_BUG_LABEL="base-bug" # no factory: prefix, which set_stage_label replaces on the bug's own issue
 
 # wait_for_base_fix <developer report> <base suite output>
 # A confirmed bug on the base branch blocks this change: open an issue for the factory to fix it on the base
@@ -343,7 +438,8 @@ wait_for_base_fix() {
   bug=$(gh issue list --state open --label "$BASE_BUG_LABEL" --json number -q 'map(.number) | min // empty')
   if [ -z "$bug" ]; then
     gh label create "$BASE_BUG_LABEL" --color D93F0B --description "Tests fail on the base branch; blocks agent factory runs" --force >/dev/null 2>&1 || true
-    url=$(gh issue create --title "Tests fail on $FACTORY_BASE_BRANCH (blocks #$ISSUE)" --label "$BASE_BUG_LABEL" --body "$(base_bug_body "$1" "$2")") ||
+    ensure_type_label "$TYPE_TECHNICAL"
+    url=$(gh issue create --title "Tests fail on $FACTORY_BASE_BRANCH (blocks #$ISSUE)" --label "$BASE_BUG_LABEL" --label "$TYPE_TECHNICAL" --body "$(base_bug_body "$1" "$2")") ||
       die "could not open the base-bug issue: $url"
     bug=${url##*/}
     gh issue edit "$bug" --add-label "$FACTORY_LABEL" >/dev/null || die "could not add the $FACTORY_LABEL label to #$bug"
@@ -377,37 +473,29 @@ EOF
 }
 
 stage_implement() {
-  local attempt feedback="" out blocked rc returns
+  local attempt feedback="" out blocked rc returns refused
   discard_test_edits
   sync_base
   [ ! -s "$CHANGE_DIR/blocking.md" ] || feedback="Fix the blocking findings in $CHANGE_DIR/blocking.md."
+  # The tests stage reset the code (new tests after a test problem or review findings): point at what was built.
+  local earlier
+  earlier=$(git log -1 --format=%h --grep="^feat: implement #$ISSUE " HEAD 2>/dev/null || true)
+  if [ -n "$earlier" ] && ! git merge-base --is-ancestor "$earlier" "$(test_ref)" 2>/dev/null; then earlier=""; fi
+  if [ -n "$earlier" ] && [ -n "$(git diff --name-only "$earlier" HEAD -- . ":(exclude)$FACTORY_DOCS" | grep -Ev "$FACTORY_TEST_FILE_PATTERN" || true)" ]; then
+    feedback+="
+- An earlier implementation of this change is in commit $earlier: the tests stage reset the code to write new tests. Start from it (\`git show $earlier\`)."
+  fi
   for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
     discard_test_edits
     run_agent implement code "- Attempt $attempt of $MAX_ATTEMPTS
 $feedback"
     discard_test_edits
     if [ -s "$CHANGE_DIR/blocked.md" ]; then
-      # Not a test of this change: the environment or the base branch. Stay at implement.
-      blocked=$(cat "$CHANGE_DIR/blocked.md")
-      rm -f "$CHANGE_DIR/blocked.md"
-      if grep -qiE '^Category:[[:space:]]*base-branch' <<<"$blocked"; then
-        rc=0; out=$(base_suite 2>&1) || rc=$?
-        case $rc in
-          0) log "implement stage: the suite passes on $FACTORY_BASE_BRANCH, so the reported failures come from this change"
-             feedback="The previous attempt wrote blocked.md about tests failing outside this change, but the whole suite passes on \`$FACTORY_BASE_BRANCH\`: this change causes those failures. Fix them and do not report them as a base-branch problem again. That report:
-$blocked"
-             [ ! -s "$CHANGE_DIR/blocking.md" ] || feedback+="
+      handle_blocked implement "the developer" "the same tests"
+      feedback=$BLOCKED_FEEDBACK
+      [ ! -s "$CHANGE_DIR/blocking.md" ] || feedback+="
 Also fix the blocking findings in $CHANGE_DIR/blocking.md."
-             continue ;;
-          1) wait_for_base_fix "$blocked" "$out" ;;
-          *) die "could not prepare a worktree of $FACTORY_BASE_BRANCH to check the developer's report: $(tail -5 <<<"$out")" ;;
-        esac
-      fi
-      stop_for_user blocked blocked-env "The developer cannot finish for a reason outside this change:
-
-$blocked
-
-Fix it on the runner and run the factory again, or let the supervisor retry: it resumes at \`implement\` with the same tests."
+      continue
     fi
     if [ -s "$CHANGE_DIR/test-problem.md" ]; then
       # A locked test is wrong: back to the test stage. The test author, an independent agent, checks the
@@ -439,6 +527,12 @@ The next run rewrites the tests (stage \`tests\`)."
 $(cat "$LOG_DIR/green-gate.txt")
 \`\`\`
 "
+    refused=$(refused_calls implement)
+    [ -z "$refused" ] || feedback+="These tool calls of the previous attempt were refused by its permissions; use the commands and paths your stage is allowed (run context), with paths relative to the repository root:
+\`\`\`
+$refused
+\`\`\`
+"
     [ ! -s "$CHANGE_DIR/blocking.md" ] || feedback+="Also fix the blocking findings in $CHANGE_DIR/blocking.md."
   done
   stop_for_user needs-input gate "The implementation did not pass the tests after $MAX_ATTEMPTS attempts. Last gate output:
@@ -448,38 +542,65 @@ $(cat "$LOG_DIR/green-gate.txt")
 If a locked test is wrong, say how it should change." '{"gate": "gate_green"}'
 }
 
+# start_system: project_start in the background, without credentials, in its own process group (job control), and
+# wait until project_ready says it serves. project_start may keep running (a server in the foreground) or return
+# once the system runs elsewhere (docker compose up -d); then project_ready decides, and project_stop stops it.
+# Without project_ready, the system is taken as up when project_start is still running after a few seconds.
+SYSTEM_PID=""
+start_system() {
+  local ready=0 rc
+  set -m
+  ( unset -v GH_TOKEN GITHUB_TOKEN FACTORY_GH_TOKEN CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY DEV_TOKEN
+    project_start ) >"$LOG_DIR/system.log" 2>&1 &
+  SYSTEM_PID=$!
+  set +m
+  for _ in $(seq 1 "${FACTORY_VERIFY_WAIT:-60}"); do
+    if declare -F project_ready >/dev/null; then
+      if project_ready >/dev/null 2>&1; then ready=1; break; fi
+      if ! kill -0 "$SYSTEM_PID" 2>/dev/null; then
+        rc=0; wait "$SYSTEM_PID" || rc=$?
+        [ "$rc" = 0 ] || break # project_start failed; a start that returned 0 may have started the system elsewhere
+      fi
+    else
+      sleep 3
+      kill -0 "$SYSTEM_PID" 2>/dev/null && ready=1
+      break
+    fi
+    sleep 2
+  done
+  [ $ready = 1 ] && return 0
+  stop_system
+  stop_for_user blocked blocked-env "The system did not start for the verify stage (project_start / project_ready in .factory/config.sh). Last lines of its log:
+\`\`\`
+$(tail -30 "$LOG_DIR/system.log")
+\`\`\`"
+}
+
+stop_system() {
+  if declare -F project_stop >/dev/null; then
+    ( unset -v GH_TOKEN GITHUB_TOKEN FACTORY_GH_TOKEN CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY DEV_TOKEN
+      project_stop ) >>"$LOG_DIR/system.log" 2>&1 || log "project_stop failed (see $LOG_DIR/system.log)"
+  fi
+  [ -z "$SYSTEM_PID" ] || kill -- -"$SYSTEM_PID" 2>/dev/null || kill "$SYSTEM_PID" 2>/dev/null || true
+  SYSTEM_PID=""
+}
+
 # Verify: the system really runs, and an agent drives the change's feature path through its primary surface
 # (the UI, the CLI, the API). It catches what tests with mocks cannot: the tiers that never met.
 stage_verify() {
-  local pid ready=0 i returns
+  local returns
   if [ -s "$CHANGE_DIR/no-feature-path.md" ]; then
     log "verify: skipped ($CHANGE_DIR/no-feature-path.md)"
     advance "chore(factory): no feature path for #$ISSUE"
     return
   fi
   rm -f "$CHANGE_DIR/verify.json"
-  # Job control gives the system its own process group, so stopping it stops every process it started.
-  set -m
-  ( unset -v GH_TOKEN GITHUB_TOKEN FACTORY_GH_TOKEN CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY DEV_TOKEN
-    project_start ) >"$LOG_DIR/system.log" 2>&1 &
-  pid=$!
-  set +m
-  for i in $(seq 1 "${FACTORY_VERIFY_WAIT:-60}"); do
-    if ! kill -0 "$pid" 2>/dev/null; then break; fi
-    if ! declare -F project_ready >/dev/null || project_ready >/dev/null 2>&1; then ready=1; break; fi
-    sleep 2
-  done
-  if [ $ready = 0 ]; then
-    kill -- -"$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
-    stop_for_user blocked blocked-env "The system did not start for the verify stage (project_start / project_ready in .factory/config.sh). Last lines of its log:
-\`\`\`
-$(tail -30 "$LOG_DIR/system.log")
-\`\`\`"
-  fi
+  start_system
   run_agent verify verify "- System under test: ${FACTORY_VERIFY_URL:-started by project_start; see the stack description}
+- System log (its output since it started): $LOG_DIR/system.log
 - Feature path: $CHANGE_DIR/feature-path.md
 - Write your report to $CHANGE_DIR/verify.json"
-  kill -- -"$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+  stop_system
   json_from_log verify "$CHANGE_DIR/verify.json"
   if run_gate gate_verify >"$LOG_DIR/verify-gate.txt" 2>&1; then
     advance "test(verify): feature path passes for #$ISSUE"
@@ -546,15 +667,33 @@ stage_review() {
   local pr round review a pids=()
   pr=$(state_get pr); round=$(( $(state_get round) + 1 ))
   review="$CHANGE_DIR/review-r$round.json"
+  review_context() { # review_context <axis> [note]
+    printf '%s\n' "- Pull request: #$pr, head $(git rev-parse HEAD)" "- Diff: git diff origin/$FACTORY_BASE_BRANCH...HEAD" \
+      "- Write your findings to $CHANGE_DIR/review-r$round-$1.json"
+    [ -z "${2:-}" ] || printf '%s\n' "$2"
+  }
   for a in spec standards; do
-    run_agent "review-$a" review "- Pull request: #$pr, head $(git rev-parse HEAD)
-- Diff: git diff origin/$FACTORY_BASE_BRANCH...HEAD
-- Write your findings to $CHANGE_DIR/review-r$round-$a.json" &
+    run_agent "review-$a" review "$(review_context "$a")" &
     pids+=($!)
   done
-  for a in "${pids[@]}"; do wait "$a" || die "a review agent failed (logs in $LOG_DIR)"; done
+  local failed=0
+  for a in "${pids[@]}"; do wait "$a" || failed=1; done
+  if [ $failed = 1 ]; then
+    die_if_usage_limit review-spec review-standards
+    die "a review agent failed (logs in $LOG_DIR: review-spec.log, review-standards.log)"
+  fi
+  local attempt
   for a in spec standards; do
     json_from_log "review-$a" "$CHANGE_DIR/review-r$round-$a.json"
+    # A reviewer that left no array (its write refused, an answer without the JSON block) runs again, alone.
+    for attempt in $(seq 2 "$STAGE_ATTEMPTS"); do
+      ! jq -e 'type == "array"' "$CHANGE_DIR/review-r$round-$a.json" >/dev/null 2>&1 || break
+      log "review-$a wrote no JSON array: attempt $attempt of $STAGE_ATTEMPTS"
+      cp "$LOG_DIR/review-$a.log" "$LOG_DIR/review-$a.attempt$((attempt - 1)).log" 2>/dev/null || true
+      rm -f "$CHANGE_DIR/review-r$round-$a.json"
+      run_agent "review-$a" review "$(review_context "$a" "- Attempt $attempt of $STAGE_ATTEMPTS: the previous attempt left no JSON array in that file. Write it with the Write tool; if the write is refused, end your answer with the findings in a \`\`\`json block.")"
+      json_from_log "review-$a" "$CHANGE_DIR/review-r$round-$a.json"
+    done
     jq -e 'type == "array"' "$CHANGE_DIR/review-r$round-$a.json" >/dev/null 2>&1 || die "review-$a did not write a JSON array"
     jq --arg a "$a" 'map(. + {axis: $a})' "$CHANGE_DIR/review-r$round-$a.json" >"$CHANGE_DIR/review-r$round-$a.json.tmp"
     mv "$CHANGE_DIR/review-r$round-$a.json.tmp" "$CHANGE_DIR/review-r$round-$a.json"
@@ -598,12 +737,24 @@ $oos
     gh pr comment "$pr" --body-file - >/dev/null
 
   if jq -e 'any(.[]; .blocking)' "$triage" >/dev/null; then
-    jq -r --slurpfile r "$review" '"# Blocking review findings (round '"$round"')\n" +
-      ([.[] | select(.blocking) | .id as $id | ($r[0][] | select(.id == $id)) as $c |
-        "\n## \($id) [\($c.axis)] `\($c.file):\($c.line)`\n\n\($c.body)\n\nTriage: \(.reason)\n"] | join(""))' "$triage" >"$CHANGE_DIR/blocking.md"
+    # blocking.md for the developer, test-findings.md for the test author: test files are locked for the developer.
+    findings_md() { # findings_md <code|tests> <title>
+      jq -r --arg fix "$1" --arg title "$2" --slurpfile r "$review" '"# \($title) (round '"$round"')\n" +
+        ([.[] | select(.blocking and ((.fix // "code") == $fix)) | .id as $id | ($r[0][] | select(.id == $id)) as $c |
+          "\n## \($id) [\($c.axis)] `\($c.file):\($c.line)`\n\n\($c.body)\n\nTriage: \(.reason)\n"] | join(""))' "$triage" |
+        sed 's/[[:space:]]*$//'
+    }
+    rm -f "$CHANGE_DIR/blocking.md" "$CHANGE_DIR/test-findings.md"
+    if jq -e 'any(.[]; .blocking and (.fix // "code") == "code")' "$triage" >/dev/null; then
+      findings_md code "Blocking review findings" >"$CHANGE_DIR/blocking.md"
+    fi
+    if jq -e 'any(.[]; .blocking and .fix == "tests")' "$triage" >/dev/null; then
+      findings_md tests "Blocking review findings about the tests" >"$CHANGE_DIR/test-findings.md"
+    fi
     # `round` counts every review and never resets (review ids R<round>-NN and file names stay unique);
     # `series_start` is the round at which the current series of MAX_ROUNDS rounds began.
-    series_start=$(state_get series_start); local series=$(( round - ${series_start:-0} )) extra_series
+    local series extra_series
+    series_start=$(state_get series_start); series=$(( round - ${series_start:-0} ))
     if [ "$series" -ge "$MAX_ROUNDS" ]; then
       state_set series_start "$round"
       extra_series=$(state_get extra_series)
@@ -618,7 +769,11 @@ Answer with how to resolve them; the next run returns to implementation with $MA
       state_set extra_series $(( ${extra_series:-0} + 1 ))
       printf '%s\n' "After $series review rounds, PR #$pr still has blocking findings. _Agent factory: $MAX_ROUNDS more rounds start without asking, once per issue._" | issue_comment
     fi
-    goto_stage implement "chore(factory): blocking findings return to development (round $round)"
+    if [ -s "$CHANGE_DIR/test-findings.md" ]; then
+      goto_stage tests "chore(factory): blocking findings about the tests return to the tests stage (round $round)"
+    else
+      goto_stage implement "chore(factory): blocking findings return to development (round $round)"
+    fi
   else
     advance "chore(factory): triage round $round, nothing blocks"
   fi
@@ -630,17 +785,24 @@ Answer with how to resolve them; the next run returns to implementation with $MA
 create_followups() {
   local pr=$1 triage=$2 file="$CHANGE_DIR/followups.md" id title body url
   [ -f "$file" ] || printf '# Follow-ups of #%s\n\nNon-blocking review findings. Issues were opened only for those with a named consequence.\n' "$ISSUE" >"$file"
+  # Lines of the files the factory writes never end with whitespace: a project's lint would fail on them.
+  local prefix=""
   for id in $(jq -r '.[] | select((.blocking | not) and .followup != "none") | .id' "$triage"); do
     [[ "$id" =~ ^R[0-9]+-[0-9]+$ ]] || die "unsafe review id: $id"
     grep -q "^## $id " "$file" && continue # done by an earlier run
-    title=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .title // "Note"' "$triage")
-    body=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .todo' "$triage")
+    # A title is never empty: the triage's, else the first line of its todo, else "Note".
+    title=$(jq -r --arg id "$id" '.[] | select(.id == $id) | [(.title // ""), ((.todo // "") | split("\n")[])] |
+      map(gsub("^[\\s#>*-]+|\\s+$"; "")) | map(select(length > 0)) | (first // "Note") | .[0:90] | sub("\\s+$"; "")' "$triage")
+    body=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .todo' "$triage" | sed 's/[[:space:]]*$//')
     if [ "$(jq -r --arg id "$id" '.[] | select(.id == $id) | .followup' "$triage")" = issue ]; then
-      body+=$'\n\n'"**If left as is:** $(jq -r --arg id "$id" '.[] | select(.id == $id) | .consequence' "$triage")"
-      if url=$(gh issue create --title "$title" --body "$body
+      body+=$'\n\n'"**If left as is:** $(jq -r --arg id "$id" '.[] | select(.id == $id) | .consequence' "$triage" | sed 's/[[:space:]]*$//')"
+      ensure_type_label "$TYPE_TECHNICAL"
+      [ -n "$prefix" ] || prefix=$(origin_prefix "$ISSUE")
+      if url=$(gh issue create --title "$prefix $title" --label "$TYPE_TECHNICAL" --body "$body
 
-From review finding $id on #$pr (\`$file\`)." 2>&1); then
+Part of #$ISSUE. From review finding $id on #$pr (\`$file\`)." 2>&1); then
         printf '\n## %s %s\n\nIssue: %s\n\n%s\n' "$id" "$title" "$url" "$body" >>"$file"
+        link_sub_issue "$ISSUE" "${url##*/}" || log "could not make ${url##*/} a sub-issue of #$ISSUE"
       else
         printf '\n## %s %s\n\nIssue creation failed: %s\n\n%s\n' "$id" "$title" "$url" "$body" >>"$file"
         log "could not create the issue for $id: $url"
@@ -649,6 +811,60 @@ From review finding $id on #$pr (\`$file\`)." 2>&1); then
       printf '\n## %s %s\n\n%s\n' "$id" "$title" "$body" >>"$file"
     fi
   done
+}
+
+# pr_checks <pr>: wait for the pull request's checks on its head commit and print the failed ones (name, link,
+# end of the log), one block each. Exit status 0 when every check passed or none exists, 1 when one failed,
+# 2 when they are still running after FACTORY_CHECKS_TIMEOUT minutes. Checks that do not appear within
+# FACTORY_CHECKS_GRACE seconds (no CI on pull requests) count as none.
+pr_checks() {
+  local pr=$1 started out job
+  started=$(date +%s)
+  while :; do
+    out=$(gh pr checks "$pr" --json name,bucket,link 2>/dev/null) || out='[]'
+    jq -e 'type == "array"' <<<"$out" >/dev/null 2>&1 || out='[]'
+    if jq -e 'length == 0' <<<"$out" >/dev/null; then
+      [ $(( $(date +%s) - started )) -lt "${FACTORY_CHECKS_GRACE:-60}" ] || return 0
+    elif ! jq -e 'any(.[]; .bucket == "pending")' <<<"$out" >/dev/null; then
+      jq -e 'any(.[]; .bucket == "fail" or .bucket == "cancel")' <<<"$out" >/dev/null || return 0
+      jq -r '.[] | select(.bucket == "fail" or .bucket == "cancel") | "\(.name)\t\(.link // "")"' <<<"$out" |
+        while IFS=$'\t' read -r name link; do
+          printf '### %s\n\n%s\n\n' "$name" "$link"
+          job=$(grep -oE '/job/[0-9]+' <<<"$link" | grep -oE '[0-9]+' || true)
+          [ -z "$job" ] || { printf '```\n'; gh api "repos/$REPO/actions/jobs/$job/logs" 2>/dev/null |
+            sed -E 's/^[0-9T:.-]+Z //' | gate_log | grep -vE '^##\[(group|endgroup)\]' | tail -40; printf '```\n\n'; }
+        done
+      return 1
+    fi
+    [ $(( $(date +%s) - started )) -lt $(( ${FACTORY_CHECKS_TIMEOUT:-30} * 60 )) ] || return 2
+    sleep "${FACTORY_CHECKS_POLL:-30}"
+  done
+}
+
+# checks_gate <pr>: the project's own CI on the pull request. A failed check goes back to implementation with its
+# log (FACTORY_MAX_CHECKS times; returns 1, and the run goes on from implement), then the run stops for the owner;
+# checks that never finish stop it too.
+checks_gate() {
+  local pr=$1 rc=0 failed returns
+  [ "${FACTORY_CHECKS:-1}" = 1 ] || return 0
+  failed=$(pr_checks "$pr") || rc=$?
+  [ "$rc" != 0 ] || return 0
+  if [ "$rc" = 2 ]; then
+    stop_for_user needs-input checks "The checks of PR #$pr were still running after ${FACTORY_CHECKS_TIMEOUT:-30} minutes. Answer in a comment once they finish; the next run checks them again."
+  fi
+  printf '# Failed checks of PR #%s\n\nThe project'"'"'s own CI fails on this change. Fix the cause in the code (or in the change folder, for a file the factory wrote):\n\n%s\n' "$pr" "$failed" |
+    sed 's/[[:space:]]*$//' >"$CHANGE_DIR/blocking.md"
+  returns=$(state_get checks_returns)
+  if [ "${returns:-0}" -ge "${FACTORY_MAX_CHECKS:-2}" ]; then
+    state_set stage implement
+    stop_for_user needs-input checks "The checks of PR #$pr still fail after ${FACTORY_MAX_CHECKS:-2} returns to implementation:
+
+$failed
+Answer with how to proceed; the next run returns to implementation with these checks."
+  fi
+  state_set checks_returns $(( ${returns:-0} + 1 ))
+  goto_stage implement "chore(factory): the checks of #$pr fail, back to implementation"
+  return 1
 }
 
 stage_merge() {
@@ -679,6 +895,7 @@ $(tail -30 <<<"$scan")
   fi
   [ "${FACTORY_PUSH:-1}" = 1 ] || { log "--no-push: not merging"; exit 0; }
   checkpoint "chore(factory): ready to merge #$pr"
+  checks_gate "$pr" || return 0
   if [ "$(gh pr view "$pr" --json state -q .state)" != MERGED ]; then
     local out
     if ! out=$(gh pr merge "$pr" --squash --match-head-commit "$(git rev-parse HEAD)" 2>&1); then
@@ -691,19 +908,25 @@ Fix the cause (for example update the branch from \`$FACTORY_BASE_BRANCH\`) and 
     fi
   fi
   # Merged: the branch is kept only until done is recorded on it, then removed.
-  state_set stage done
+  state_set stage "done"
   git add "$STATE"; git commit -q -m "chore(factory): #$pr merged" -m "Refs: #$ISSUE"
   git push -q origin --delete "$BRANCH" >/dev/null 2>&1 || true
-  set_stage_label done
+  set_stage_label "done"
   echo "PR #$pr merged into \`$FACTORY_BASE_BRANCH\`." | issue_comment
 }
 
 # ---- main loop ----
 
+# A stage this version does not know (renamed by an update, or edited by hand) stops the run before it changes
+# anything, with what to do.
+stage=$(state_get stage)
+if [ "$stage" != "done" ] && [[ " ${STAGES[*]} " != *" $stage "* ]]; then
+  die "state.json records the stage '$stage', which this version of the factory does not have (stages: ${STAGES[*]}). Set stage in $STATE to one of them, commit and push it, then run the factory again"
+fi
 refresh_issue_context
 while :; do
   stage=$(state_get stage)
-  [ "$stage" != done ] || { log "issue #$ISSUE is done"; break; }
+  [ "$stage" != "done" ] || { log "issue #$ISSUE is done"; break; }
   # A skipped or disabled stage recorded by an older configuration: move past it.
   case $stage in
     usecases|techspec) if stage_skipped "$stage"; then advance "chore(factory): skip $stage"; continue; fi ;;

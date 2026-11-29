@@ -1,0 +1,30 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: `Row` at server/src/status.rs:41 is a positional tuple whose field order must match STATUS_QUERY, while locations.rs:48 uses a named `sqlx::FromRow` struct. The current order is correct and the tests cover the mapping, so this is a maintainability smell, not a bug.",
+    "followup": "note",
+    "todo": "**Problem:** `type Row` in `server/src/status.rs:41` is a 6-tuple; `battery_level` and `network_signal` are both `Option<i64>`, so a reordered SELECT would still compile.\n\n**Suggested work:** replace it with `#[derive(sqlx::FromRow)] struct Row { last_contact, ts, battery_level, battery_charging, network_type, network_signal }` and destructure by field name in `status_of`, matching `server/src/locations.rs:48`."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Confirmed: server/src/status.rs:76 builds the 503 response inline, while `identity::database_unavailable()` (server/src/identity.rs:114, `pub(crate)`) already returns the same response. The body is identical today, so behaviour is correct.",
+    "followup": "note",
+    "todo": "**Problem:** `server/src/status.rs:76` duplicates the `database unavailable` 503 response inline; `server/src/locations.rs:109` has another private copy.\n\n**Suggested work:** call the existing `crate::identity::database_unavailable()` from `status.rs` (and `locations.rs`), so the panel's error bodies cannot drift."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Confirmed: `status::show` runs the query inline (server/src/status.rs:69), whereas locations.rs separates SQL reads into `device_exists`/`fixes_in`. Purely structural; no behavioural effect.",
+    "followup": "note",
+    "todo": "**Problem:** `server/src/status.rs:69` mixes the SQL read with HTTP mapping in `show`, unlike `server/src/locations.rs:80-89`.\n\n**Suggested work:** extract `async fn status_row(pool: &SqlitePool, device: &str) -> Result<Option<Row>, sqlx::Error>` and match on its result in `show`."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Confirmed in server/tests/browser/mod.rs:655: the route lookup runs before the host check, but the host check still wins, so the outcome is correct. A readability nit in test support code.",
+    "followup": "note",
+    "todo": "**Problem:** in `server/tests/browser/mod.rs:655`, `routed` is computed for every request and then discarded for non-panel hosts, which makes the precedence harder to read.\n\n**Suggested work:** fold the lookup into one `if host != self.panel_host { None } else if let Some(..) = self.routes.iter().find(..) { .. } else if path.starts_with(\"/locations/\") { .. } else { .. }` chain."
+  }
+]

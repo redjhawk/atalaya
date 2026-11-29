@@ -1,30 +1,104 @@
 //! Atalaya server: the device API and the panel, on two separate listeners.
 
+pub mod cli;
+pub mod command_connection;
+pub mod commands;
 pub mod config;
+pub mod devices;
+pub mod identity;
+pub mod locations;
+mod panel_assets;
+pub mod status;
+pub mod telemetry;
 
 use std::future::Future;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
+use std::time::Duration;
 
 use axum::Router;
-use axum::extract::State;
-use axum::http::StatusCode;
-use axum::routing::get;
+use axum::extract::{FromRef, State};
+use axum::http::{HeaderName, StatusCode};
+use axum::routing::{get, post};
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
+pub use command_connection::{Connections, KeepAlive};
 pub use config::{Config, ConfigError};
+use identity::DeviceState;
+
+/// Both routers of one server, sharing one registry of command connections.
+pub struct Routers {
+    pub device: Router,
+    pub panel: Router,
+    pub connections: Connections,
+}
+
+/// State of the panel router.
+#[derive(Clone)]
+pub struct PanelState {
+    pub pool: SqlitePool,
+    pub connections: Connections,
+}
+
+impl FromRef<PanelState> for SqlitePool {
+    fn from_ref(state: &PanelState) -> Self {
+        state.pool.clone()
+    }
+}
+
+/// The device API and the panel of one server. A refresh on the panel
+/// reaches the command connections opened on this device API only.
+pub fn routers(pool: SqlitePool, fingerprint_header: HeaderName, keep_alive: KeepAlive) -> Routers {
+    let connections = Connections::new(keep_alive);
+    Routers {
+        device: device_routes(DeviceState {
+            pool: pool.clone(),
+            fingerprint_header,
+            connections: connections.clone(),
+        }),
+        panel: panel_routes(PanelState {
+            pool,
+            connections: connections.clone(),
+        }),
+        connections,
+    }
+}
+
+fn device_routes(state: DeviceState) -> Router {
+    Router::new()
+        .route("/healthz", get(health))
+        .route("/telemetry/{device}", post(telemetry::receive))
+        .route("/commands/{device}", get(commands::query))
+        .route("/commands/{device}/ack", post(commands::ack))
+        .route("/ws/{device}", get(command_connection::open))
+        .with_state(state)
+}
+
+fn panel_routes(state: PanelState) -> Router {
+    Router::new()
+        .route("/healthz", get(health))
+        .route("/locations/{device}", get(locations::list))
+        .route("/locations/{device}/latest", get(locations::latest))
+        .route("/locations/{device}/refresh", post(commands::refresh))
+        .route("/map/{device}", get(panel_assets::map_page))
+        .route("/status/{device}", get(status::show))
+        .route("/static/{*path}", get(panel_assets::asset))
+        .with_state(state)
+}
 
 /// Opens the SQLite database, creating the file when missing, and applies
-/// every pending migration.
+/// every pending migration. A writer waits up to five seconds for another
+/// one, because the CLI and a running server share the file.
 pub async fn open_database(path: &Path) -> Result<SqlitePool, StartError> {
     let options = SqliteConnectOptions::new()
         .filename(path)
         .create_if_missing(true)
         .foreign_keys(true)
-        .journal_mode(SqliteJournalMode::Wal);
+        .journal_mode(SqliteJournalMode::Wal)
+        .busy_timeout(Duration::from_secs(5));
     let pool = SqlitePoolOptions::new()
         .connect_with(options)
         .await
@@ -36,18 +110,20 @@ pub async fn open_database(path: &Path) -> Result<SqlitePool, StartError> {
     Ok(pool)
 }
 
-/// Routes served to the device, behind mTLS at the edge.
-pub fn device_router(pool: SqlitePool) -> Router {
-    Router::new()
-        .route("/healthz", get(health))
-        .with_state(pool)
+/// Routes served to the device, behind mTLS at the edge. The edge forwards
+/// the client certificate fingerprint in `fingerprint_header` (ADR 0003).
+/// Its command connections are its own: no panel router reaches them.
+pub fn device_router(pool: SqlitePool, fingerprint_header: HeaderName) -> Router {
+    routers(pool, fingerprint_header, KeepAlive::default()).device
 }
 
-/// Routes served to the panel, behind an interactive login at the edge.
+/// Routes served to the panel, behind an interactive login at the edge. Its
+/// refreshes reach no command connection; `Server::run` uses `routers`.
 pub fn panel_router(pool: SqlitePool) -> Router {
-    Router::new()
-        .route("/healthz", get(health))
-        .with_state(pool)
+    panel_routes(PanelState {
+        pool,
+        connections: Connections::new(KeepAlive::default()),
+    })
 }
 
 /// Healthy only when the database answers a query.
@@ -83,6 +159,7 @@ pub struct Server {
     device: TcpListener,
     panel: TcpListener,
     pool: SqlitePool,
+    fingerprint_header: HeaderName,
 }
 
 impl Server {
@@ -97,6 +174,7 @@ impl Server {
             device,
             panel,
             pool,
+            fingerprint_header: config.fingerprint_header.clone(),
         })
     }
 
@@ -113,24 +191,34 @@ impl Server {
     }
 
     /// Serves both listeners until `shutdown` completes, then lets
-    /// in-flight requests finish and closes the database.
+    /// in-flight requests finish, closes the command connections and closes
+    /// the database.
     pub async fn run(
         self,
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> std::io::Result<()> {
+        let Routers {
+            device,
+            panel,
+            connections,
+        } = routers(
+            self.pool.clone(),
+            self.fingerprint_header,
+            KeepAlive::default(),
+        );
         let (stop, stopped) = watch::channel(());
+        let closer = connections.clone();
         tokio::spawn(async move {
             shutdown.await;
             drop(stop);
+            // The graceful shutdown does not track upgraded connections.
+            closer.close_all().await;
         });
 
-        let device = serve(
-            self.device,
-            device_router(self.pool.clone()),
-            stopped.clone(),
-        );
-        let panel = serve(self.panel, panel_router(self.pool.clone()), stopped);
+        let device = serve(self.device, device, stopped.clone());
+        let panel = serve(self.panel, panel, stopped);
         let result = tokio::try_join!(device, panel).map(|_| ());
+        connections.close_all().await;
         self.pool.close().await;
         result
     }
