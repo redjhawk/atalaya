@@ -18,6 +18,12 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **prov**: proveedor del fix (`gps` / `fused` / `network`).
 - **telemetría** (*telemetry*): estado del device (batería, red/cobertura, uso/inventario de apps, integridad,
   pantalla). **Estado, no contenido privado.**
+- **muestra** (*sample*): lectura de estado del device en un instante (batería y red), con su ID de cliente y su
+  `ts`. Evitar: *lectura de telemetría*, *reporte*.
+- **ID de cliente** (*client ID*, campo `id`): identificador que el device genera para cada fix y cada muestra; el
+  server lo usa para no guardar dos veces un reenvío. Evitar: *ID de mensaje*, *clave de idempotencia*.
+- **lote** (*batch*): cuerpo de un `POST /telemetry/{device}` con varios fixes y muestras. Evitar: *paquete*,
+  *bulk*.
 - **track / traza**: secuencia ordenada de fixes que dibuja el recorrido.
 - **última vez visto**: `últimoContacto`, cuándo se supo por última vez del device.
 

@@ -1,19 +1,25 @@
-//! `POST /telemetry/{device}` on the device API: a fix is stored only when
-//! the fingerprint the edge forwards is the one enrolled for `{device}`
-//! (ADR 0003). Served on the device listener only.
+//! `POST /telemetry/{device}` on the device API: a batch of fixes and samples
+//! is stored only when the fingerprint the edge forwards is the one enrolled
+//! for `{device}` (ADR 0003). Served on the device listener only.
 
+pub mod batch;
+
+use std::fmt::Display;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use axum::Json;
 use axum::body::Body;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{FromRef, Path, State};
 use axum::http::{HeaderMap, HeaderName, StatusCode};
 use axum::response::{IntoResponse, Response};
-use serde::Deserialize;
+use serde::Serialize;
 use sqlx::SqlitePool;
 
-/// Largest request body read, in bytes.
-const BODY_LIMIT: usize = 64 * 1024;
+use batch::Batch;
+
+/// Largest request body read, in bytes: 1 MiB.
+const BODY_LIMIT: usize = 1024 * 1024;
 
 /// State of the device router.
 #[derive(Clone)]
@@ -29,54 +35,28 @@ impl FromRef<DeviceState> for SqlitePool {
     }
 }
 
-/// The telemetry report. Only `location` is read; every other section is
-/// ignored, not validated.
-#[derive(Debug, Deserialize)]
-pub struct Report {
-    pub location: Fix,
+/// The success body: the ids of the batch, in request order, new and already
+/// received alike.
+#[derive(Serialize)]
+struct Ack<'a> {
+    fixes: Vec<&'a str>,
+    samples: Vec<&'a str>,
 }
 
-/// One location reading. Extra fields are ignored.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-pub struct Fix {
-    pub lat: f64,
-    pub lon: f64,
-    /// Accuracy in metres.
-    pub acc: f64,
-    /// Unix milliseconds, device clock.
-    pub ts: i64,
-    pub prov: Provider,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Provider {
-    Gps,
-    Fused,
-    Network,
-}
-
-impl Provider {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Gps => "gps",
-            Self::Fused => "fused",
-            Self::Network => "network",
+impl<'a> Ack<'a> {
+    fn of(batch: &'a Batch) -> Self {
+        Self {
+            fixes: batch.fixes.iter().map(|fix| fix.id.as_str()).collect(),
+            samples: batch
+                .samples
+                .iter()
+                .map(|sample| sample.id.as_str())
+                .collect(),
         }
     }
 }
 
-impl Fix {
-    /// The bounds of a valid fix; the types are checked by deserialization.
-    pub fn validate(&self) -> bool {
-        (-90.0..=90.0).contains(&self.lat)
-            && (-180.0..=180.0).contains(&self.lon)
-            && self.acc >= 0.0
-            && self.ts > 0
-    }
-}
-
-/// Receives one fix. Identity is checked before the body is read.
+/// Receives one batch. Identity is checked before the body is read.
 ///
 /// A `{device}` segment that does not decode (not valid UTF-8) names a
 /// device that cannot exist, so it gets the identity-failure response, not
@@ -101,12 +81,16 @@ pub async fn receive(
         Err(_) => return database_unavailable(),
     }
 
-    let Some(fix) = read_fix(body).await else {
-        return invalid_fix();
+    let Ok(bytes) = axum::body::to_bytes(body, BODY_LIMIT).await else {
+        return invalid("body is larger than 1 MiB");
+    };
+    let batch = match batch::parse(&bytes) {
+        Ok(batch) => batch,
+        Err(problem) => return invalid(problem),
     };
 
-    match store(&state.pool, &device, fingerprint, &fix, received_at).await {
-        Ok(true) => StatusCode::CREATED.into_response(),
+    match store(&state.pool, &device, fingerprint, &batch, received_at).await {
+        Ok(true) => Json(Ack::of(&batch)).into_response(),
         Ok(false) => unauthorized(),
         Err(_) => database_unavailable(),
     }
@@ -136,39 +120,62 @@ async fn is_enrolled(
     Ok(row.is_some())
 }
 
-async fn read_fix(body: Body) -> Option<Fix> {
-    let bytes = axum::body::to_bytes(body, BODY_LIMIT).await.ok()?;
-    let report: Report = serde_json::from_slice(&bytes).ok()?;
-    report.location.validate().then_some(report.location)
-}
-
-/// Stores the fix and sets the last contact in one transaction, re-checking
-/// the fingerprint so that a replacement or revocation made meanwhile
-/// applies. Returns `false`, storing nothing, when it no longer matches.
+/// Stores the new items of the batch and sets the last contact in one
+/// transaction, re-checking the fingerprint so that a replacement or
+/// revocation made meanwhile applies. Returns `false`, storing nothing, when
+/// it no longer matches. An item whose client id is already stored for the
+/// device keeps its first values.
 async fn store(
     pool: &SqlitePool,
     device: &str,
     fingerprint: &str,
-    fix: &Fix,
+    batch: &Batch,
     received_at: i64,
 ) -> Result<bool, sqlx::Error> {
+    // Takes the write lock before the first read, so concurrent requests wait
+    // on the busy timeout instead of failing on a stale snapshot.
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-    let inserted = sqlx::query(
-        "INSERT INTO fixes (device_id, lat, lon, acc, ts, prov, received_at) \
-         SELECT id, ?, ?, ?, ?, ?, ? FROM devices WHERE id = ? AND fingerprint = ?",
-    )
-    .bind(fix.lat)
-    .bind(fix.lon)
-    .bind(fix.acc)
-    .bind(fix.ts)
-    .bind(fix.prov.as_str())
-    .bind(received_at)
-    .bind(device)
-    .bind(fingerprint)
-    .execute(&mut *tx)
-    .await?;
-    if inserted.rows_affected() == 0 {
+    let enrolled: Option<i64> =
+        sqlx::query_scalar("SELECT 1 FROM devices WHERE id = ? AND fingerprint = ?")
+            .bind(device)
+            .bind(fingerprint)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if enrolled.is_none() {
         return Ok(false);
+    }
+    for fix in &batch.fixes {
+        sqlx::query(
+            "INSERT INTO fixes (device_id, client_id, lat, lon, acc, ts, prov, received_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (device_id, client_id) DO NOTHING",
+        )
+        .bind(device)
+        .bind(&fix.id)
+        .bind(fix.lat)
+        .bind(fix.lon)
+        .bind(fix.acc)
+        .bind(fix.ts)
+        .bind(fix.prov.as_str())
+        .bind(received_at)
+        .execute(&mut *tx)
+        .await?;
+    }
+    for sample in &batch.samples {
+        sqlx::query(
+            "INSERT INTO samples (device_id, client_id, ts, battery_level, battery_charging, \
+             network_type, network_signal, received_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (device_id, client_id) DO NOTHING",
+        )
+        .bind(device)
+        .bind(&sample.id)
+        .bind(sample.ts)
+        .bind(sample.battery_level)
+        .bind(i64::from(sample.charging))
+        .bind(sample.network_type.as_str())
+        .bind(sample.signal)
+        .bind(received_at)
+        .execute(&mut *tx)
+        .await?;
     }
     // Requests can commit out of order (a slow body, a lock wait), so the last
     // contact only moves forward: it always shows the latest reception.
@@ -188,8 +195,14 @@ fn unauthorized() -> Response {
     (StatusCode::UNAUTHORIZED, "unauthorized\n").into_response()
 }
 
-fn invalid_fix() -> Response {
-    (StatusCode::BAD_REQUEST, "invalid fix\n").into_response()
+/// A rejected body. The message names the first problem and is the same for
+/// the same body, so the device knows a resend cannot succeed.
+fn invalid(problem: impl Display) -> Response {
+    (
+        StatusCode::BAD_REQUEST,
+        format!("invalid batch: {problem}\n"),
+    )
+        .into_response()
 }
 
 fn database_unavailable() -> Response {
@@ -210,8 +223,7 @@ mod tests {
     use tower::ServiceExt;
 
     const FP: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-    const VALID: &str =
-        r#"{"location":{"lat":40.0,"lon":-3.0,"acc":12.5,"ts":1700000000000,"prov":"fused"}}"#;
+    const VALID: &str = r#"{"fixes":[{"id":"fix-0001","lat":40.0,"lon":-3.0,"acc":12.5,"ts":1700000000000,"prov":"fused"}]}"#;
 
     /// FR-TELEMETRY-003: a `{device}` that is not valid UTF-8 cannot exist,
     /// so it gets the same 401 as every other identity failure.
@@ -291,7 +303,7 @@ mod tests {
             let response = router.clone().oneshot(request).await.unwrap();
             let after = super::now_ms();
 
-            assert_eq!(response.status(), StatusCode::CREATED);
+            assert_eq!(response.status(), StatusCode::OK);
             let received: Vec<i64> =
                 sqlx::query_scalar("SELECT received_at FROM fixes WHERE device_id = ?")
                     .bind(device)
