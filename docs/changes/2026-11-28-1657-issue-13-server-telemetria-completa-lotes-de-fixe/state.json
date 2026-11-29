@@ -1,8 +1,9 @@
 {
   "issue": 13,
-  "stage": "verify",
+  "stage": "implement",
   "round": 4,
   "series_start": 3,
   "pr": 39,
-  "extra_series": 1
+  "extra_series": 1,
+  "verify_returns": 1
 }
