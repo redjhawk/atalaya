@@ -1,3 +1,11 @@
 # Especificaciones funcionales
 
-- [retention](specifications/retention/functional.md): retención de 24 horas configurable; purga de fixes y muestras al arrancar y cada hora, sin tocar último contacto ni comandos (`FR-RETENTION`).
+- [device-enrolment](specifications/device-enrolment/functional.md): alta, sustitución y revocación de la huella de un device por línea de comandos (`FR-ENROL`).
+- [telemetry-intake](specifications/telemetry-intake/functional.md): recepción de telemetría por el device API, autenticada por huella (`FR-TELEMETRY`).
+- [telemetry-batch](specifications/telemetry-batch/functional.md): lote de fixes y muestras de batería y red en `POST /telemetry/{device}`, sin duplicar reenvíos (`FR-TELEMETRY-BATCH`).
+- [location-map](specifications/location-map/functional.md): mapa del panel con la última posición y la traza por día, y consulta de fixes por rango (`FR-MAP`).
+- [command-queue](specifications/command-queue/functional.md): cola de comandos; forzar actualización desde el panel, consulta y ack del device (`FR-COMMAND`).
+- [device-status](specifications/device-status/functional.md): estado del device en el panel junto al mapa: batería, red y última vez visto (`FR-STATUS`).
+- [command-websocket](specifications/command-websocket/functional.md): conexión de comandos por WebSocket; envío inmediato de comandos al device conectado, envío al reconectar y ack por la conexión (`FR-WS`).
+- [refresh-button](specifications/refresh-button/functional.md): botón «Actualizar ahora» del mapa; indica si la petición se envió o quedó pendiente y muestra el fix nuevo al llegar (`FR-REFRESH`).
+- [retention](specifications/retention/functional.md): retención de 24 horas configurable; purga de fixes y muestras al arrancar y cada hora, sin tocar alta, último contacto ni comandos (`FR-RETENTION`).

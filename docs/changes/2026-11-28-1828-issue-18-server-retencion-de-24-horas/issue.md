@@ -1,4 +1,4 @@
-# Issue #18 Server: retención de 24 horas
+# Issue #18 [#2] Server: retención de 24 horas
 
 ## Parent
 
@@ -22,4 +22,8 @@ Las posiciones y la telemetría se borran solas a las 24 horas, para guardar el 
 
 
 ## Comments by trusted authors
+
+### redjhawk at 2026-11-29T23:28:19Z
+
+continua
 

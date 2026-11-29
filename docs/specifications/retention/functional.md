@@ -1,12 +1,7 @@
 # Retención de 24 horas de fixes y muestras
 
-Origen: issue #18 (padre #2, bloqueado por #13).
-
-Depende de lo que especifican otras issues y todavía no está en `main`:
-
-- #12: fixes guardados por `POST /telemetry/{device}` y último contacto del device.
-- #13: muestras (batería y red) guardadas en el lote de telemetría.
-- #16: cola de comandos.
+Origen: issue #18 (padre #2, sobre #13). Lo que se purga lo guarda `telemetry-batch`; lo que se ve en el panel lo
+describen `location-map` y `device-status`; los comandos, `command-queue` y `command-websocket`.
 
 ## Propósito
 
@@ -17,22 +12,24 @@ contacto y sus comandos) se conserva.
 ## Actores
 
 - **server**: hace la **purga** al arrancar y después de forma periódica, sin intervención de nadie.
-- **operador**: fija la retención al desplegar el server y ve el resultado en el panel (mapa, traza, estado del
-  device).
+- **operador**: fija la retención al desplegar el server.
+- **persona del panel**: ve el resultado en el mapa y en el estado del device.
 
 ## Alcance
 
-- Purga de los fixes y las muestras de todos los devices que superan la retención.
+- Purga de los fixes y las muestras de todos los devices (también los revocados) que superan la retención.
 - Purga al arrancar, antes de atender peticiones, y después cada hora como máximo.
 - Retención configurable por variable de entorno, 24 horas por defecto.
 
 ## Exclusiones
 
 - No se borra ningún otro dato: ni el alta de los devices, ni su último contacto, ni los comandos (en ningún estado).
-- No se rechaza al recibirlos un fix o una muestra que ya superan la retención: se guardan como cualquier otro y los
-  borra la siguiente purga.
+- No se rechaza al recibirlos un fix o una muestra que ya superan la retención: se guardan y se confirman como
+  cualquier otro (`telemetry-batch`), y los borra la siguiente purga.
 - Sin retención distinta por device, por tipo de dato ni para el SOS.
 - Sin purga a petición del operador ni ruta HTTP nueva en ningún listener.
+- Los comandos de alta por línea de comandos (`device add`, `set-fingerprint`, `revoke`) no hacen purga ni leen
+  `ATALAYA_RETENTION_HOURS`.
 - Sin borrado de copias de seguridad u otros ficheros fuera de la base de datos del server.
 
 ## Reglas
@@ -44,36 +41,42 @@ contacto y sus comandos) se conserva.
   exactamente igual a la retención se conserva.
 - Un fix o una muestra con `ts` posterior a la hora del server tiene edad negativa y se conserva hasta que su edad
   supere la retención.
+- Un fix o una muestra borrados dejan de existir para el panel: no aparecen en el mapa, ni en la consulta de fixes
+  por rango, ni como último fix recibido, ni en el estado del device.
+- La purga no cambia el reconocimiento de reenvíos más allá de lo borrado: un fix o una muestra que ya no está puede
+  volver a guardarse si el device lo reenvía, y la siguiente purga lo vuelve a borrar si sigue superando la
+  retención.
 
 ## Configuración
 
 | Variable | Por defecto | Regla |
 | --- | --- | --- |
-| `ATALAYA_RETENTION_HOURS` | `24` | Número entero de horas, mayor o igual que 1. |
+| `ATALAYA_RETENTION_HOURS` | `24` | Entero en base 10, solo dígitos `0-9`, entre 1 y 87600 (10 años), ambos incluidos. |
 
 ## Requisitos
 
 - **FR-RETENTION-001**: Una purga borra todos los fixes y todas las muestras, de todos los devices, que superan la
   retención en el momento de la purga, y conserva todos los que no la superan.
 - **FR-RETENTION-002**: Una purga no cambia el alta de ningún device, ni su último contacto, ni ningún comando, sea
-  cual sea su estado. Tras borrar todos los fixes y muestras de un device, el panel sigue mostrando su última vez
-  visto.
+  cual sea su estado. Tras borrar todos los fixes y muestras de un device, el estado del device sigue mostrando su
+  última vez visto.
 - **FR-RETENTION-003**: Al arrancar, el server hace una purga antes de atender la primera petición en cualquiera de
   sus dos listeners. Así un fix o una muestra que superó la retención mientras el server estaba parado no llega a
   verse en el panel.
 - **FR-RETENTION-004**: Mientras el server está en marcha, pasa como máximo una hora entre una purga y la siguiente.
   Por tanto, un fix o una muestra no se conserva más de la retención más una hora.
 - **FR-RETENTION-005**: Sin `ATALAYA_RETENTION_HOURS`, la retención es de 24 horas.
-- **FR-RETENTION-006**: Con `ATALAYA_RETENTION_HOURS` a un entero `N` mayor o igual que 1, la retención es de `N`
-  horas.
-- **FR-RETENTION-007**: Con `ATALAYA_RETENTION_HOURS` vacía, no numérica, decimal, 0 o negativa, el server no
-  arranca: termina con error y un mensaje que nombra la variable y el valor recibido, sin abrir ningún listener.
+- **FR-RETENTION-006**: Con `ATALAYA_RETENTION_HOURS` a un entero `N` entre 1 y 87600, la retención es de `N` horas.
+- **FR-RETENTION-007**: Con `ATALAYA_RETENTION_HOURS` vacía, no numérica, decimal, con signo, con espacios, 0,
+  negativa o mayor que 87600, el server no arranca: termina con error y un mensaje que nombra la variable y el valor
+  recibido, sin abrir ningún listener.
 - **FR-RETENTION-008**: Si una purga falla, el server escribe en su salida de errores un mensaje que dice que la
   purga falló y por qué, sigue atendiendo peticiones y lo vuelve a intentar en la siguiente purga periódica. Esto
-  vale también para la purga del arranque.
+  vale también para la purga del arranque: el server abre sus listeners igualmente.
 - **FR-RETENTION-009**: La purga no añade ninguna ruta HTTP en ningún listener.
-- **FR-RETENTION-010**: `server/README.md` documenta `ATALAYA_RETENTION_HOURS`, su valor por defecto, que la edad se
-  cuenta desde el `ts` de cada fix y cada muestra, y cuándo corre la purga.
+- **FR-RETENTION-010**: `server/README.md` documenta `ATALAYA_RETENTION_HOURS` (valor por defecto y valores válidos),
+  que la edad se cuenta desde el `ts` de cada fix y cada muestra, qué se borra y qué no, y cuándo corre la purga. Deja
+  de decir que los `id` recibidos se reconocen siempre: solo mientras su fix o su muestra no se ha purgado.
 - **FR-RETENTION-011**: Las pruebas de la purga controlan el reloj del server: comprueban el borrado sin esperar
   tiempo real.
 
@@ -93,8 +96,8 @@ contacto y sus comandos) se conserva.
 ## Estados vacíos
 
 - Sin fixes ni muestras que superen la retención, la purga no borra nada y no cambia nada visible.
-- Un device al que la purga deja sin fixes se ve en el mapa como un device sin fixes; sin muestras, el estado del
-  device dice que no hay datos de batería ni red, y sigue mostrando la última vez visto.
+- Un device al que la purga deja sin fixes se ve en el mapa como un día sin fixes; sin muestras, el estado del device
+  dice que no hay muestras, y sigue mostrando la última vez visto.
 
 ## Criterios de aceptación
 
@@ -102,14 +105,19 @@ Con el reloj del server controlado por la prueba:
 
 1. Con retención por defecto, un fix y una muestra con `ts` de hace 24 h y 1 min se borran en la purga, y un fix y
    una muestra con `ts` de hace 23 h 59 min se conservan.
-2. Un fix con edad exactamente igual a la retención se conserva.
+2. Un fix y una muestra con edad exactamente igual a la retención se conservan; con `ts` posterior a la hora del
+   server, también.
 3. Tras una purga que borra todos los fixes y muestras de un device, su alta, su último contacto y sus comandos
-   (pendientes y ya confirmados) siguen igual.
+   (`pending`, `sent`, `ok` y `error`) siguen igual, y el estado del device devuelve el mismo último contacto y
+   ninguna muestra.
 4. Un fix guardado con edad de 23 h 30 min ya no está 1 h 30 min después, sin ninguna petición entre medias.
 5. Con fixes y muestras que superan la retención en la base de datos, al arrancar el server la primera petición al
-   panel ya no los devuelve.
+   panel (fixes por rango, último fix recibido y estado del device) ya no los devuelve.
 6. Con `ATALAYA_RETENTION_HOURS=2`, un fix con edad de 2 h 1 min se borra y uno con edad de 1 h 59 min se conserva.
-7. Con `ATALAYA_RETENTION_HOURS` a `0`, `-1`, `1.5`, `abc` o vacía, el server termina con error nombrando la
-   variable.
-8. La purga se aplica a todos los devices: un fix antiguo de cada uno de dos devices se borra.
-9. `server/README.md` describe `ATALAYA_RETENTION_HOURS` y cuándo corre la purga.
+7. Con `ATALAYA_RETENTION_HOURS` a `0`, `-1`, `+5`, `1.5`, `abc`, ` 5`, `87601` o vacía, el server termina con error
+   nombrando la variable y sin abrir ningún listener; con `87600` arranca.
+8. La purga se aplica a todos los devices, también a uno revocado: un fix antiguo de cada uno de dos devices se borra.
+9. Si la purga falla, el server sigue respondiendo a `GET /healthz` y escribe en su salida de errores que la purga
+   falló.
+10. Ninguno de los dos listeners tiene una ruta nueva.
+11. `server/README.md` describe `ATALAYA_RETENTION_HOURS`, qué se borra y cuándo corre la purga.
