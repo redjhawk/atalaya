@@ -1,0 +1,1 @@
+- Name a new migration `server/migrations/<YYYYMMDDHHMMSS>_<name>.sql` with a version later than the newest file in `server/migrations/`. sqlx applies migrations by version, and CI fails a pull request whose new migration sorts before one on the base branch.

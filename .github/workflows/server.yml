@@ -19,6 +19,31 @@ defaults:
     working-directory: server
 
 jobs:
+  # A migration added by a pull request must sort after every migration on the base branch: sqlx applies
+  # them by version, and one dated before an applied migration breaks the order of an existing database.
+  migration-order:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: New migrations sort after the base branch's
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: |
+          latest=$(git ls-tree --name-only "$BASE" migrations/ | xargs -rn1 basename | sort | tail -n1)
+          added=$(git diff --name-only --diff-filter=A "$BASE"...HEAD -- migrations/ | xargs -rn1 basename | sort)
+          status=0
+          for m in $added; do
+            if [[ ! "$m" > "$latest" ]]; then
+              echo "::error file=server/migrations/$m::$m must sort after $latest, the newest migration on the base branch"
+              status=1
+            fi
+          done
+          exit $status
+
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 30
