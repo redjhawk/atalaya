@@ -1,0 +1,44 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Confirmed: map.js:229 starts the wait with `since = command.created_at`, and commands.rs:148 returns the older pending command (200, AlreadyPending) with its original created_at. A fix received between that command's creation and the press counts as new, which violates FR-REFRESH-007 (a new fix is one the server receives after the press). Base the wait on the press (e.g. read /latest when the button is pressed and count only a fix received after that baseline); a TC-049 corner case (existing pending command, then a fix, then a press) should cover it.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "The nested `Result<Result<Delivery, End>, sqlx::Error>` in command_connection.rs works correctly; it is a readability smell, not a bug.",
+    "followup": "note",
+    "todo": "**Problem:** `try_send_command` (`server/src/command_connection.rs:399`) returns `Result<Result<Delivery, End>, sqlx::Error>`, flattened by `send_command` with `.unwrap_or(Ok(Delivery::NotSent))`. The caller has to decode three outcomes from the shape alone.\n\n**Suggested work:** Introduce a private `SendOutcome` enum, or return `Result<Delivery, End>` and map `sqlx::Error` to `Delivery::NotSent` through a small helper."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "`Command` is `pub(crate)`, so its `pub` fields are visible only inside the crate. Nothing outside the crate is exposed and behaviour is unchanged. Narrowing them is only encapsulation.",
+    "followup": "note",
+    "todo": "**Problem:** All four fields of `Command` (`server/src/commands.rs:70`) are `pub`, but outside the module only `refresh` uses `id` and `status`.\n\n**Suggested work:** Keep `kind` and `created_at` private, or add a `with_status(self, CommandStatus) -> Self` method so that all the fields can stay private."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "`Server::run` builds both routers through `routers` (lib.rs:204), so production shares one `Connections` registry. The doc comment on `panel_router` (lib.rs:120-121) already says that its refreshes reach no command connection. The standalone constructor is a test convenience, not a bug.",
+    "followup": "note",
+    "todo": "**Problem:** `panel_router` (`server/src/lib.rs:122`) builds its own `Connections`, which no device router registers in. `device_router` and `panel_router` built separately therefore do not work together for refresh delivery.\n\n**Suggested work:** Make `routers` the public way to build both routers, and remove or deprecate the separate constructors. At least, document them as meant for tests that ignore command connections."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "reason": "Calling `close_all` a second time after `try_join!` (lib.rs:221) is a harmless safety net for when `serve` ends without the shutdown signal. A comment would clarify it, but nothing is wrong.",
+    "followup": "note",
+    "todo": "**Problem:** `close_all` runs both in the shutdown task (`server/src/lib.rs:215`) and after `try_join!` (`server/src/lib.rs:221`), and nothing says why.\n\n**Suggested work:** Add a comment saying that the second call covers a `serve` that returns an error without a shutdown signal, or drop one of the two calls."
+  },
+  {
+    "id": "R1-06",
+    "blocking": false,
+    "reason": "`latest` and `list` in locations.rs repeat the same small check for an existing device. Both behave correctly today, so this is a duplication smell only.",
+    "followup": "note",
+    "todo": "**Problem:** `latest` (`server/src/locations.rs:132`) repeats the sequence from `list` (`server/src/locations.rs:69`): decode the path, run `device_exists`, then answer `unknown_device` or `database_unavailable`.\n\n**Suggested work:** Extract `async fn require_device(pool, device) -> Result<(), Response>` and use it in both handlers."
+  }
+]
