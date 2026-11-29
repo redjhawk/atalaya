@@ -511,7 +511,12 @@ fn tc_046_device_connected_the_new_fix_appears_without_reloading() {
     live.post(NEW);
     script.ack(command["id"].as_i64().unwrap_or_default(), "ok");
     let refresh = browser.wait_refresh("arrived");
-    let view = browser.view().expect("the page is loaded");
+    // Leaflet animates `fitBounds`: wait for the map to settle on both fixes
+    // instead of reading its bounds mid-animation.
+    let view = browser.wait_until(
+        "the map fitted to both fixes",
+        |view| matches!(view.bounds, Some(b) if b.contains(at(EARLIER)) && b.contains(at(NEW))),
+    );
 
     let mut problems = new_fix_problems(&view, NEW, "12:00:00", "8 m");
     if refresh.text != arrived_text("12:00:00") {
