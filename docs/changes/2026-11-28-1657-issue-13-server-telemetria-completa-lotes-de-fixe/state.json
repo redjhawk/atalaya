@@ -1,7 +1,8 @@
 {
   "issue": 13,
-  "stage": "triage",
+  "stage": "implement",
   "round": 3,
-  "series_start": 0,
-  "pr": 39
+  "series_start": 3,
+  "pr": 39,
+  "extra_series": 1
 }
