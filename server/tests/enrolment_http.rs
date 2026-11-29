@@ -22,7 +22,7 @@ async fn tc_011_an_uppercase_fingerprint_is_stored_lowercase_and_matches_the_edg
     );
     assert_eq!(
         post_fix(&db.device_router(), "phone-1", Some(FP_A), VALID).await,
-        StatusCode::CREATED
+        StatusCode::OK
     );
 }
 
@@ -49,7 +49,7 @@ async fn tc_011_a_mixed_case_fingerprint_is_accepted() {
     assert!(outcome.succeeded(), "{outcome:?}");
     assert_eq!(
         post_fix(&db.device_router(), "phone-1", Some(FP_A), VALID).await,
-        StatusCode::CREATED
+        StatusCode::OK
     );
 }
 
@@ -73,7 +73,7 @@ async fn tc_012_adding_an_existing_id_fails_and_keeps_the_device() {
     );
     assert_eq!(
         post_fix(&router, "phone-1", Some(FP_A), VALID).await,
-        StatusCode::CREATED
+        StatusCode::OK
     );
 }
 
@@ -107,11 +107,11 @@ async fn tc_014_replacing_with_a_fingerprint_of_another_device_fails() {
     let router = db.device_router();
     assert_eq!(
         post_fix(&router, "phone-2", Some(FP_B), VALID).await,
-        StatusCode::CREATED
+        StatusCode::OK
     );
     assert_eq!(
         post_fix(&router, "phone-1", Some(FP_A), VALID).await,
-        StatusCode::CREATED
+        StatusCode::OK
     );
 }
 
@@ -140,7 +140,7 @@ async fn tc_015_a_revoked_fingerprint_is_free_for_add_and_replace() {
     assert_eq!(
         statuses,
         [
-            StatusCode::CREATED,
+            StatusCode::OK,
             StatusCode::UNAUTHORIZED,
             StatusCode::UNAUTHORIZED
         ]
@@ -152,7 +152,7 @@ async fn tc_015_a_revoked_fingerprint_is_free_for_add_and_replace() {
 async fn enrolled_with_one_fix(db: &Db) -> Option<i64> {
     db.cli().enrol("phone-1", NAME, FP_A);
     let status = post_fix(&db.device_router(), "phone-1", Some(FP_A), VALID).await;
-    assert_eq!(status, StatusCode::CREATED, "the first fix is accepted");
+    assert_eq!(status, StatusCode::OK, "the first fix is accepted");
     let last_contact = db.last_contact("phone-1").await;
     assert!(
         last_contact.is_some(),
@@ -200,7 +200,7 @@ async fn tc_018_a_revoked_device_gets_a_new_fingerprint() {
     assert!(outcome.succeeded(), "{outcome:?}");
     assert_eq!(
         post_fix(&db.device_router(), "phone-1", Some(FP_B), VALID).await,
-        StatusCode::CREATED
+        StatusCode::OK
     );
 }
 
@@ -230,7 +230,7 @@ async fn tc_019_setting_the_same_fingerprint_in_any_case_changes_nothing() {
     assert_eq!(db.fixes("phone-1").await.len(), 1);
     assert_eq!(
         post_fix(&db.device_router(), "phone-1", Some(FP_A), VALID).await,
-        StatusCode::CREATED
+        StatusCode::OK
     );
 }
 

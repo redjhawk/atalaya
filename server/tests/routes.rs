@@ -80,7 +80,7 @@ async fn tc_025_guessed_enrolment_requests_leave_the_fingerprints_unchanged() {
     assert_eq!(
         statuses,
         [
-            StatusCode::CREATED,
+            StatusCode::OK,
             StatusCode::UNAUTHORIZED,
             StatusCode::UNAUTHORIZED
         ]

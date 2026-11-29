@@ -42,7 +42,7 @@ async fn tc_002_add_creates_and_migrates_a_missing_database() {
     let router = device_router(open_database(&path).await.unwrap(), default_header());
     assert_eq!(
         post_fix(&router, "phone-1", Some(FP_A), VALID).await,
-        StatusCode::CREATED
+        StatusCode::OK
     );
 }
 
@@ -222,7 +222,7 @@ async fn tc_009_invalid_fingerprints_change_nothing() {
     assert!(add.succeeded(), "{add:?}");
     assert_eq!(
         post_fix(&db.device_router(), "phone-1", Some(FP_A), VALID).await,
-        StatusCode::CREATED
+        StatusCode::OK
     );
 }
 
@@ -282,7 +282,7 @@ async fn tc_010_rejected_calls_on_unknown_or_invalid_ids_change_nothing() {
 
     assert_eq!(
         post_fix(&db.device_router(), "phone-1", Some(FP_A), VALID).await,
-        StatusCode::CREATED
+        StatusCode::OK
     );
     let add = db.cli().run(&["device", "add", "phone-9", "Nueve", FP_B]);
     assert!(add.succeeded(), "{add:?}");
