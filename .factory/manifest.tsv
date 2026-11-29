@@ -1,6 +1,6 @@
 # agent factory manifest: the files and blocks the installer manages (kind, path, sha256 as installed)
-# version 0.4.2
-# source https://github.com/redjhawk/customfactory@v0.4.2
+# version 0.5.0
+# source https://github.com/redjhawk/customfactory@v0.5.0
 # repo https://github.com/redjhawk/customfactory
 file	.factory/core/bin/doctor.sh	4ee999f2bc479c5f088b61169ffbcab07c63cda49869d29c5e9d58c39d914221
 file	.factory/core/bin/factory	80d972da796157c8b70e5585fc47e5a3b634a214de17677352d7ab24304e24b1
@@ -9,10 +9,10 @@ file	.factory/core/bin/gates.sh	2dc5708ac7cd9d25f2c523ae57b08fe2f751c41bb081752d
 file	.factory/core/bin/lib.sh	a31af492cf8d0c03b196c989de30c955da403fd12030c01ee24df5c011ca64b8
 file	.factory/core/bin/migrate.sh	856bd91efbb2de141d4ddfa51b2ab103d30492c4a943d3a98a0af7ac1b328e69
 file	.factory/core/bin/repair.sh	4827f0208287b5e75be314e78c87807831d59bbd3b3e9328dade4a065311ec4e
-file	.factory/core/bin/supervisor.mjs	600d12904687da770db4c179d9f7c04c2dc2894e4b86edd69504060b657f68a7
+file	.factory/core/bin/supervisor.mjs	c87854e5752f2535d44ea709b6c207ea2822f9499d7b8954f07bf7d60479f336
 file	.factory/core/bin/update.sh	f100f8d8609e3fa014fa6b6bd42dd6b81643fa34b8bf39147716f320ed102a11
 file	.factory/core/docs/UPDATING.md	63fba657d849de470f38b101866acae8e9290d45a38d3e2a987778973064beb3
-file	.factory/core/docs/WORKFLOW.md	4c00839cff85281a8700fa24f2523e70fe8b97f184a64c5d44ca3ae6c2646823
+file	.factory/core/docs/WORKFLOW.md	c2842cdd019b57dfa4e062a4bb714aa0f7f315a30344d416ebd1cb620275fbd5
 file	.factory/core/limits.tsv	d7d97702d1d8e8411971d8fca84f55046b64bd1a173a9151c991d3babcaf741e
 file	.factory/core/prompts/common.md	6b1f0d99c4861d79382fd0e6975d46f21ab2a02dfeb248ad92274cc7a56fb637
 file	.factory/core/prompts/implement.md	d23f7a980bab844fed8f9e8e46d8fdb7587431876d51cb9847a8881ca4da3917
@@ -27,7 +27,7 @@ file	.factory/core/prompts/tests.md	66b55df060799c783afecbfba3e91782a583d0f0b8e2
 file	.factory/core/prompts/triage.md	1bd27597097bec5088b0ddcac290659e47198874c6e709ef770a8935249884de
 file	.factory/core/prompts/usecases.md	ce981ffac7e7b067ea85d23b5d11e8a0c31f2396bfbe2cda914dcad8dfec41a2
 file	.factory/core/prompts/verify.md	64f72090c1780f8c39b017fe3f80605007d42ea2498a91c5608064ee313b31c8
-file	.factory/core/VERSION	e2f7bb608ebc9e24092ffcb796ad0aa83f0015afe23635f017df52273150f00d
+file	.factory/core/VERSION	a0ad50640139a524f86591157145bf1d4674ea9c065bfea21558f0f7b04430c8
 file	.factory/core/LICENSE	28ee077886aa5b87bc166f66dd17c4bee51c7142a78cd1dd56ef95421fb85077
 file	.factory/core/THIRD_PARTY_NOTICES.md	75c07b1e1a861c500755497c51f73393352c7b21fa554f907c2ce033b67bd2ff
 file	.factory/config.example.sh	376ac07ca714ccdad1a953b47c869091e6af36c5911c0f7b87d9a9e6281ff024
@@ -52,7 +52,7 @@ file	.claude/skills/factory-writing-for-agents/LICENSE.md	cf10e6d26e00c03617aaaa
 file	.claude/skills/factory-writing-for-agents/SKILL.md	a4f44e11c8bd22a199d75e7d86e6a556f7dcc918e3aea2ac7ddef658c5483c9c
 file	.claude/skills/factory-writing-for-agents/SKILL-MECHANICS.md	0300418331bd95902af79026972b7df97a9eecd25b3c336abfbe1b127b6ab2b5
 file	.github/workflows/factory-repair.yml	b02dd7aee6fd28b1dd4e36eaa1d94e16cbde081c820b96c5549022d98e61ad03
-file	.github/workflows/factory-supervisor.yml	d4d2e68f51c8337254c5bc52b176a2dd3ac2161ba624f7d9f8c89140a34c3ca9
+file	.github/workflows/factory-supervisor.yml	ca4c8e94f86849f73f317761e0fc075e37bfd934cd8590e2b4c965f873b638df
 file	.github/workflows/factory-update.yml	f074338e1bdc0376371c847c3d7b278d5da40d391e7b6d4ae430fb0d7513a472
 file	.github/workflows/factory.yml	d13360cbe3aff2e4341a4d2bf098833546408a34845b33ae4f25a2da6ca025bf
 block	AGENTS.md	89a7a20bc995bdffc000ec0d3c6940db1000b25da51a35c6dd93c5ba45a406cd

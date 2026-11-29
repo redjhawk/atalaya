@@ -21,6 +21,8 @@
 // while the factory will go on with it without the owner (running, or waiting for a relaunch); one stopped
 // for the owner frees its place. The next issue is chosen by a Claude agent that orders the candidates
 // (bugs that block, dependencies, size, age); the owner's priority:high and priority:low labels come first.
+// One request at a time: use cases of another request wait until the request in focus has no issue left in the
+// factory, and a request's use cases go in the order of its sub-issue list (FACTORY_QUEUE_BY_REQUEST=off: no).
 // Before it relaunches anything, a probe agent checks that the runner can run agents with Bash. When it
 // cannot, one factory-infra issue says so and nothing is relaunched; the issue is closed once the probe
 // passes. The supervisor itself never edits code: it comments, labels, and opens or closes the infra issue.
@@ -305,12 +307,35 @@ export function priority(labels) {
  * Launch order: the owner's priority labels first, then the agent's ranking (numbers that are not candidates
  * are ignored), then the issues it left out, oldest first.
  */
-export function launchQueue(candidates, ranking = []) {
+export function launchQueue(candidates, ranking = [], order = new Map()) {
   const rank = new Map();
   for (const n of ranking) if (!rank.has(n)) rank.set(n, rank.size);
   const pos = (i) => rank.get(i.number) ?? Infinity;
-  return [...candidates].sort((a, b) => priority(a.labels) - priority(b.labels) || pos(a) - pos(b) ||
+  const place = (i) => order.get(i.number) ?? Infinity;
+  return [...candidates].sort((a, b) => priority(a.labels) - priority(b.labels) || place(a) - place(b) || pos(a) - pos(b) ||
     a.createdAt.localeCompare(b.createdAt) || a.number - b.number);
+}
+
+/**
+ * One request at a time: the factory finishes a request's use cases before it starts another request's. The request
+ * in focus is the lowest-numbered one with an issue in the factory (open, factory label, no factory-hold), else the
+ * lowest-numbered one among the candidates. Candidates of other requests wait; candidates that belong to no request
+ * (base bugs, loose issues) are never held. requestOf(number) gives the request an issue belongs to (its parent, or
+ * its parent's parent for a technical task), or null. inFactory: numbers of the open issues in the factory.
+ * Returns { ready, held: [{number, why}], focus }.
+ */
+export function requestFocus(candidates, inFactory, requestOf) {
+  const started = inFactory.map(requestOf).filter((r) => r != null);
+  const waiting = candidates.map((i) => requestOf(i.number)).filter((r) => r != null);
+  const focus = started.length ? Math.min(...started) : waiting.length ? Math.min(...waiting) : null;
+  const ready = [];
+  const held = [];
+  for (const i of candidates) {
+    const r = requestOf(i.number);
+    if (r == null || r === focus) ready.push(i);
+    else held.push({ number: i.number, why: `request #${focus} comes first (this is #${r}'s)` });
+  }
+  return { ready, held, focus };
 }
 
 const BODY_CHARS = 2000;
@@ -539,6 +564,44 @@ function openIssues(repo) {
     .map((i) => ({ ...i, labels: i.labels.map((l) => l.name), author: i.author.login }));
 }
 
+/** requestOf(number) for requestFocus: the parent when it is a type:request, else the parent's parent when that is one. */
+export function requestLookup(repo, open) {
+  const labels = new Map(open.map((i) => [i.number, i.labels]));
+  const parents = new Map();
+  const parentOf = (n) => {
+    if (!parents.has(n)) {
+      let p = null;
+      try { // a 404 means no parent: quiet, unlike gh()
+        p = JSON.parse(execFileSync('gh', ['api', `repos/${repo}/issues/${n}/parent`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).number ?? null;
+      } catch { p = null; }
+      parents.set(n, p);
+    }
+    return parents.get(n);
+  };
+  const isRequest = (n) => {
+    if (!labels.has(n)) {
+      try { labels.set(n, ghJson(['issue', 'view', String(n), '-R', repo, '--json', 'labels']).labels.map((l) => l.name)); }
+      catch { labels.set(n, []); }
+    }
+    return labels.get(n).includes(REQUEST_LABEL);
+  };
+  return (n) => {
+    const p = parentOf(n);
+    if (p == null) return null;
+    if (isRequest(p)) return p;
+    const pp = parentOf(p);
+    return pp != null && isRequest(pp) ? pp : null;
+  };
+}
+
+/** The position of each sub-issue in the request's list, the order its owner gave the use cases. */
+export function subIssueOrder(repo, request) {
+  try {
+    const subs = ghJson(['api', `repos/${repo}/issues/${request}/sub_issues?per_page=100`]); // at most 100 per issue
+    return new Map(subs.map((x, n) => [x.number, n]));
+  } catch { return new Map(); }
+}
+
 function maxActive() {
   const n = Number(process.env.FACTORY_MAX_ACTIVE || DEFAULTS.maxActive);
   return Number.isInteger(n) && n >= 0 ? n : DEFAULTS.maxActive;
@@ -590,12 +653,22 @@ function main() {
   const free = limited ? 0 : freeSlots(decisions, max);
   let candidates = [];
   let left = [];
+  let requestOrder = new Map();
   if (free > 0) {
     const open = openIssues(repo);
     const listed = launchCandidates(open, trusted);
     const deps = unblocked(listed.candidates, blockersOf(repo, open));
     candidates = deps.ready;
-    left = [...listed.skipped, ...deps.blocked].sort((a, b) => a.number - b.number);
+    let held = [];
+    if ((process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off') {
+      const requestOf = requestLookup(repo, open);
+      const inFactory = issues.filter((i) => !i.labels.some((l) => l.name === HOLD_LABEL)).map((i) => i.number);
+      const focus = requestFocus(candidates, inFactory, requestOf);
+      candidates = focus.ready;
+      held = focus.held;
+      if (focus.focus != null) requestOrder = subIssueOrder(repo, focus.focus);
+    }
+    left = [...listed.skipped, ...deps.blocked, ...held].sort((a, b) => a.number - b.number);
   }
   let queueLine = `queue: ${decisions.filter((d) => d.busy).length} of ${max} in development` +
     (limited ? ', waiting for the usage limit' : '');
@@ -617,7 +690,7 @@ function main() {
   let launches = [];
   if (candidates.length > 0) {
     const ranking = candidates.length > 1 ? rank(candidates, process.env.FACTORY_RANK_MODEL || 'claude-sonnet-5-5') : null;
-    const queue = launchQueue(candidates, ranking?.order);
+    const queue = launchQueue(candidates, ranking?.order, requestOrder);
     launches = queue.slice(0, free).map((i) => ({ issue: i.number, labels: i.labels,
       why: ranking?.reasons.get(i.number) ?? (candidates.length === 1 ? 'it is the only candidate'
         : ranking ? 'it is next in the queue' : 'the ranking failed, so the queue goes by age'),
