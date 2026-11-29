@@ -8,6 +8,7 @@ pub mod devices;
 pub mod identity;
 pub mod locations;
 mod panel_assets;
+pub mod retention;
 pub mod status;
 pub mod telemetry;
 
@@ -28,6 +29,7 @@ use tokio::sync::watch;
 pub use command_connection::{Connections, KeepAlive};
 pub use config::{Config, ConfigError};
 use identity::DeviceState;
+use retention::Clock;
 
 /// Both routers of one server, sharing one registry of command connections.
 pub struct Routers {
@@ -160,6 +162,8 @@ pub struct Server {
     panel: TcpListener,
     pool: SqlitePool,
     fingerprint_header: HeaderName,
+    clock: Clock,
+    purges: watch::Sender<u64>,
 }
 
 impl Server {
@@ -175,7 +179,20 @@ impl Server {
             panel,
             pool,
             fingerprint_header: config.fingerprint_header.clone(),
+            clock: Clock::system(),
+            purges: watch::channel(0).0,
         })
+    }
+
+    /// Replaces the time source of the purge; used by tests.
+    pub fn with_clock(mut self, clock: Clock) -> Self {
+        self.clock = clock;
+        self
+    }
+
+    /// The number of finished purges, failed ones included.
+    pub fn purges(&self) -> watch::Receiver<u64> {
+        self.purges.subscribe()
     }
 
     pub fn device_addr(&self) -> SocketAddr {

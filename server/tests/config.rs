@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::time::Duration;
 
 use atalaya_server::{Config, ConfigError};
 
@@ -74,4 +75,64 @@ fn the_device_api_and_the_panel_cannot_share_a_port() {
     .unwrap_err();
 
     assert_eq!(error, ConfigError::SharedPort { port: 9000 });
+}
+
+/// TC-010
+#[test]
+fn tc_010_retention_defaults_to_24_hours() {
+    let config = Config::from_lookup(lookup(&[])).unwrap();
+
+    assert_eq!(config.retention, Duration::from_secs(86_400));
+}
+
+/// TC-011
+#[test]
+fn tc_011_valid_retention_values_are_taken_in_hours() {
+    let read = |value: &str| {
+        Config::from_lookup(lookup(&[("ATALAYA_RETENTION_HOURS", value)]))
+            .map(|config| config.retention)
+    };
+
+    assert_eq!(
+        [read("1"), read("2"), read("24"), read("87600")],
+        [
+            Ok(Duration::from_secs(3_600)),
+            Ok(Duration::from_secs(7_200)),
+            Ok(Duration::from_secs(86_400)),
+            Ok(Duration::from_secs(315_360_000)),
+        ]
+    );
+}
+
+/// TC-013
+#[test]
+fn tc_013_invalid_retention_values_are_rejected_naming_the_value() {
+    let values = [
+        ("0", r#""0""#),
+        ("-1", r#""-1""#),
+        ("+5", r#""+5""#),
+        ("1.5", r#""1.5""#),
+        ("abc", r#""abc""#),
+        (" 5", r#"" 5""#),
+        ("5 ", r#""5 ""#),
+        ("87601", r#""87601""#),
+        ("", r#""""#),
+        ("99999999999999999999", r#""99999999999999999999""#),
+    ];
+    let wrong: Vec<(&str, String)> = values
+        .iter()
+        .filter_map(|(value, quoted)| {
+            match Config::from_lookup(lookup(&[("ATALAYA_RETENTION_HOURS", value)])) {
+                Err(error)
+                    if error.to_string().contains("ATALAYA_RETENTION_HOURS")
+                        && error.to_string().contains(quoted) =>
+                {
+                    None
+                }
+                other => Some((*value, format!("{other:?}"))),
+            }
+        })
+        .collect();
+
+    assert_eq!(wrong, Vec::<(&str, String)>::new());
 }

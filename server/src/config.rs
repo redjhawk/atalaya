@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use axum::http::HeaderName;
 
@@ -9,6 +10,7 @@ pub const DEVICE_PORT: &str = "ATALAYA_DEVICE_PORT";
 pub const PANEL_PORT: &str = "ATALAYA_PANEL_PORT";
 pub const DATABASE_PATH: &str = "ATALAYA_DATABASE_PATH";
 pub const FINGERPRINT_HEADER: &str = "ATALAYA_FINGERPRINT_HEADER";
+pub const RETENTION_HOURS: &str = "ATALAYA_RETENTION_HOURS";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -21,6 +23,8 @@ pub struct Config {
     /// Request header in which the edge forwards the client certificate
     /// fingerprint (ADR 0003).
     pub fingerprint_header: HeaderName,
+    /// Age after which fixes and samples are purged.
+    pub retention: Duration,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +40,9 @@ pub enum ConfigError {
     /// fingerprint header is only trusted on the device one.
     SharedPort {
         port: u16,
+    },
+    InvalidRetention {
+        value: String,
     },
 }
 
@@ -56,6 +63,9 @@ impl fmt::Display for ConfigError {
                     f,
                     "{DEVICE_PORT} and {PANEL_PORT} must differ, both are {port}"
                 )
+            }
+            Self::InvalidRetention { value } => {
+                write!(f, "{RETENTION_HOURS} is not implemented, got {value:?}")
             }
         }
     }
@@ -91,6 +101,8 @@ impl Config {
             panel_port,
             database_path,
             fingerprint_header,
+            // Not implemented yet.
+            retention: Duration::ZERO,
         })
     }
 }
