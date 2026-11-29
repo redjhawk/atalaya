@@ -1,4 +1,4 @@
-# Issue #14 Server: panel con mapa, última posición y traza por día
+# Issue #14 [#2] Server: panel con mapa, última posición y traza por día
 
 ## Parent
 
