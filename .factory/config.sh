@@ -54,14 +54,18 @@ project_tests() {
 project_red_checks() { cargo fmt --check --manifest-path server/Cargo.toml; }
 
 # ---- verify stage: an agent drives the feature path on the running server ----
-# A fixed path, named in the verify prompt, so the verify agent's CLI calls use the same database.
+# The database sits in an ignored folder, and the test device named in the verify prompt is enrolled before
+# the server starts: the verify agent may only run curl.
 project_start() {
+  local cargo=(cargo run --locked --offline --manifest-path server/Cargo.toml)
   rm -rf .atalaya-verify && mkdir -p .atalaya-verify
-  ATALAYA_DATABASE_PATH=.atalaya-verify/atalaya.db cargo run --locked --offline --manifest-path server/Cargo.toml
+  export ATALAYA_DATABASE_PATH=.atalaya-verify/atalaya.db
+  "${cargo[@]}" -- device add verify-phone "Verify phone" "$(printf '0123456789abcdef%.0s' 1 2 3 4)" >&2
+  "${cargo[@]}"
 }
 project_ready() { curl -fs http://127.0.0.1:8080/healthz >/dev/null; }
 FACTORY_VERIFY_URL=http://127.0.0.1:8080
-FACTORY_VERIFY_COMMANDS=("Bash(curl:*)" "Bash(cargo run:*)")
+FACTORY_VERIFY_COMMANDS=("Bash(curl:*)")
 
 # Reasoning effort: medium for every agent.
 FACTORY_EFFORT=medium
