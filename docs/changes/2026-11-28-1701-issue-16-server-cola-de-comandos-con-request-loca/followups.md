@@ -2,7 +2,7 @@
 
 Non-blocking review findings. Issues were opened only for those with a named consequence.
 
-## R1-01 Problem:** TC-029 (`server/tests/commands.rs:523`) closes the pool, so query and ack fail 
+## R1-01 Problem:** TC-029 (`server/tests/commands.rs:523`) closes the pool, so query and ack fail
 
 **Problem:** TC-029 (`server/tests/commands.rs:523`) closes the pool, so query and ack fail in `identity::authenticate` and never reach the transaction in `commands::deliver` / `commands::apply` (`server/src/commands.rs:223`, `:291`). The 'no partial change' half of FR-COMMAND-022 is shown by code inspection, not by the test.
 
