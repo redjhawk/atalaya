@@ -7,6 +7,7 @@ pub mod devices;
 pub mod identity;
 pub mod locations;
 mod panel_assets;
+pub mod status;
 pub mod telemetry;
 
 use std::future::Future;
@@ -68,6 +69,7 @@ pub fn panel_router(pool: SqlitePool) -> Router {
         .route("/locations/{device}", get(locations::list))
         .route("/locations/{device}/refresh", post(commands::refresh))
         .route("/map/{device}", get(panel_assets::map_page))
+        .route("/status/{device}", get(status::show))
         .route("/static/{*path}", get(panel_assets::asset))
         .with_state(pool)
 }

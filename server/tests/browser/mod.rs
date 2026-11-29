@@ -54,6 +54,71 @@ const FIXED_CLOCK: &str = r#"(() => {
   globalThis.Date = FixedDate;
 })();"#;
 
+/// The `Date` of the page for the frozen-clock cases: with no argument it
+/// returns the test-set value `NOW_MS` until the test sets another one
+/// through `globalThis.__atalayaClock.set`. `Date` with arguments is
+/// unchanged.
+const FROZEN_CLOCK: &str = r#"(() => {
+  const RealDate = Date;
+  let now = NOW_MS;
+  class FrozenDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) { super(now); } else { super(...args); }
+    }
+    static now() { return now; }
+  }
+  globalThis.Date = FrozenDate;
+  globalThis.__atalayaClock = { set: (t) => { now = t; } };
+})();"#;
+
+/// Reads the device status block and the visible text of the page.
+const STATUS_SNAPSHOT: &str = r#"(() => {
+  const byId = id => document.getElementById(id);
+  const shownEl = el => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    return !el.closest('[hidden]') && !el.closest('details:not([open])') &&
+      style.display !== 'none' && style.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+  };
+  const box = el => {
+    if (!el) return { present: false, shown: false, inView: false };
+    const r = el.getBoundingClientRect();
+    const shown = shownEl(el);
+    const inView = shown && r.left >= -0.5 && r.right <= innerWidth + 0.5 &&
+      r.top < innerHeight && r.bottom > 0;
+    return { present: true, shown, inView };
+  };
+  const visibleText = root => {
+    if (!root) return '';
+    const parts = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const text = node.textContent.trim();
+      if (text && shownEl(node.parentElement)) parts.push(text);
+    }
+    return parts.join(' ');
+  };
+  const block = byId('device-status');
+  const result = {
+    state: block ? (block.dataset.state ?? null) : null,
+    text: visibleText(block),
+    pageText: visibleText(document.body),
+    message: visibleText(byId('device-status-message')),
+    lastSeen: visibleText(byId('last-seen-text')),
+    boxes: {},
+    scrollWidth: document.documentElement ? document.documentElement.scrollWidth : 0,
+    innerWidth: innerWidth,
+  };
+  for (const id of ['device-status', 'device-status-message', 'battery', 'battery-level',
+    'battery-charging', 'network', 'network-type', 'network-signal', 'last-seen',
+    'last-seen-text', 'map']) {
+    result.boxes[id] = box(byId(id));
+  }
+  return result;
+})()"#;
+
 /// Reads everything a test checks from the page in one evaluation.
 const SNAPSHOT: &str = r#"(() => {
   const byId = id => document.getElementById(id);
@@ -187,6 +252,39 @@ impl View {
     }
 }
 
+/// What the device status block shows at one moment.
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusView {
+    /// `data-state` of `#device-status`.
+    pub state: Option<String>,
+    /// The visible text of the block.
+    pub text: String,
+    /// The visible text of the whole page.
+    pub page_text: String,
+    /// The visible text of `#device-status-message`.
+    pub message: String,
+    /// The visible text of `#last-seen-text`.
+    pub last_seen: String,
+    pub boxes: HashMap<String, Area>,
+    pub scroll_width: f64,
+    pub inner_width: f64,
+}
+
+impl StatusView {
+    pub fn is(&self, state: &str) -> bool {
+        self.state.as_deref() == Some(state)
+    }
+
+    pub fn shown(&self, id: &str) -> bool {
+        self.boxes.get(id).is_some_and(|b| b.shown)
+    }
+
+    pub fn in_view(&self, id: &str) -> bool {
+        self.boxes.get(id).is_some_and(|b| b.in_view)
+    }
+}
+
 /// What the test does with the page's requests to `/locations/`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rule {
@@ -224,6 +322,10 @@ pub struct Browser {
     session: String,
     panel_host: String,
     pub rule: Rule,
+    /// Rules for other path prefixes of the panel, checked before `rule`.
+    routes: Vec<(String, Rule)>,
+    /// The init script of the frozen clock, when one is installed.
+    clock_script: Option<String>,
     pub seen: Vec<Seen>,
     pub held: Vec<Held>,
     finished: HashSet<String>,
@@ -278,8 +380,64 @@ pub fn host_and_path(url: &str) -> (&str, &str) {
 
 impl Browser {
     /// Starts the browser and opens one page whose panel is at `panel_port`
-    /// on the loopback interface.
+    /// on the loopback interface, with the clock starting at `NOW_MS` and
+    /// advancing with real time.
     pub fn launch(panel_port: u16) -> Self {
+        let mut browser = Self::start(panel_port);
+        browser.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({"source": FIXED_CLOCK.replace("NOW_MS", &NOW_MS.to_string())}),
+        );
+        browser
+    }
+
+    /// Like `launch`, with the clock frozen at `now` (Unix ms) until the
+    /// test calls `set_clock`.
+    pub fn launch_frozen(panel_port: u16, now: i64) -> Self {
+        let mut browser = Self::start(panel_port);
+        browser.set_clock(now);
+        browser
+    }
+
+    /// Sets the frozen clock to `now`, both for the current page and for
+    /// every page opened later.
+    pub fn set_clock(&mut self, now: i64) {
+        if let Some(identifier) = self.clock_script.take() {
+            self.call(
+                "Page.removeScriptToEvaluateOnNewDocument",
+                json!({"identifier": identifier}),
+            );
+        }
+        let added = self.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({"source": FROZEN_CLOCK.replace("NOW_MS", &now.to_string())}),
+        );
+        self.clock_script = added["identifier"].as_str().map(str::to_string);
+        self.eval(&format!(
+            "globalThis.__atalayaClock ? (globalThis.__atalayaClock.set({now}), true) : false"
+        ));
+    }
+
+    /// Applies `rule` to the panel requests whose path starts with `prefix`
+    /// (for example `/status/`), instead of sending them to the server.
+    pub fn route(&mut self, prefix: &str, rule: Rule) {
+        self.routes.retain(|(known, _)| known != prefix);
+        self.routes.push((prefix.to_string(), rule));
+    }
+
+    /// The number of requests the page made to the panel whose path starts
+    /// with `prefix`.
+    pub fn requests_to(&self, prefix: &str) -> usize {
+        self.seen
+            .iter()
+            .filter(|seen| {
+                let (host, path) = host_and_path(&seen.url);
+                host == self.panel_host && path.starts_with(prefix)
+            })
+            .count()
+    }
+
+    fn start(panel_port: u16) -> Self {
         let one = ONE_BROWSER
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -357,6 +515,8 @@ impl Browser {
             session: String::new(),
             panel_host: format!("127.0.0.1:{panel_port}"),
             rule: Rule::Continue,
+            routes: Vec::new(),
+            clock_script: None,
             seen: Vec::new(),
             held: Vec::new(),
             finished: HashSet::new(),
@@ -381,10 +541,6 @@ impl Browser {
         browser.call(
             "Emulation.setTimezoneOverride",
             json!({"timezoneId": "Europe/Madrid"}),
-        );
-        browser.call(
-            "Page.addScriptToEvaluateOnNewDocument",
-            json!({"source": FIXED_CLOCK.replace("NOW_MS", &NOW_MS.to_string())}),
         );
         browser.call(
             "Fetch.enable",
@@ -505,26 +661,35 @@ impl Browser {
                 .to_string(),
         });
         let (host, path) = host_and_path(&url);
-        if host != self.panel_host {
-            self.fulfil(&request_id, 200);
+        let routed = self
+            .routes
+            .iter()
+            .find(|(prefix, _)| path.starts_with(prefix.as_str()))
+            .map(|(_, rule)| *rule);
+        let rule = if host != self.panel_host {
+            None
+        } else if routed.is_some() {
+            routed
         } else if path.starts_with("/locations/") {
-            match self.rule {
-                Rule::Continue => self.resume(&request_id),
-                Rule::Hold => self.held.push(Held {
-                    request_id,
-                    network_id: params["networkId"].as_str().map(str::to_string),
-                    url,
-                }),
-                Rule::Fail => {
-                    self.post(
-                        "Fetch.failRequest",
-                        json!({"requestId": request_id, "errorReason": "Failed"}),
-                    );
-                }
-                Rule::Status(code) => self.fulfil(&request_id, code),
-            }
+            Some(self.rule)
         } else {
-            self.resume(&request_id);
+            Some(Rule::Continue)
+        };
+        match rule {
+            None => self.fulfil(&request_id, 200),
+            Some(Rule::Continue) => self.resume(&request_id),
+            Some(Rule::Hold) => self.held.push(Held {
+                request_id,
+                network_id: params["networkId"].as_str().map(str::to_string),
+                url,
+            }),
+            Some(Rule::Fail) => {
+                self.post(
+                    "Fetch.failRequest",
+                    json!({"requestId": request_id, "errorReason": "Failed"}),
+                );
+            }
+            Some(Rule::Status(code)) => self.fulfil(&request_id, code),
         }
     }
 
@@ -631,6 +796,54 @@ impl Browser {
         self.wait_until("a loaded state", |view| {
             view.state.is_some() && !view.is("loading")
         })
+    }
+
+    /// What the device status block shows now; `None` before the page has
+    /// loaded.
+    pub fn status_view(&mut self) -> Option<StatusView> {
+        let value = self.eval(STATUS_SNAPSHOT)?;
+        serde_json::from_value(value).ok()
+    }
+
+    /// Polls every 50 ms until `done` holds for the status view, failing
+    /// after `deadline`.
+    pub fn wait_status_for(
+        &mut self,
+        what: &str,
+        deadline: Duration,
+        done: impl Fn(&StatusView) -> bool,
+    ) -> StatusView {
+        let deadline = Instant::now() + deadline;
+        let mut last = None;
+        loop {
+            if let Some(view) = self.status_view() {
+                if done(&view) {
+                    return view;
+                }
+                last = Some(view);
+            }
+            if Instant::now() >= deadline {
+                panic!("the status block never showed {what}; last view: {last:#?}");
+            }
+            self.pump(Duration::from_millis(50));
+        }
+    }
+
+    /// Waits until the status block has a state that is not `loading`.
+    pub fn wait_status_loaded(&mut self) -> StatusView {
+        self.wait_status_for("a loaded state", PAGE_DEADLINE, |view| {
+            view.state.is_some() && !view.is("loading")
+        })
+    }
+
+    /// Waits up to 3 s (the page re-renders every second) until
+    /// `#last-seen-text` shows exactly `text`.
+    pub fn wait_last_seen(&mut self, text: &str) -> StatusView {
+        self.wait_status_for(
+            &format!("last seen {text:?}"),
+            Duration::from_secs(3),
+            |view| view.last_seen == text,
+        )
     }
 
     /// Picks `date` (`YYYY-MM-DD`) in the date control, as a user would.

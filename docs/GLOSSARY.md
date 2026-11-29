@@ -25,6 +25,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **lote** (*batch*): cuerpo de un `POST /telemetry/{device}` con varios fixes y muestras. Evitar: *paquete*,
   *bulk*.
 - **track / traza**: secuencia ordenada de fixes que dibuja el recorrido.
+- **estado del device** (*device status*): último contacto y última muestra (batería y red) de un device, como los
+  muestra el panel junto al mapa. El último contacto se guarda aparte de los fixes. Evitar *salud*, *health*,
+  *heartbeat* (que es una señal del device, no lo que muestra el panel).
 - **última vez visto**: `últimoContacto`, cuándo se supo por última vez del device.
 - **última posición**: el fix con el `ts` más alto del día seleccionado en el mapa. No es el último
   contacto. Evitar *posición actual*, *último fix* a secas.
