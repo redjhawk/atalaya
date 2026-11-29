@@ -61,3 +61,6 @@ project_start() {
 project_ready() { curl -fs http://127.0.0.1:8080/healthz >/dev/null; }
 FACTORY_VERIFY_URL=http://127.0.0.1:8080
 FACTORY_VERIFY_COMMANDS=("Bash(curl:*)" "Bash(cargo run:*)")
+
+# Reasoning effort: medium for every agent.
+FACTORY_EFFORT=medium

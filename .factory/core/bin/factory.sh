@@ -45,11 +45,11 @@ if [ "$(uname -s)" = Linux ]; then
   for cmd in bwrap socat; do command -v "$cmd" >/dev/null || die "$cmd is required by the Claude Code sandbox"; done
 fi
 
-# MODEL, EFFORT, MAX_TURNS and TRUSTED_ACTORS are read by lib.sh (run_agent, refresh_issue_context).
+# MODEL, MAX_TURNS and TRUSTED_ACTORS are read by lib.sh (run_agent, refresh_issue_context); the effort is
+# resolved per agent there (effort_for).
 # shellcheck disable=SC2034
 MODEL=${FACTORY_MODEL:-claude-opus-5-5}
-# shellcheck disable=SC2034
-EFFORT=${FACTORY_EFFORT:-high}
+efforts=$(check_efforts) || die "$efforts"
 # shellcheck disable=SC2034
 MAX_TURNS=${FACTORY_MAX_TURNS:-150}
 MAX_ROUNDS=${FACTORY_MAX_ROUNDS:-3}         # review → fix rounds before asking the owner
@@ -366,7 +366,8 @@ wait_for_base_fix() {
   bug=$(gh issue list --state open --label "$BASE_BUG_LABEL" --json number -q 'map(.number) | min // empty')
   if [ -z "$bug" ]; then
     gh label create "$BASE_BUG_LABEL" --color D93F0B --description "Tests fail on the base branch; blocks agent factory runs" --force >/dev/null 2>&1 || true
-    url=$(gh issue create --title "Tests fail on $FACTORY_BASE_BRANCH (blocks #$ISSUE)" --label "$BASE_BUG_LABEL" --body "$(base_bug_body "$1" "$2")") ||
+    ensure_type_label "$TYPE_TECHNICAL"
+    url=$(gh issue create --title "Tests fail on $FACTORY_BASE_BRANCH (blocks #$ISSUE)" --label "$BASE_BUG_LABEL" --label "$TYPE_TECHNICAL" --body "$(base_bug_body "$1" "$2")") ||
       die "could not open the base-bug issue: $url"
     bug=${url##*/}
     gh issue edit "$bug" --add-label "$FACTORY_LABEL" >/dev/null || die "could not add the $FACTORY_LABEL label to #$bug"
@@ -745,10 +746,12 @@ create_followups() {
     body=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .todo' "$triage" | sed 's/[[:space:]]*$//')
     if [ "$(jq -r --arg id "$id" '.[] | select(.id == $id) | .followup' "$triage")" = issue ]; then
       body+=$'\n\n'"**If left as is:** $(jq -r --arg id "$id" '.[] | select(.id == $id) | .consequence' "$triage" | sed 's/[[:space:]]*$//')"
-      if url=$(gh issue create --title "$title" --body "$body
+      ensure_type_label "$TYPE_TECHNICAL"
+      if url=$(gh issue create --title "$title" --label "$TYPE_TECHNICAL" --body "$body
 
-From review finding $id on #$pr (\`$file\`)." 2>&1); then
+Part of #$ISSUE. From review finding $id on #$pr (\`$file\`)." 2>&1); then
         printf '\n## %s %s\n\nIssue: %s\n\n%s\n' "$id" "$title" "$url" "$body" >>"$file"
+        link_sub_issue "$ISSUE" "${url##*/}" || log "could not make ${url##*/} a sub-issue of #$ISSUE"
       else
         printf '\n## %s %s\n\nIssue creation failed: %s\n\n%s\n' "$id" "$title" "$url" "$body" >>"$file"
         log "could not create the issue for $id: $url"
