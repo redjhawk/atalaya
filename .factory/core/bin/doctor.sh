@@ -37,6 +37,12 @@ if declare -F project_start >/dev/null && ! declare -F project_ready >/dev/null;
 fi
 declare -F project_start >/dev/null && ok "verify stage enabled (project_start defined)" || warn "verify stage disabled: define project_start (and project_ready) to drive the feature path on the running system"
 [ -z "$FACTORY_SKIP_STAGES" ] || ok "skipped stages: $FACTORY_SKIP_STAGES"
+if problems=$(check_efforts); then
+  overrides=$(for a in $EFFORT_AGENTS; do v=$(effort_var "$a"); [ -z "${!v:-}" ] || printf ' %s=%s' "$a" "${!v}"; done)
+  ok "effort ${FACTORY_EFFORT:-medium} for every agent${overrides:+, except$overrides}"
+else
+  while IFS= read -r line; do err "$line"; done <<<"$problems"
+fi
 
 section "Tools"
 for t in $(printf '%s\n' git jq gh claude sha256sum node ${FACTORY_REQUIRED_TOOLS[@]+"${FACTORY_REQUIRED_TOOLS[@]}"} | awk '!seen[$0]++'); do
