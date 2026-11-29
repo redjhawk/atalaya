@@ -1,0 +1,63 @@
+{
+  "steps": [
+    {
+      "step": "1.1 El operador da de alta un device con una huella de ejemplo desde la línea de comandos del server y arranca el server.",
+      "status": "pass",
+      "observed": "Server already running (log: device API on 127.0.0.1:8080, panel on 127.0.0.1:8081, database /tmp/tmp.srXQomfcdK/atalaya.db). `cargo run --locked --offline --manifest-path server/Cargo.toml --config 'env.ATALAYA_DATABASE_PATH=\"/tmp/tmp.srXQomfcdK/atalaya.db\"' -- device add verify-phone \"Movil de prueba\" 1111…1111` printed `device verify-phone enrolled`. The running server saw it without a restart: an empty batch with that fingerprint got `400 invalid batch: the batch has no fixes and no samples` instead of `401`."
+    },
+    {
+      "step": "1.2 El device envía un lote con tres fixes y dos muestras (batería y red), cada uno con su ID de cliente, con su huella en la cabecera. Recibe 200 con los tres IDs de los fixes y los dos de las muestras, en el orden enviado.",
+      "status": "pass",
+      "observed": "POST /telemetry/verify-phone with fixes vfix-c (gps), vfix-a (fused), vfix-b (network) and samples vsample-bat (level 72, charging true, wifi -55) and vsample-net (level 15, charging false, none without signal) returned `200 application/json` `{\"fixes\":[\"vfix-c\",\"vfix-a\",\"vfix-b\"],\"samples\":[\"vsample-bat\",\"vsample-net\"]}`, which is the request order. Client clock right after the request: 1795953879694 ms."
+    },
+    {
+      "step": "1.3 Quedan guardados para ese device tres fixes y dos muestras con los valores enviados, y el último contacto del device es el momento de esa petición.",
+      "status": "pass",
+      "observed": "No API or panel route reads stored data, so I read the SQLite WAL of the running database. The fixes page holds three rows for verify-phone: vfix-c (10.5, -20.25, 5.5, gps), vfix-a (-45.125, 170, 0, fused), vfix-b (0, 0, 100, network). The samples page holds vsample-bat (72, 1, wifi, -55) and vsample-net (15, 0, none, NULL). received_at and devices.last_contact are both 0x01A227316A8E = 1795953879694 ms, the moment of the request."
+    },
+    {
+      "step": "1.4 El device reenvía exactamente el mismo lote, como tras perder el ack. Recibe la misma respuesta que en el paso 2.",
+      "status": "pass",
+      "observed": "Identical body returned `200` `{\"fixes\":[\"vfix-c\",\"vfix-a\",\"vfix-b\"],\"samples\":[\"vsample-bat\",\"vsample-net\"]}`, byte for byte the same as step 1.2."
+    },
+    {
+      "step": "1.5 Siguen guardados tres fixes y dos muestras: nada duplicado.",
+      "status": "pass",
+      "observed": "After the resend, the WAL shows no new fix or sample row. Only the devices row was rewritten: last_contact went to about 1795953885012 ms (resend moment, as UC-TELEMETRY-BATCH-002 and FR-TELEMETRY-BATCH-012 require). The existing fixes kept their first received_at."
+    },
+    {
+      "step": "1.6 El device envía un lote con dos de los fixes ya enviados y un fix nuevo. Recibe 200 con los tres IDs.",
+      "status": "pass",
+      "observed": "Batch [vfix-new, vfix-a, vfix-c] without samples returned `200` `{\"fixes\":[\"vfix-new\",\"vfix-a\",\"vfix-c\"],\"samples\":[]}`."
+    },
+    {
+      "step": "1.7 Quedan guardados cuatro fixes y dos muestras.",
+      "status": "pass",
+      "observed": "Latest fixes page in the WAL: vfix-new (1, 2, 3, gps, received_at about 1795953889064 ms), vfix-b, vfix-a, vfix-c (the last three still with the first received_at). The fixes_by_client_id index page lists exactly these four. The samples page still holds two. last_contact moved to the moment of this request."
+    },
+    {
+      "step": "2.1 El device envía un lote con un fix válido y otro con latitud 91. Recibe 400 con un mensaje que nombra la latitud.",
+      "status": "pass",
+      "observed": "Batch [vfix-valid (lat 5), vfix-badlat (lat 91)] returned `400 text/plain` `invalid batch: fixes[1].lat must be a number between -90 and 90`."
+    },
+    {
+      "step": "2.2 No se ha guardado ninguno de los dos fixes.",
+      "status": "pass",
+      "observed": "Neither `vfix-valid` nor `vfix-badlat` appears anywhere in the WAL. The last fixes and devices pages are still those of step 1.7, so last_contact is unchanged too."
+    }
+  ],
+  "findings": [
+    {
+      "blocking": false,
+      "body": "Side effect of this verification, not a product defect: my first enrolment attempt ran `cargo run … -- device add verify-phone …` without ATALAYA_DATABASE_PATH, because this stage only allows commands that start with `curl` or `cargo run` and refuses the `ATALAYA_DATABASE_PATH=… cargo run` prefix that the verify prompt prescribes. The CLI used its documented default and created an untracked `atalaya.db` at the repository root. It holds one fake device (verify-phone, fingerprint 1111…1111). `git status --ignored` lists it as untracked and not ignored, so a blanket `git add` by the pipeline would commit it. It must be deleted and not committed. Suggested follow-ups: ignore `*.db`/`atalaya.db` in .gitignore, and make the verify prompt use `cargo run --config 'env.ATALAYA_DATABASE_PATH=\"<path>\"' …`. That form works inside the allowed commands, and I used it for the real enrolment."
+    },
+    {
+      "blocking": false,
+      "body": "Observability gap, expected at this stage of the project: no route on the device API or the panel shows stored fixes, samples or a device's last contact, and the only allowed commands are curl and cargo run. So steps 1.3, 1.5, 1.7 and 2.2 were checked by reading the SQLite WAL file of the running database (/tmp/tmp.srXQomfcdK/atalaya.db-wal) as raw pages. That reading is reliable for which client_ids exist and their values, but it is less exact than a query. The 200 response cannot tell new items from known ones, because it returns every id in both cases, so the surface alone cannot prove deduplication."
+    },
+    {
+      "blocking": false,
+      "body": "Extra checks beyond the feature path, all consistent with server/README.md and the telemetry-batch specification. POST /telemetry/verify-phone on the panel listener (8081) returns `404` with an empty body. An unknown fingerprint with a non-JSON body returns `401 unauthorized`, so the fingerprint is checked before the body. `network: {type: none, signal: null}` returns `400 invalid batch: samples[0].network.signal must be absent when network.type is none`. A repeated fix id in one batch returns `400 invalid batch: fixes[1].id repeats an earlier id`. The system log shows no errors or warnings during the run."
+    }
+  ]
+}
