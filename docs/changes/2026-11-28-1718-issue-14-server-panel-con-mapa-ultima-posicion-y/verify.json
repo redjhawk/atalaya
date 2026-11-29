@@ -1,0 +1,58 @@
+{
+  "steps": [
+    {
+      "step": "Datos de partida: device de ejemplo con al menos tres fixes hoy en puntos distintos y varios ayer, enviados por el device API",
+      "status": "pass",
+      "observed": "POST /telemetry/verify-phone on :8080 with the test fingerprint, 7 fake fixes sent out of order: 4 today (UTC 2026-11-29 00:00:00.000, 01:00, 02:00, 03:00; lat 40.000-40.003, lon -3.000 to -3.003) and 3 yesterday (01:00, 02:00 and 23:59:59.999; lat 41.00x, lon -4.00x). 200 with all 7 ids accepted."
+    },
+    {
+      "step": "La persona del panel abre la página del mapa del device; ve que el día seleccionado es hoy y un aviso de carga mientras cargan los fixes",
+      "status": "pass",
+      "observed": "GET http://127.0.0.1:8081/map/verify-phone -> 200 text/html with CSP (script-src 'self', img-src 'self' data: https://tile.openstreetmap.org, connect-src 'self'). The page ships #status 'Cargando fixes…' (data-state=loading), the date input #day and the prev/next buttons. Served /static/map.js sets the selected day to new Date() (local day), writes it to #day, and shows 'loading' before each fetch. No browser is available to this stage (curl only), so the rendered state was checked from the served page and script, not seen on screen."
+    },
+    {
+      "step": "Ve un mapa de OpenStreetMap con su atribución, encuadrado sobre la traza de hoy",
+      "status": "pass",
+      "observed": "/static/leaflet/leaflet.js (147552 bytes), leaflet.css, map.css and the marker images under /static/leaflet/images/ all return 200 from the panel. map.js uses the tile URL https://tile.openstreetmap.org/{z}/{x}/{y}.png with no API key and the attribution '© OpenStreetMap contributors'; after loading it calls fitBounds over the trace points extended by the last fix's circle. The page asks the browser for the day's range: GET /locations/verify-phone?from=1795910400000&to=1795996800000 -> 200 with exactly today's 4 fixes."
+    },
+    {
+      "step": "Ve un marcador en el último fix de hoy con un círculo de radio igual a su precisión, y la hora local del fix y su precisión en metros",
+      "status": "pass",
+      "observed": "The last fix of today's response is ts 1795921200000 (03:00:00 UTC), lat 40.003, lon -3.003, acc 25.0. map.js draws L.marker and L.circle with radius=acc at that fix, and fills #last with HH:MM:SS local time ('03:00:00' in this machine's UTC zone) and 'precisión 25 m', visible without clicking."
+    },
+    {
+      "step": "Ve una línea que une los fixes de hoy en orden de tiempo",
+      "status": "pass",
+      "observed": "The fixes were sent out of order (03:00, 01:00, 02:00, 00:00), and the API returned them sorted by ts ascending. map.js draws an L.polyline through them in that order when there are 2 or more."
+    },
+    {
+      "step": "Pasa al día anterior: ve la traza y el marcador de ayer; la traza de hoy ya no aparece",
+      "status": "pass",
+      "observed": "The 'Día anterior' button moves the local day back by one, clears all layers and #last, and fetches from=1795824000000&to=1795910400000 -> 200 with only yesterday's 3 fixes (sorted; the 23:59:59.999 fix is included and today's 00:00:00.000 fix is not). The last fix is lat 41.003, acc 50.0."
+    },
+    {
+      "step": "Elige una fecha sin fixes: ve un mensaje de que no hay fixes ese día, sin marcador ni traza",
+      "status": "pass",
+      "observed": "The day 2026-11-27 (from=1795737600000&to=1795824000000) -> 200 {\"fixes\":[]}. map.js clears the layers, keeps #last hidden and shows 'No hay fixes este día.'"
+    },
+    {
+      "step": "Elige la fecha de ayer y pasa al día siguiente: ve de nuevo la traza y la última posición de hoy",
+      "status": "pass",
+      "observed": "A date-input change to yesterday fetches yesterday's range (3 fixes, as above). 'Día siguiente' shifts by +1 day and fetches today's range again: 200 with the same 4 fixes, last at 03:00:00, acc 25."
+    }
+  ],
+  "findings": [
+    {
+      "blocking": false,
+      "body": "Limit of this verification: this stage can only use curl, so the map page was not rendered in a browser. Steps 1-4 of each journey were checked by fetching the page, its scripts and Leaflet assets from the panel, and every /locations range the script requests. Nobody saw on screen the marker, circle, polyline, fitBounds, the loading text or the date-input interaction. The in-process browser tests (server/tests/map_browser.rs) and the PR screenshot (acceptance criterion 9) must cover the rendered result."
+    },
+    {
+      "blocking": false,
+      "body": "Additional checks, all as specified. Panel /locations: device 'nope' with valid params -> 404 'unknown device' (FR-MAP-007). from=1&to=1, from=5&to=4, from=-1, from=1.5, empty from, or missing from -> 400 'invalid range' (FR-MAP-006); a nonexistent device with to<=from -> 400, so params are checked before the device. A fix at ts==from is included, at ts==to excluded. The fingerprint header on the panel does not change the response (FR-MAP-009), and extra params are ignored. Device listener :8080 with the valid fingerprint: /locations/verify-phone, /map/verify-phone, /static/map.js and /static/leaflet/leaflet.js -> 404 (FR-MAP-025). /static/../Cargo.toml on the panel -> 404. /map/nope -> 200 page; its fetch gets 404, which map.js turns into 'El device no existe.' (FR-MAP-020). The system log shows no errors or warnings during the run."
+    },
+    {
+      "blocking": false,
+      "body": "Observation: map.js shows the accuracy as Math.round(acc) + ' m', so a fix with acc 15.5 shows '16 m' and acc < 0.5 shows '0 m'. FR-MAP-014 only asks for 'su acc en metros', so this is acceptable, but the shown value is not exactly what the device sent."
+    }
+  ]
+}

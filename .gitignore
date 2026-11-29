@@ -2,3 +2,9 @@
 .factory-repair/
 .factory-probe
 # factory:end
+
+# Server databases from local or verify runs
+*.db
+*.db-wal
+*.db-shm
+.atalaya-verify/
