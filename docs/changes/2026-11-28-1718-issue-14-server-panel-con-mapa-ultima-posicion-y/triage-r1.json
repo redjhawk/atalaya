@@ -1,0 +1,30 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: `database_unavailable()` in server/src/locations.rs:109 is identical to the one in server/src/telemetry.rs:208, and lib.rs:74 repeats the same text. It is duplication, not a bug; behaviour is the same on both routes.",
+    "followup": "note",
+    "todo": "**Problem:** `fn database_unavailable()` is duplicated in `server/src/locations.rs:109` and `server/src/telemetry.rs:208` (and the same body text appears in the health check, `server/src/lib.rs:74`).\n\n**Suggested work:** keep one `pub(crate) fn database_unavailable() -> Response` in `lib.rs` (or a small shared module) and call it from both handlers."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Confirmed: `server/tests/map_page.rs:199` compares against the bare errno 26 (ETXTBSY), and the retry loop only yields. Readability issue in a test helper; the tests pass and no flake has been observed.",
+    "followup": "note",
+    "todo": "**Problem:** `server/tests/map_page.rs:199` uses the magic number `26` (Linux ETXTBSY), and the 50-try retry loop only calls `std::thread::yield_now()`, so it can exhaust its tries almost at once.\n\n**Suggested work:** in the next tests round, add `const ETXTBSY: i32 = 26;` and sleep a few milliseconds between tries (or retry until `DEADLINE`)."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Confirmed: `start_copied` and `CopiedServer` in server/tests/map_page.rs:162-219 repeat the spawn/drain/wait/kill-on-drop pattern of the shared `Cli::start_server` in tests/common/mod.rs. Test-helper duplication only; it does not weaken any test.",
+    "followup": "note",
+    "todo": "**Problem:** `server/tests/map_page.rs:162-219` adds a second server launcher and drop guard next to `Cli::start_server`/`ServerProcess` in `server/tests/common/mod.rs`.\n\n**Suggested work:** let the common `Cli` builder take a binary path and reuse `start_server`/`ServerProcess` in TC-014."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Partly right: needles such as `from`, `to`, `400` and `503` already match the README on main. But `/locations/{device}` and `/map/{device}` are absent on main and present only with this change, so TC-027 still fails without the new documentation; the README sections do document the route, statuses and page.",
+    "followup": "note",
+    "todo": "**Problem:** TC-027 (`server/tests/map_page.rs:271-280`) checks generic needles (`from`, `to`, `400`, `404`, `503`) that the README already contained before this change, so only the two route needles carry the check.\n\n**Suggested work:** in the next tests round, search for strings unique to the new sections, such as the headings `GET /locations/{device}` and `GET /map/{device}`, `unknown device` and `invalid range`."
+  }
+]
