@@ -32,12 +32,17 @@ jobs:
       GH_TOKEN: ${{ secrets.FACTORY_TOKEN }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       FACTORY_MODEL: ${{ vars.FACTORY_MODEL }}
+      FACTORY_EFFORT: ${{ vars.FACTORY_EFFORT }}
+      FACTORY_EFFORT_REPAIR: ${{ vars.FACTORY_EFFORT_REPAIR }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ vars.FACTORY_BASE_BRANCH || 'main' }}
           fetch-depth: 0
-          token: ${{ secrets.FACTORY_TOKEN }}
+          # No token in .git/config, where any agent could read it: git authenticates through gh's credential
+          # helper (gh auth setup-git below), which reads GH_TOKEN from the environment of the git process. Only
+          # the factory's scripts have it; the agents run without it.
+          persist-credentials: false
       - name: Tools
         run: |
           command -v claude >/dev/null || npm install -g "@anthropic-ai/claude-code@${{ vars.FACTORY_CLAUDE_VERSION || 'latest' }}"
@@ -49,13 +54,14 @@ jobs:
           .factory/core/bin/factory setup
           # Run from a copy, so the repair's own edits do not change the script that is running.
           cp -r .factory "$RUNNER_TEMP/factory"
+          gh auth setup-git
           git config user.name "${{ vars.FACTORY_GIT_NAME || 'agent-factory' }}"
           git config user.email "${{ vars.FACTORY_GIT_EMAIL || 'agent-factory@users.noreply.github.com' }}"
       - name: Repair
         run: FACTORY_HOME="$RUNNER_TEMP/factory" "$RUNNER_TEMP/factory/core/bin/factory" repair "$ISSUE"
       - name: Agent logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: repair-logs-${{ env.ISSUE }}-${{ github.run_id }}
           path: ${{ runner.temp }}/repair-logs

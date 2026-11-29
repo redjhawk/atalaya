@@ -1,0 +1,22 @@
+# Account limits of the AI behind the agents: when a failed agent's output matches one of these patterns, the run
+# stops as a usage limit (it pauses until the reset, or until the supervisor's probe passes again) instead of as an
+# error. Read by lib.sh (die_if_usage_limit) and supervisor.mjs (the probe). FACTORY_LIMIT_PATTERN adds a pattern.
+#
+# Columns, separated by one tab: provider, pattern (extended regex, case-insensitive; the subset that both grep -E
+# and JavaScript understand: no [[:classes:]]), an example of the message, which the tests match against.
+# Only the output of an agent that failed is matched, so words that also appear in normal work do no harm.
+Claude Code (subscription)	hit your [^.]*limit	You've hit your 5-hour limit · resets 4:40pm (UTC)
+Claude Code (subscription)	usage limit reached	Claude usage limit reached. Your limit will reset at 5pm (Europe/Paris).
+Anthropic API	rate_limit_error	API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed the rate limit"}}
+Anthropic API	overloaded_error	API Error: 529 {"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}
+Anthropic API	credit balance is too low	Your credit balance is too low to access the Anthropic API.
+OpenAI API, Codex CLI	rate limit reached|rate_limit_exceeded	Rate limit reached for gpt-5 in organization org-x on tokens per min (TPM): Limit 30000, Used 30000
+OpenAI API, Codex CLI	insufficient_quota|exceeded your current quota	You exceeded your current quota, please check your plan and billing details.
+OpenAI Codex CLI (subscription)	you've hit your usage limit	You've hit your usage limit. Try again in 2 hours.
+Azure OpenAI	exceeded (the )?(token |call )?rate limit	Requests to the ChatCompletions_Create Operation have exceeded token rate limit of your current OpenAI S0 pricing tier.
+Google Gemini, Vertex AI	resource_exhausted|quota exceeded	429 RESOURCE_EXHAUSTED: Quota exceeded for quota metric 'Generate Content API requests per minute'
+Amazon Bedrock	throttlingexception|too many tokens	ThrottlingException: Too many tokens, please wait before trying again.
+Mistral AI	requests rate limit exceeded	Requests rate limit exceeded
+DeepSeek	insufficient balance	402 Insufficient Balance
+GitHub Copilot	quota exceeded|rate limited	You've exceeded your quota: rate limited until tomorrow
+Any HTTP API	\b429\b|too many requests	HTTP 429 Too Many Requests

@@ -1,0 +1,9 @@
+{
+  "issue": 13,
+  "stage": "merge",
+  "round": 5,
+  "series_start": 3,
+  "pr": 39,
+  "extra_series": 1,
+  "verify_returns": 1
+}

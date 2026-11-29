@@ -1,0 +1,90 @@
+[
+  {
+    "file": "atalaya.db",
+    "line": 1,
+    "category": "refactor-pr",
+    "body": "Unrelated binary artifact in the PR. Issue #13 asks for batch intake, idempotency and the README contract; nothing asks for a database file at the repository root, and the technical specification's 'Files to change' lists only the migration, server/src/telemetry.rs, server/src/telemetry/batch.rs and server/README.md. Evidence: commit 32420ec (test(verify)) adds the 45 KiB SQLite file `atalaya.db`, the default path from server/src/config.rs:83 (`PathBuf::from(\"atalaya.db\")`) used when the server ran from the repository root during verification. It is outside the paths the code stages may edit. A server database stores enrolled device fingerprints, fixes and samples by design, so this file very likely contains them (not inspected). AGENTS.md rule 5 says never to put device credentials or location data in source control, and the project rules forbid committing certificate fingerprints. Even if the values are fake, a committed runtime database can later pick up real data and conflicts with every run. Fix: add `atalaya.db` to `<change folder>/delete.txt` so it is removed from the branch. Ask a human to add `*.db` (with `-wal`/`-shm`) to `.gitignore`, and make verification set `ATALAYA_DATABASE_PATH` to a temporary directory.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "atalaya.db",
+    "line": 1,
+    "category": "standard",
+    "body": "AGENTS.md 'Delivery rules' 2 and 5, and the project rule 'Never write credentials, hostnames, certificate fingerprints or real location data': commit 32420ec (verify stage) adds a SQLite database at the repository root. It holds a device row ('verify-phone' with fingerprint 1111…1111) and the full schema. It is a run artifact, it sits outside every component and outside the paths the code stages may edit (server/src/**, server/tests/**, …), and it holds a fingerprint, even though a fake one. Fix: list `atalaya.db` in the change folder's delete.txt, and have the verify run use a temporary path (as the integration tests do with TempDir) so that no database lands in the working tree.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/telemetry/batch.rs",
+    "line": 23,
+    "category": "simplify",
+    "body": "Primitive obsession, measured against the convention in server/src/devices.rs: there every validated identifier is a newtype with `parse` and `as_str` (DeviceId, DeviceName, Fingerprint). Here the client id is a bare `String` on Fix (line 23) and Sample (line 36), and the `client_id` function (line 214) returns an `Option<&str>` that is checked once and then copied with `to_owned()` in `items`. Fix: add a `ClientId(String)` with `ClientId::parse(&str) -> Option<Self>` (or a Result, as in devices.rs) and `as_str`, and use it as the type of `Fix::id` and `Sample::id`. Then the 1–64 `[A-Za-z0-9_-]` rule lives in one type, as the device id rule does.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/src/telemetry/batch.rs",
+    "line": 158,
+    "category": "simplify",
+    "body": "Repeated switch: each enum lists its wire values three times. Provider appears in `as_str` (line 55), in the inline `match` closure in `read_fix` (lines 158-165) and in the rule text \"must be one of gps, fused, network\". NetworkType does the same at line 72, lines 177-184 and its rule text. Adding a provider means editing three places that are far apart. Fix: give each enum a `fn parse(&str) -> Option<Self>` next to `as_str` (or iterate over a `const ALL: [Self; N]` and compare with `as_str`), and pass `|v| v.as_str().and_then(Provider::parse)` to `fields.get`. If you want the rule text to stay in sync too, derive it from `ALL`.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "server/src/telemetry/batch.rs",
+    "line": 229,
+    "category": "readability",
+    "body": "Mysterious name: the struct `Fields` has a field also named `fields`, so call sites read `network.fields.contains_key(\"signal\")` (line 185). That reads as stutter, and it hides the fact that `Fields` is really 'an object with its path'. Fix: rename the struct to something like `Object`/`Located`, or the field to `map`, and add a `fn has(&self, name) -> bool` so that `read_sample` does not reach into the inner map.",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "server/src/telemetry.rs",
+    "line": 200,
+    "category": "readability",
+    "body": "Two functions named `invalid` in parent and child modules do different things: `telemetry::invalid(problem) -> Response` builds the 400 response, and `telemetry::batch::invalid(message) -> Invalid` builds the error value. `invalid(\"body is larger than 1 MiB\")` (line 85) and `invalid(problem)` (line 89) call the response one, and a reader can confuse the two. Fix: rename the response builder to something like `rejected_batch` (it sits next to `unauthorized` and `database_unavailable`, which follow the same pattern), or make `batch::invalid` a constructor `Invalid::new`.",
+    "axis": "standards",
+    "id": "R1-06"
+  },
+  {
+    "file": "server/src/telemetry.rs",
+    "line": 85,
+    "category": "nit",
+    "body": "The message hardcodes '1 MiB' next to `BODY_LIMIT` (line 22), so the limit is stated twice and can drift. Fix: build the text from the constant, or keep a single `const BODY_LIMIT_TEXT` beside `BODY_LIMIT` with a comment that ties them together.",
+    "axis": "standards",
+    "id": "R1-07"
+  },
+  {
+    "file": "server/tests/operator_flows.rs",
+    "line": 99,
+    "category": "test",
+    "body": "Duplicated code: this local `fix_ids(path, device)` repeats `Db::fix_ids` from server/tests/common/mod.rs (same map over `read_fixes`, same `unwrap_or_default`). `as_json` (line 205) repeats `Reply::json` from the same common module (parse, or fall back to a JSON string of the text). Fix: move a path-based `fix_ids` and a `json_or_text(&[u8]) -> Value` into common/mod.rs, have `Db::fix_ids` and `Reply::json` delegate to them, and drop the local copies.",
+    "axis": "standards",
+    "id": "R1-08"
+  },
+  {
+    "file": "server/tests/telemetry.rs",
+    "line": 13,
+    "category": "test",
+    "body": "Duplicated code: `fixes_of_batch_3_2` and `samples_of_batch_3_2` repeat, row for row, the expected FixRow/SampleRow literals that tc_042 writes inline in server/tests/telemetry_batch.rs (lines 37-90). Both describe how the shared `BATCH_3_2` constant is stored. Fix: move the two helpers next to `BATCH_3_2` in server/tests/common/mod.rs and use them in tc_042 too. The expected values stay independent literals; they just live in one place.",
+    "axis": "standards",
+    "id": "R1-09"
+  },
+  {
+    "file": "server/tests/contract.rs",
+    "line": 119,
+    "category": "test",
+    "body": "factory-testing-rules ('a test proves behaviour … survives any refactoring that keeps that behaviour'): TC-065 checks README prose by substring. A rewording that keeps the contract breaks it: '400 batches are dropped, never resent' passes, but 'A 400 batch is final; drop it' fails. A wrong text can also pass: `contains(\"not\")` matches 'note' and 'cannot'. In the other test, \"500\", \"200\" and \"401\" match any occurrence anywhere in the section, the example included. The executable part, TC-064 (the example is a valid batch), is the sound one. Fix: if the spec needs the retry guidance checked mechanically, anchor it to a structured element such as a table column ('Resend?' with yes/no per status) and parse that, instead of keyword heuristics.",
+    "axis": "standards",
+    "id": "R1-10"
+  },
+  {
+    "file": "server/src/telemetry/batch.rs",
+    "line": 316,
+    "category": "test",
+    "body": "factory-testing-rules 'One logical assertion per test, and a name that says what behaviour it proves': `the_body_is_checked_before_its_items` (line 316) and `the_first_problem_is_named_with_its_path` (line 329) each assert five or four unrelated rejection messages. The first failing assert hides the rest, and the names describe a grouping, not a behaviour. These cases are also already covered through the HTTP interface by TC-056 and TC-036/TC-055 in server/tests/. Fix: either drop the unit cases that duplicate the integration tests, or split them into one test per rule (e.g. `a_list_over_500_items_is_named`), or use a table with a collected `wrong` list, as the integration tests do.",
+    "axis": "standards",
+    "id": "R1-11"
+  }
+]
