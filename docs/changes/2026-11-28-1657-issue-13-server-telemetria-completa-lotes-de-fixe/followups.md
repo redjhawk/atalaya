@@ -55,3 +55,9 @@ Non-blocking review findings. Issues were opened only for those with a named con
 **Problem:** `server/src/telemetry/batch.rs:316,329`: `the_body_is_checked_before_its_items` and `the_first_problem_is_named_with_its_path` each assert 4-5 unrelated messages, and they duplicate integration cases TC-036/TC-055/TC-056.
 
 **Suggested work:** drop the duplicated unit cases, or split them into one test per rule, or use a table that collects the mismatches.
+
+## R2-03 Problem:** `server/tests/common/mod.rs:55,61`: `VALID` and `VALID_2` copy the `F1` and `F2
+
+**Problem:** `server/tests/common/mod.rs:55,61`: `VALID` and `VALID_2` copy the `F1` and `F2` literals (lines 44, 48) inside `{"fixes":[...]}`; editing a fix leaves its batch silently different.
+
+**Suggested work:** build the batches from the fix literals (a shared literal macro with `concat!`, or functions like `fixes_only(&[F1])`), as `fix(id)` and `sample(id)` already do.
