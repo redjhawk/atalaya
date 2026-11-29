@@ -108,13 +108,15 @@ Crate-internal items:
   clones the device's `requests` sender under the lock (none → `NotSent`), sends the request, awaits
   the reply. A closed channel or a dropped reply → `NotSent`.
 - `struct Registration { connections, device, conn_id }` with `Drop` removing the entry if its
-  `conn_id` still matches, then `ended.notify_waiters()`. Moved into the `on_upgrade` callback, so a
-  failed upgrade (callback dropped by axum) also deregisters.
+  `conn_id` still matches, then `ended.notify_waiters()`.
+- `struct Session { requests: mpsc::Receiver<Deliver>, closing: watch::Receiver<bool>, keep_alive,
+  _registration: Registration }`, returned by `Connections::register` (`None` once closing; the
+  `closing` flag is set and read under the `entries` lock). Moved into the `on_upgrade` callback, so
+  a failed upgrade (callback dropped by axum) also deregisters.
 - `pub async fn open(State<DeviceState>, Result<Path<String>, PathRejection>, HeaderMap,
   Result<WebSocketUpgrade, WebSocketUpgradeRejection>) -> Response` (the handler).
-- `async fn run(socket: WebSocket, identity: Identity, pool: SqlitePool, requests:
-  mpsc::Receiver<Deliver>, closing: watch::Receiver<bool>, keep_alive: KeepAlive, _registration:
-  Registration)` (the connection task).
+- `async fn run(socket: WebSocket, identity: Identity, pool: SqlitePool, session: Session)` (the
+  connection task).
 
 `Connections::new` is the only constructor; `Connections` lives in `DeviceState` and `PanelState`.
 
@@ -156,7 +158,8 @@ ignore the field.
   ```
 
 - `device_router(pool, fingerprint_header)` and `panel_router(pool)` keep their signatures and
-  return `routers(pool, header, KeepAlive::default()).device` / `.panel` of a registry of their own.
+  return the device / panel routes (private `device_routes(DeviceState)` and
+  `panel_routes(PanelState)`, shared with `routers`) on a registry of their own.
   Built separately, a panel refresh never reaches a connection of another router (they answer
   `pending`). Existing tests that use them are unaffected.
 - Device route: `.route("/ws/{device}", get(command_connection::open))`.
@@ -212,9 +215,9 @@ finds the new connection (TC-025). Requests queued before the task starts wait i
    ignoring failure, then drop the socket. Codes: `1000` replaced, `1008` identity, `1000` silence,
    `1001` going away. The device only needs to see the connection end; codes are not part of the
    contract.
-4. **End**: dropping `requests` makes queued and later `deliver` calls return `NotSent` (their
-   commands stay `pending`, FR-WS-011, FR-WS-021); dropping `Registration` removes the entry if it is
-   still ours.
+4. **End**: `requests` is dropped before the close frame is sent, so queued and later `deliver`
+   calls return `NotSent` (their commands stay `pending`, FR-WS-011, FR-WS-021); dropping
+   `Registration` at the end of the task removes the entry if it is still ours.
 
 `SEND_TIMEOUT` is 1 s: a write that cannot reach the socket buffer in 1 s means a dead peer.
 

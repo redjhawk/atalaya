@@ -16,6 +16,8 @@
 <input type="date" id="day" aria-label="Día seleccionado">
 <button type="button" id="next">Día siguiente →</button>
 </nav>
+<button type="button" id="refresh" hidden>Actualizar ahora</button>
+<p id="refresh-status" data-state="idle" role="status" aria-live="polite" hidden></p>
 <p id="status" data-state="loading" role="status">Cargando fixes…</p>
 <p id="last" hidden>Última posición: <span id="last-time"></span> · precisión <span id="last-acc"></span></p>
 <section id="device-status" data-state="loading" aria-live="polite" aria-label="Estado del device">

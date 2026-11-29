@@ -1,9 +1,10 @@
 //! `GET /locations/{device}?from=&to=` on the panel: the fixes of one device
-//! with `from <= ts < to`, ordered by `ts` and then by reception. Read only;
+//! with `from <= ts < to`, ordered by `ts` and then by reception; and
+//! `GET /locations/{device}/latest`: the fix received last. Read only;
 //! served on the panel listener only.
 
 use axum::Json;
-use axum::extract::rejection::QueryRejection;
+use axum::extract::rejection::{PathRejection, QueryRejection};
 use axum::extract::{Path, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -67,7 +68,7 @@ pub async fn list(
     };
     match device_exists(&pool, &device).await {
         Ok(true) => {}
-        Ok(false) => return (StatusCode::NOT_FOUND, "unknown device\n").into_response(),
+        Ok(false) => return unknown_device(),
         Err(_) => return database_unavailable(),
     }
     match fixes_in(&pool, &device, &range).await {
@@ -100,6 +101,57 @@ async fn fixes_in(
     .bind(range.to)
     .fetch_all(pool)
     .await
+}
+
+#[derive(Serialize)]
+struct Latest {
+    fix: Option<LatestFix>,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct LatestFix {
+    lat: f64,
+    lon: f64,
+    acc: f64,
+    ts: i64,
+    prov: String,
+    /// Server clock, Unix ms.
+    received_at: i64,
+}
+
+/// `GET /locations/{device}/latest`: the fix the server received last for
+/// the device, `{"fix": null}` when it has none.
+pub async fn latest(
+    State(pool): State<SqlitePool>,
+    device: Result<Path<String>, PathRejection>,
+) -> Response {
+    // A segment that does not decode names a device that cannot exist.
+    let Ok(Path(device)) = device else {
+        return unknown_device();
+    };
+    match device_exists(&pool, &device).await {
+        Ok(true) => {}
+        Ok(false) => return unknown_device(),
+        Err(_) => return database_unavailable(),
+    }
+    match last_received(&pool, &device).await {
+        Ok(fix) => ([(header::CACHE_CONTROL, "no-store")], Json(Latest { fix })).into_response(),
+        Err(_) => database_unavailable(),
+    }
+}
+
+async fn last_received(pool: &SqlitePool, device: &str) -> Result<Option<LatestFix>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT lat, lon, acc, ts, prov, received_at FROM fixes \
+         WHERE device_id = ? ORDER BY received_at DESC, id DESC LIMIT 1",
+    )
+    .bind(device)
+    .fetch_optional(pool)
+    .await
+}
+
+fn unknown_device() -> Response {
+    (StatusCode::NOT_FOUND, "unknown device\n").into_response()
 }
 
 fn invalid_range() -> Response {

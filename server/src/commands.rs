@@ -3,7 +3,8 @@
 //! `REQUEST_LOCATION` command; the device takes its pending commands with
 //! `GET /commands/{device}` and confirms each one with
 //! `POST /commands/{device}/ack`. The two device routes check the identity
-//! exactly as telemetry does (ADR 0003).
+//! exactly as telemetry does (ADR 0003). When the device has its command
+//! connection open, the refresh sends the command over it at once.
 
 use axum::Json;
 use axum::body::Body;
@@ -15,6 +16,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 
+use crate::PanelState;
+use crate::command_connection::Delivery;
 use crate::identity::{
     self, DeviceState, Identity, database_unavailable, now_ms, still_enrolled, unauthorized,
 };
@@ -23,7 +26,7 @@ use crate::identity::{
 const ACK_LIMIT: usize = 64 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-enum CommandType {
+pub(crate) enum CommandType {
     #[serde(rename = "REQUEST_LOCATION")]
     RequestLocation,
 }
@@ -36,7 +39,7 @@ impl CommandType {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-enum CommandStatus {
+pub(crate) enum CommandStatus {
     Pending,
     Sent,
     Ok,
@@ -53,27 +56,28 @@ impl CommandStatus {
         }
     }
 
-    fn parse(text: &str) -> Option<Self> {
+    pub(crate) fn parse(text: &str) -> Option<Self> {
         [Self::Pending, Self::Sent, Self::Ok, Self::Error]
             .into_iter()
             .find(|status| status.as_str() == text)
     }
 }
 
-/// A command as every route returns it: exactly these four fields.
+/// A command as every route returns it, and as the command connection sends
+/// it: exactly these four fields, in this order.
 #[derive(Debug, Serialize)]
-struct Command {
-    id: i64,
+pub(crate) struct Command {
+    pub id: i64,
     #[serde(rename = "type")]
-    kind: CommandType,
-    status: CommandStatus,
-    created_at: i64,
+    pub kind: CommandType,
+    pub status: CommandStatus,
+    pub created_at: i64,
 }
 
 impl Command {
     /// Reads a row with `id`, `type`, `status` and `created_at`. A stored
     /// value the server does not know is a database fault.
-    fn from_row(row: &SqliteRow) -> Result<Self, sqlx::Error> {
+    pub(crate) fn from_row(row: &SqliteRow) -> Result<Self, sqlx::Error> {
         let kind: String = row.try_get("type")?;
         let status: String = row.try_get("status")?;
         Ok(Self {
@@ -96,7 +100,7 @@ struct CommandList {
 
 /// The ack body. Other fields are ignored.
 #[derive(Deserialize)]
-struct Ack {
+pub(crate) struct Ack {
     id: i64,
     status: AckStatus,
 }
@@ -127,10 +131,11 @@ enum Refresh {
     NoDevice,
 }
 
-/// Leaves one pending `REQUEST_LOCATION` command for the device. The body
-/// and the headers are never read.
+/// Leaves one pending `REQUEST_LOCATION` command for the device and, when
+/// the device has its command connection open, sends it over it before
+/// answering. The body and the headers are never read.
 pub async fn refresh(
-    State(pool): State<SqlitePool>,
+    State(state): State<PanelState>,
     device: Result<Path<String>, PathRejection>,
 ) -> Response {
     let created_at = now_ms();
@@ -138,12 +143,18 @@ pub async fn refresh(
     let Ok(Path(device)) = device else {
         return device_not_found();
     };
-    match request_location(&pool, &device, created_at).await {
-        Ok(Refresh::Created(command)) => (StatusCode::CREATED, Json(command)).into_response(),
-        Ok(Refresh::AlreadyPending(command)) => Json(command).into_response(),
-        Ok(Refresh::NoDevice) => device_not_found(),
-        Err(_) => database_unavailable(),
-    }
+    let (code, mut command) = match request_location(&state.pool, &device, created_at).await {
+        Ok(Refresh::Created(command)) => (StatusCode::CREATED, command),
+        Ok(Refresh::AlreadyPending(command)) => (StatusCode::OK, command),
+        Ok(Refresh::NoDevice) => return device_not_found(),
+        Err(_) => return database_unavailable(),
+    };
+    command.status = match state.connections.deliver(&device, command.id).await {
+        Delivery::Sent => CommandStatus::Sent,
+        Delivery::AlreadyDelivered(status) => status,
+        Delivery::NotSent => CommandStatus::Pending,
+    };
+    (code, Json(command)).into_response()
 }
 
 /// The write lock taken before the first read serialises concurrent
@@ -248,11 +259,18 @@ async fn deliver(
 // POST /commands/{device}/ack (device)
 // ---------------------------------------------------------------------------
 
-enum AckOutcome {
-    Done(Command),
+/// What an ack did, for the HTTP ack and the command connection alike.
+pub(crate) enum AckOutcome {
+    /// The fingerprint is no longer the enrolled one: nothing was applied.
+    NotEnrolled,
+    /// No command of the device has that id.
     NotFound,
+    /// The command moved from `sent` to the acked status.
+    Applied(Command),
+    /// The command already had the acked status.
+    Unchanged(Command),
+    /// The command is `pending` or already has the other final status.
     Conflict,
-    Unauthorized,
 }
 
 /// Moves a sent command of the device to `ok` or `error`. Identity is
@@ -267,35 +285,39 @@ pub async fn ack(
         Ok(identity) => identity,
         Err(rejection) => return rejection.into_response(),
     };
-    let Some(ack) = parse_ack(body).await else {
+    let bytes = axum::body::to_bytes(body, ACK_LIMIT).await.ok();
+    let Some(ack) = bytes.as_deref().and_then(parse_ack) else {
         return (StatusCode::BAD_REQUEST, "invalid ack\n").into_response();
     };
-    match apply(&state.pool, &identity, &ack).await {
-        Ok(AckOutcome::Done(command)) => Json(command).into_response(),
+    match apply_ack(&state.pool, &identity, &ack).await {
+        Ok(AckOutcome::Applied(command) | AckOutcome::Unchanged(command)) => {
+            Json(command).into_response()
+        }
         Ok(AckOutcome::NotFound) => (StatusCode::NOT_FOUND, "command not found\n").into_response(),
         Ok(AckOutcome::Conflict) => (StatusCode::CONFLICT, "status conflict\n").into_response(),
-        Ok(AckOutcome::Unauthorized) => unauthorized(),
+        Ok(AckOutcome::NotEnrolled) => unauthorized(),
         Err(_) => database_unavailable(),
     }
 }
 
-async fn parse_ack(body: Body) -> Option<Ack> {
-    let bytes = axum::body::to_bytes(body, ACK_LIMIT).await.ok()?;
-    let ack: Ack = serde_json::from_slice(&bytes).ok()?;
+/// An ack body: JSON with an integer `id` >= 1 and a `status` of `ok` or
+/// `error`; other fields are ignored.
+pub(crate) fn parse_ack(bytes: &[u8]) -> Option<Ack> {
+    let ack: Ack = serde_json::from_slice(bytes).ok()?;
     (ack.id >= 1).then_some(ack)
 }
 
 /// Only a `sent` command takes an ack; repeating the status it already has
 /// succeeds without a write. Unknown ids and other devices' ids are looked
 /// up the same way, so they get the same answer.
-async fn apply(
+pub(crate) async fn apply_ack(
     pool: &SqlitePool,
     identity: &Identity,
     ack: &Ack,
 ) -> Result<AckOutcome, sqlx::Error> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     if !still_enrolled(&mut tx, identity).await? {
-        return Ok(AckOutcome::Unauthorized);
+        return Ok(AckOutcome::NotEnrolled);
     }
     let row = sqlx::query(
         "SELECT id, type, status, created_at FROM commands WHERE id = ? AND device_id = ?",
@@ -310,7 +332,7 @@ async fn apply(
     let mut command = Command::from_row(&row)?;
     let target = CommandStatus::from(ack.status);
     if command.status == target {
-        return Ok(AckOutcome::Done(command));
+        return Ok(AckOutcome::Unchanged(command));
     }
     if command.status != CommandStatus::Sent {
         return Ok(AckOutcome::Conflict);
@@ -322,5 +344,5 @@ async fn apply(
         .await?;
     tx.commit().await?;
     command.status = target;
-    Ok(AckOutcome::Done(command))
+    Ok(AckOutcome::Applied(command))
 }

@@ -14,7 +14,7 @@ The release target is `x86_64-unknown-linux-musl` for the T310.
 
 ## Current state
 
-The server starts, creates and migrates its SQLite database, and answers a health check. The operator enrols a device from the command line, and the enrolled device stores batches of fixes and battery and network samples through `POST /telemetry/{device}`, without duplicates on a resend, authenticated by its certificate fingerprint (ADR 0003). The panel lists a device's fixes by time range and shows them on a map: the last position of a day, its accuracy and time, and the day's trace. From the panel, a fresh fix can be requested: it waits as a command that the device takes with `GET /commands/{device}` and confirms with an ack.
+The server starts, creates and migrates its SQLite database, and answers a health check. The operator enrols a device from the command line, and the enrolled device stores batches of fixes and battery and network samples through `POST /telemetry/{device}`, without duplicates on a resend, authenticated by its certificate fingerprint (ADR 0003). The panel lists a device's fixes by time range and shows them on a map: the last position of a day, its accuracy and time, and the day's trace. From the panel, a fresh fix can be requested with the map's «Actualizar ahora» button: it becomes a command that reaches the device at once over its command connection (a WebSocket) when it is connected, or waits until the device connects or takes it with `GET /commands/{device}`; the device confirms it with an ack, and the map shows the new fix when it arrives.
 
 It runs two listeners, both on the loopback interface only:
 
@@ -168,10 +168,12 @@ The response is a command, a JSON object with exactly these four fields:
 | --- | --- |
 | `id` | Integer ≥ 1 chosen by the server, unique among all commands and never reused. |
 | `type` | The order; always `REQUEST_LOCATION` for now. |
-| `status` | `pending` (not delivered yet), `sent` (delivered by a query), `ok` or `error` (acked by the device). |
+| `status` | `pending` (not delivered yet), `sent` (delivered over the command connection or by a query), `ok` or `error` (acked by the device). |
 | `created_at` | Unix ms, server clock, when the command was created. |
 
-Transitions: `pending` → `sent` when a query delivers it; `sent` → `ok` or `error` with an ack. There are no others.
+Transitions: `pending` → `sent` when the command connection or a query delivers it; `sent` → `ok` or `error` with an ack. There are no others.
+
+When the device has its command connection open, the command (new or already pending) is sent over it before the response, which then has `"status": "sent"`; otherwise, or when that send fails, `"status": "pending"`. The status codes do not change.
 
 | Status | When |
 | --- | --- |
@@ -217,6 +219,62 @@ Device listener only; the panel has no such route (`404`). Identity as for the q
 | `409` | The command is still `pending` (not delivered), or it already has the other final status. Body `status conflict`. The command does not change. |
 | `503` | The database fails. Body `database unavailable`. No command changes. |
 
+### Command connection: GET /ws/{device}
+
+Device API listener only; on the panel listener the route does not exist (`404`). A WebSocket over which the server sends the device its commands as soon as they exist, and the device may send its acks. The HTTP query and ack above keep working alongside it.
+
+Identity as for `POST /telemetry/{device}`: the `X-Client-Cert-Sha256` header (the configured `ATALAYA_FINGERPRINT_HEADER`) must be exactly the fingerprint enrolled for `{device}`. It is checked before the upgrade, and again before every command sent and every ack applied: if the device has been revoked or its fingerprint changed, the server closes the connection, the command stays `pending` and the ack is not applied.
+
+| Status | When |
+| --- | --- |
+| `101` | The connection is open. |
+| `401` | No header, unknown fingerprint, another device's fingerprint, unknown or revoked device. Body `unauthorized`, the same as telemetry's, also when the request is not a WebSocket upgrade. |
+| `400` | Identity correct, but the request is not a valid WebSocket upgrade. Body `not a websocket upgrade`. |
+| `404` | On the panel listener. |
+| `503` | The database fails (`database unavailable`), or the server is stopping (`shutting down`). |
+
+A rejected opening changes no command and does not touch an open connection.
+
+Server → device, one text message per command, with the four fields of the command object and `status` `sent`:
+
+```json
+{ "id": 7, "type": "REQUEST_LOCATION", "status": "sent", "created_at": 1700000000000 }
+```
+
+On opening, the server sends every `pending` command of the device, ordered by `created_at` and then `id`, ascending; after that, each new command at once. Each one becomes `sent` as it is sent. A command is never sent twice, counting the connection and `GET /commands/{device}`; only commands of `{device}` are sent.
+
+Device → server, one text message per ack, with the body and the rules of `POST /commands/{device}/ack`:
+
+```json
+{ "id": 7, "status": "ok" }
+```
+
+An ack over the connection gets no response, whatever its outcome, and the connection stays open. Binary messages and text that is not a valid ack are ignored; a message above 64 KiB closes the connection. A command sent over the connection may be acked over HTTP, and the other way round.
+
+- The server sends a WebSocket ping every 30 seconds, and closes the connection after 60 seconds without receiving anything (a pong or any other message).
+- A device has at most one connection: a new accepted opening replaces the previous one, which the server closes.
+- While the device has no connection, new commands stay `pending` until the next connection or `GET /commands/{device}`.
+- Opening the connection, its messages and its acks do not change the device's last contact.
+- On Ctrl-C or `SIGTERM` the server closes every connection; `pending` commands stay `pending`.
+
+The edge must forward WebSocket upgrades on `/ws/*` with the fingerprint header, with an idle timeout above 30 seconds.
+
+## Latest fix: GET /locations/{device}/latest
+
+Panel listener only; the device API has no such route (`404`). The fix the server received last for the device, whatever its `ts`:
+
+```json
+{ "fix": { "lat": 0.001, "lon": -0.002, "acc": 12.5, "ts": 1700000001000, "prov": "gps", "received_at": 1700000002000 } }
+```
+
+`received_at` is Unix ms, server clock, when the server stored the fix. The route changes no data, ignores the fingerprint header, and answers with `cache-control: no-store`.
+
+| Status | When |
+| --- | --- |
+| `200` | The device is enrolled (or revoked). `{"fix":{…}}`, or `{"fix":null}` when it has no fix. |
+| `404` | No device has that id. Body `unknown device`. |
+| `503` | The database fails. Body `database unavailable`. |
+
 ## Map page: GET /map/{device}
 
 Panel listener only. Open `http://127.0.0.1:8081/map/phone-1` in a browser. The page selects today (the browser's local calendar day, 23 or 25 hours on a clock change), loads its fixes from `/locations/{device}`, and shows on the map:
@@ -226,6 +284,8 @@ Panel listener only. Open `http://127.0.0.1:8081/map/phone-1` in a browser. The 
 - the map fitted to the trace and the circle.
 
 A date picker and the previous- and next-day buttons change the day. The page says so when it is loading, when the day has no fixes, when the device does not exist and when loading fails.
+
+The «Actualizar ahora» button (absent for an unknown device) sends `POST /locations/{device}/refresh`. While the request is in flight the button is disabled; then the page says whether the request was sent to the device, stays pending until the device connects, or failed. After a sent or pending request, the page checks `/locations/{device}/latest` every 2 seconds for a fix received at or after the command's `created_at` (both server time); when one arrives, it selects today, shows the day with the new fix and says at what time the fix was taken. It waits while the page is open, also when another day is chosen; a reload stops the wait, and the command stays on the server.
 
 Between the controls and the map, a status block shows the device's battery ("72 %", "cargando" / "sin cargar"), network ("WiFi", "Datos móviles" or "Sin red", with the signal in dBm or "señal desconocida") and last seen ("hace N min", rounded down to minutes, hours or days). It is loaded once from `/status/{device}` when the page opens, does not follow the selected day, and the elapsed time updates every second without asking the server again. It says so while loading, when the device never reported, when it has no samples, and when loading fails; for an unknown device it is hidden.
 
