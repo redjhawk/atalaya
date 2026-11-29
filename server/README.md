@@ -14,7 +14,7 @@ The release target is `x86_64-unknown-linux-musl` for the T310.
 
 ## Current state
 
-The server starts, creates and migrates its SQLite database, and answers a health check. The operator enrols a device from the command line, and the enrolled device stores fixes through `POST /telemetry/{device}`, authenticated by its certificate fingerprint (ADR 0003). The panel serves nothing but its health check yet.
+The server starts, creates and migrates its SQLite database, and answers a health check. The operator enrols a device from the command line, and the enrolled device stores batches of fixes and battery and network samples through `POST /telemetry/{device}`, without duplicates on a resend, authenticated by its certificate fingerprint (ADR 0003). The panel serves nothing but its health check yet.
 
 It runs two listeners, both on the loopback interface only:
 
@@ -43,31 +43,63 @@ atalaya-server device revoke phone-1
 
 Exit codes: `0` with one confirmation line on stdout; `2` for wrong arguments (the usage is printed) or invalid values; `1` for an existing id, an unknown id, a fingerprint taken by another device, or a configuration or database error.
 
-## Telemetry intake
+## Telemetry intake: POST /telemetry/{device}
 
-`POST /telemetry/{device}`, device listener only. The fix goes in `location`; every other field is ignored.
+Device listener only; the panel has no telemetry route (`404`). This section is the contract the locator follows to empty its offline queue. The body is a batch with two lists, `fixes` and `samples`; an absent list is an empty one. Every item carries an `id` chosen by the device.
 
 ```json
-{ "location": { "lat": 40.0, "lon": -3.0, "acc": 12.5, "ts": 1700000000000, "prov": "fused" } }
+{
+  "fixes": [
+    { "id": "fix-0001", "lat": 40.0, "lon": -3.0, "acc": 12.5, "ts": 1700000000000, "prov": "gps" }
+  ],
+  "samples": [
+    {
+      "id": "sample-0001",
+      "ts": 1700000000000,
+      "battery": { "level": 72, "charging": false },
+      "network": { "type": "mobile", "signal": -90 }
+    }
+  ]
+}
 ```
 
-`lat` in [-90, 90], `lon` in [-180, 180], `acc` ≥ 0 (metres), `ts` a positive integer (Unix ms, device clock), `prov` one of `gps`, `fused`, `network`.
+The values of the example are fake.
+
+| Field | Rule |
+| --- | --- |
+| `fixes`, `samples` | Lists of 0 to 500 items each. Optional, but the batch has at least one fix or one sample. |
+| `id` (fix and sample) | 1 to 64 characters `A-Z`, `a-z`, `0-9`, `-` or `_`. Case-sensitive. Not repeated within the same list. |
+| `lat` | Number in [-90, 90]. |
+| `lon` | Number in [-180, 180]. |
+| `acc` | Number ≥ 0, metres. |
+| `ts` (fix and sample) | Integer > 0: Unix ms, device clock, when the reading was taken. |
+| `prov` | `gps`, `fused` or `network`. |
+| `battery` | Object with `level`, an integer in [0, 100] (percent), and `charging`, `true` or `false`. |
+| `network` | Object with `type`: `wifi`, `mobile` or `none`; and `signal`, an integer in [-150, 0] dBm, optional with `wifi` and `mobile`. With `none`, `signal` must be absent: a `null` counts as present. |
+
+Every field is required unless the table says otherwise. Unknown fields, at any level, are ignored and not stored. The body is at most 1 MiB.
+
+Idempotency: an `id` already received for the device is not stored again and keeps its first values and reception time; fix ids and sample ids are independent of each other, and each device has its own. They stay known after a fingerprint change or a restart. A batch whose ids were partly received stores only the new ones.
 
 | Status | When |
 | --- | --- |
-| `201` | The fingerprint header is exactly the one enrolled for `{device}` and the fix is valid. The fix is stored with the reception time, which also becomes the device's last contact. |
+| `200` | The fingerprint header is exactly the one enrolled for `{device}` and the batch is valid. New items are stored with the reception time, which also becomes the device's last contact. The body is `{"fixes":[…],"samples":[…]}` (`application/json`): every `id` of the batch in request order, new and already received alike; drop them from the queue. An identical batch gets an identical body. |
+| `400` | Right fingerprint, but the body is not valid: not JSON, over 1 MiB, no items, a repeated `id` or a broken rule. The text body is `invalid batch: <first problem>`, naming the field with its position, as in `fixes[1].lat`. |
 | `401` | No header, unknown fingerprint, another device's fingerprint, unknown or revoked device. Always the same body, and checked before the body. |
-| `400` | Right fingerprint, but the body is not JSON, has no `location`, or the fix breaks a rule. |
-| `503` | The database fails. |
+| `503` | The database fails; nothing of the batch is stored. |
 
-A rejected request stores nothing and leaves the last contact unchanged. The panel has no telemetry route: there it is `404`.
+A rejected request stores nothing of the batch and leaves the last contact unchanged.
+
+- A `401` or `503` batch may be resent unchanged later.
+- A `400` batch must not be resent: the same body is always rejected with the same message, so drop it from the queue.
 
 ## Schema
 
 Migrations in `migrations/`, applied on startup and by every subcommand:
 
 - `devices`: `id`, `name`, `fingerprint` (unique, lowercase, `NULL` when revoked), `last_contact` (Unix ms, `NULL` until the first fix).
-- `fixes`: `device_id`, `lat`, `lon`, `acc`, `ts` (device clock), `prov`, `received_at` (server clock).
+- `fixes`: `device_id`, `client_id` (the device's `id`, unique per device; `NULL` on fixes stored before batches), `lat`, `lon`, `acc`, `ts` (device clock), `prov`, `received_at` (server clock).
+- `samples`: `device_id`, `client_id` (unique per device), `ts` (device clock), `battery_level`, `battery_charging`, `network_type`, `network_signal` (dBm, `NULL` when absent), `received_at` (server clock).
 
 ## Configuration
 
