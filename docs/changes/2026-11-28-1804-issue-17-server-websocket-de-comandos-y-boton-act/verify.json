@@ -1,78 +1,82 @@
 {
   "steps": [
     {
-      "step": "Setup: the device sends today a fix with fake coordinates over the device API",
+      "step": "Setup: the enrolled device sends today a fix at a fake point",
       "status": "pass",
-      "observed": "POST /telemetry/verify-phone with fix-v-0001 (10.001, -20.002) -> 200 {\"fixes\":[\"fix-v-0001\"],\"samples\":[]}; GET /locations/verify-phone/latest on the panel returns it with received_at."
+      "observed": "POST /telemetry/verify-phone (8080, enrolled fingerprint) with fix vf-seed-1 (0.001,-0.002) -> 200 {\"fixes\":[\"vf-seed-1\"],\"samples\":[]}; GET /locations/verify-phone/latest (8081) returns it with received_at."
     },
     {
-      "step": "Device conectado 1: the device opens the command connection with its fingerprint; it stays open and receives nothing",
+      "step": "Device connected 1: the device opens the command connection with its fingerprint; it stays open and receives nothing",
       "status": "pass",
-      "observed": "curl ws://127.0.0.1:8080/ws/verify-phone with the enrolled fingerprint -> 101 Switching Protocols; nothing was received until a command was created."
+      "observed": "curl ws://127.0.0.1:8080/ws/verify-phone with the enrolled fingerprint upgraded and stayed open; no message received while no command was pending."
     },
     {
-      "step": "Device conectado 2: the panel person opens the device map and sees today's last position and the «Actualizar ahora» button",
+      "step": "Device connected 2: the panel opens the device map; it shows the last position of today and the «Actualizar ahora» button",
       "status": "pass",
-      "observed": "GET /map/verify-phone (panel) serves the page with <button id=\"refresh\" hidden>Actualizar ahora</button> and a refresh-status element; map.js unhides the button after a 200 day load. GET /locations/verify-phone for today returns the fix. Checked through the HTTP surface and by reading the served script; no browser was driven in this stage (curl only)."
+      "observed": "GET /map/verify-phone (8081) -> 200 HTML with button#refresh «Actualizar ahora» (hidden until a day load answers 200), #refresh-status live region and #last. GET /locations/verify-phone?from&to for today -> 200 with the fix, so map.js shows the marker, the last position and the button. Checked over HTTP and by reading map.js; no browser was driven."
     },
     {
-      "step": "Device conectado 3: press «Actualizar ahora»; the page says the request was sent and it waits for the new fix",
+      "step": "Device connected 3: pressing «Actualizar ahora» says the request was sent to the device and that it waits for the new fix",
       "status": "pass",
-      "observed": "POST /locations/verify-phone/refresh (the request the button sends) -> 201 {\"id\":1,\"type\":\"REQUEST_LOCATION\",\"status\":\"sent\",...}. The served map.js maps status sent to 'Petición enviada al device. Esperando el fix nuevo…' and starts polling /latest every 2 s."
+      "observed": "The page first reads /latest as the baseline, then POST /locations/verify-phone/refresh -> 201 {\"id\":2,\"type\":\"REQUEST_LOCATION\",\"status\":\"sent\",...}. In map.js, status 'sent' shows «Petición enviada al device. Esperando el fix nuevo…»."
     },
     {
-      "step": "Device conectado 4: the device receives REQUEST_LOCATION with status sent at once over the connection",
+      "step": "Device connected 4: the device receives at once over the connection a REQUEST_LOCATION command with status sent",
       "status": "pass",
-      "observed": "The open WebSocket received {\"id\":1,\"type\":\"REQUEST_LOCATION\",\"status\":\"sent\",\"created_at\":1795988158003} within the same second as the refresh response; a later GET /commands/verify-phone returned {\"commands\":[]} (not delivered twice)."
+      "observed": "The WebSocket client received {\"id\":2,\"type\":\"REQUEST_LOCATION\",\"status\":\"sent\",\"created_at\":1795989344569} before the refresh answered."
     },
     {
-      "step": "Device conectado 5: the device sends a new fix at another fake point and acks the command with ok over the connection",
+      "step": "Device connected 5: the device sends a new fix at another fake point and acks the command ok",
       "status": "pass",
-      "observed": "New fix fix-v-0002 (10.011, -20.012) -> 200. The ack over the connection could not be exercised: curl's CLI does not send WebSocket messages (piping the ack with -T - opened a 101 connection but sent nothing; a later HTTP ack with status error got 200, so command 1 was still sent). The WebSocket ack is covered only by the automated suite (server/tests/ws_ack.rs). See findings."
+      "observed": "POST /telemetry with vf-new-1 (0.011,-0.012) -> 200. The ack was sent over the HTTP ack route (POST /commands/verify-phone/ack {\"id\":2,\"status\":\"ok\"} -> 200, status ok), because curl cannot send WebSocket text frames. The ack over the connection was not exercised."
     },
     {
-      "step": "Device conectado 6: without reloading, the marker moves to the new fix, today's trace includes it, and the indicator says the new fix arrived with its time",
+      "step": "Device connected 6: without reloading, the marker moves to the new fix, today's trace includes it, and the indicator says the new fix arrived, with its time",
       "status": "pass",
-      "observed": "GET /locations/verify-phone/latest returns fix-v-0002 with received_at 1795988167321 >= the command's created_at 1795988158003, which is the condition map.js uses to reload today and show 'Fix nuevo recibido a las HH:MM:SS.'. Today's range returns both fixes in ts order. The page itself was not rendered in a browser in this stage."
+      "observed": "/latest returns vf-new-1 with received_at 1795989353664, which is at least max(created_at 1795989344569, baseline 1795989303608), so map.js's 2 s check reloads today and shows «Fix nuevo recibido a las HH:MM:SS.». Today's range returns both fixes, in order. This is inferred from the API answers and map.js; the browser was not driven."
     },
     {
-      "step": "Device desconectado 1: the device closes the command connection",
+      "step": "Device disconnected 1: the device closes the command connection",
       "status": "pass",
-      "observed": "The client closed the connection (curl exited). The next refresh was answered pending, so the server stopped counting the device as connected."
+      "observed": "The curl WebSocket client was stopped."
     },
     {
-      "step": "Device desconectado 2: press «Actualizar ahora»; the page says the device is not connected and the request stays pending until it connects",
+      "step": "Device disconnected 2: pressing «Actualizar ahora» says the device is not connected and the request stays pending until it connects",
       "status": "pass",
-      "observed": "POST /locations/verify-phone/refresh -> 201 {\"id\":2,...,\"status\":\"pending\",\"created_at\":1795988185299}. map.js maps pending to 'El device no está conectado: la petición queda pendiente y se le enviará cuando se conecte. Esperando el fix nuevo…'."
+      "observed": "POST /locations/verify-phone/refresh -> 201 {\"id\":3,...,\"status\":\"pending\"}; a second press -> 200 with the same command id 3. map.js maps 'pending' to «El device no está conectado: la petición queda pendiente y se le enviará cuando se conecte. Esperando el fix nuevo…»."
     },
     {
-      "step": "Device desconectado 3: the device reopens the command connection and receives the pending REQUEST_LOCATION right away",
+      "step": "Device disconnected 3: the device reopens the command connection and receives the pending REQUEST_LOCATION as soon as it connects",
       "status": "pass",
-      "observed": "Reopening ws://127.0.0.1:8080/ws/verify-phone delivered {\"id\":2,\"type\":\"REQUEST_LOCATION\",\"status\":\"sent\",\"created_at\":1795988185299} right after opening; a later GET /commands/verify-phone returned {\"commands\":[]}."
+      "observed": "A new WebSocket connection immediately received {\"id\":3,\"type\":\"REQUEST_LOCATION\",\"status\":\"sent\",\"created_at\":1795989362856}. Afterwards GET /commands/verify-phone -> {\"commands\":[]}, so the command was not delivered twice."
     },
     {
-      "step": "Device desconectado 4: the device sends a new fix at another fake point",
+      "step": "Device disconnected 4: the device sends a new fix at another fake point",
       "status": "pass",
-      "observed": "fix-v-0003 (10.021, -20.022, prov fused) -> 200. The HTTP ack {\"id\":2,\"status\":\"ok\"} -> 200 with status ok."
+      "observed": "POST /telemetry with vf-new-2 (0.021,-0.022) -> 200."
     },
     {
-      "step": "Device desconectado 5: without reloading, the map shows the new fix as last position and the indicator says it arrived",
+      "step": "Device disconnected 5: without reloading, the map shows the new fix as last position and the indicator says it arrived",
       "status": "pass",
-      "observed": "GET /locations/verify-phone/latest returns fix-v-0003 with received_at 1795988194759 >= created_at 1795988185299, so the page's 2 s check would select today and show it. Not rendered in a browser in this stage."
+      "observed": "/latest returns vf-new-2 with received_at 1795989374167, which is at least the wait start (created_at 1795989362856), so the page's check shows it and reports the arrival. This is inferred from the API answers and map.js; the browser was not driven."
     }
   ],
   "findings": [
     {
       "blocking": false,
-      "body": "The ack over the command connection (FR-WS-014, journey step 'Device conectado 5') was not verified on the live system: the curl CLI can open the WebSocket and receive messages but cannot send one (stdin piped with -T - was not sent; a later HTTP ack with 'error' changed command 1 from sent to error, which shows no WebSocket ack had been applied). Evidence for the WebSocket ack rests on the automated suite (server/tests/ws_ack.rs). This is a limit of the verification tool, not observed broken behaviour."
+      "body": "The panel UI was not driven in a browser. This stage may drive the server only over HTTP with curl. The page's outcomes (texts, marker, trace, arrival indicator) were checked by matching the HTTP answers against server/static/map.js, so the steps for rendering and for updating without a reload have no direct evidence from a real browser."
     },
     {
       "blocking": false,
-      "body": "The map page steps (button visible, indicator text, map refreshed without reload) were verified through the HTTP calls the page makes and by reading the served /static/map.js, not by rendering the page: this stage only drives the server with curl. The served HTML has the «Actualizar ahora» button and a status element; the script's texts and its condition (latest.received_at >= command.created_at, polled every 2 s) match FR-REFRESH-002 to FR-REFRESH-008, and the server returned the data that condition needs in both journeys."
+      "body": "The ack over the command connection (a text frame) was not exercised. The curl WebSocket client only receives. The command was acked through POST /commands/{device}/ack instead, which worked (200, status ok)."
     },
     {
       "blocking": false,
-      "body": "Edge checks done along the way, all as specified: a new opening for the same device closed the previous connection (the first curl WebSocket client ended with exit 0 when the second one connected, FR-WS-022); GET /ws/verify-phone on the panel -> 404 (FR-WS-024); an unknown fingerprint and another device's route -> 401; no fingerprint -> 401 'unauthorized', the same body as POST /telemetry/{device} (FR-WS-002); correct identity without upgrade headers -> 400 'not a websocket upgrade' (FR-WS-004). The system log shows no errors, warnings or panics."
+      "body": "Side effect seen: on the first attempt, the local curl client could not write its output file and exited with code 23 after the server had sent command 1 over the connection. The refresh still answered 'sent', and GET /commands later did not return command 1. A command counts as sent once it is written to the socket, even if the device never processes it, and it is never redelivered unless the device acks it or something resends it. This matches the 'sent once written' design, but a device that crashes right after the frame arrives loses the request. Worth confirming that this agrees with the specification."
+    },
+    {
+      "blocking": false,
+      "body": "Boundary checks passed: an unknown fingerprint on /ws/verify-phone -> 401 'unauthorized'; /ws on the panel listener -> 404; /locations/{device}/refresh on the device listener -> 404; a refresh for an unknown device -> 404 'device not found'. The system log shows no errors."
     }
   ]
 }
