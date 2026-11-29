@@ -42,14 +42,33 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Matt Pocock skills audit metadata
+
+The exact source snapshot and license text are retained for pinned reuse:
+
+- Repository: https://github.com/mattpocock/skills
+- Audited version: commit `6f7f783` (v1.3.2)
+- License at that commit: MIT (copyright `2026 Matt Pocock`)
+- Current license notice in this repository: above
+
+The MIT notice covers the files identified below as copied or adapted. It does not grant rights over unrelated files in other repositories or later versions of the source.
+
 ## Loulen/prompt-driven-software-factory (PDSF)
 
-Source: https://github.com/Loulen/prompt-driven-software-factory, commit `9c19385`. **No license.**
-No text or code of PDSF is copied here. Its ideas are reimplemented in this project's own words and code:
-the feature path driven by an agent on the running system (`verify` stage), the named-counterfactual rule
-for decision records, the single writer of the glossary and the decisions, the health check (`factory doctor`)
-and the business-story layout of `factory-request`. Ideas are not covered by copyright; if you want to
-quote PDSF's text, ask its authors for a license first.
+Repository: https://github.com/Loulen/prompt-driven-software-factory
+
+Audited commit: `9c1938568332cdcf2213f8834864528d6351b0b4` (repository-described commit `9c19385`).
+No LICENSE or equivalent license metadata was found for that snapshot, and no PDSF text or code is identified as MIT-licensed here.
+
+PDSF was consulted as a source of workflow ideas. Selected concepts were reimplemented in CustomFactory's own architecture, names and wording. The following acknowledgements identify concepts, not licensed text:
+
+- an agent-driven feature path on the running system, represented by `verify`;
+- the named-concrete-mistake test for decision records;
+- one authority for glossary and decision-record writes;
+- a repository health check, represented by `factory doctor`.
+
+No PDSF page, prompt, code block, example or explanatory prose is copied here. The reproducible source comparison is documented in [PDSF_SIMILARITY_AUDIT.md](docs/PDSF_SIMILARITY_AUDIT.md). An integral comparison of every PDSF and CustomFactory file remains recommended before commercial distribution.
+
 
 ## pricetracker
 

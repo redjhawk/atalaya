@@ -29,7 +29,8 @@ load_config
 for cmd in claude gh git jq ${FACTORY_REQUIRED_TOOLS[@]+"${FACTORY_REQUIRED_TOOLS[@]}"}; do command -v "$cmd" >/dev/null || die "$cmd is required"; done
 
 MODEL=${FACTORY_MODEL:-claude-opus-5-5}
-EFFORT=${FACTORY_EFFORT:-high}
+efforts=$(check_efforts) || die "$efforts"
+EFFORT=$(effort_for repair)
 MAX_TURNS=${FACTORY_REPAIR_MAX_TURNS:-200}
 ATTEMPTS=${FACTORY_REPAIR_ATTEMPTS:-2}
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
@@ -130,7 +131,7 @@ $( [ ! -s "$FACTORY_HOME/local/prompts/repair.md" ] || printf '\n## Project rule
 - Write your summary to $CTX/summary.md
 - Attempt $1 of $ATTEMPTS
 $2"
-  log "repair agent, attempt $1"
+  log "repair agent, attempt $1, effort $EFFORT"
   env -u GH_TOKEN -u GITHUB_TOKEN -u FACTORY_GH_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
   claude -p "$prompt" \
     --model "$MODEL" --effort "$EFFORT" --max-turns "$MAX_TURNS" \
