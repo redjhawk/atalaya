@@ -67,5 +67,10 @@ project_ready() { curl -fs http://127.0.0.1:8080/healthz >/dev/null; }
 FACTORY_VERIFY_URL=http://127.0.0.1:8080
 FACTORY_VERIFY_COMMANDS=("Bash(curl:*)")
 
-# Reasoning effort: medium for every agent.
-FACTORY_EFFORT=medium
+# Reasoning effort: medium for the specification stages, low for everything else
+# (tests, implementation, verification, reviews, triage, merge and repair).
+FACTORY_EFFORT=low
+FACTORY_EFFORT_SPEC=medium
+FACTORY_EFFORT_USECASES=medium
+FACTORY_EFFORT_TESTCASES=medium
+FACTORY_EFFORT_TECHSPEC=medium
