@@ -1,20 +1,21 @@
 # agent factory manifest: the files and blocks the installer manages (kind, path, sha256 as installed)
-# version 0.3.1
-# source https://github.com/redjhawk/customfactory@v0.3.1
+# version 0.4.0
+# source https://github.com/redjhawk/customfactory@v0.4.0
 # repo https://github.com/redjhawk/customfactory
 file	.factory/core/bin/doctor.sh	4ee999f2bc479c5f088b61169ffbcab07c63cda49869d29c5e9d58c39d914221
-file	.factory/core/bin/factory	4d0886dc39da9dc2fbf243aae0c1552b43e6f3bc8d4c2a7f68a520eeb5866a2d
-file	.factory/core/bin/factory.sh	c969df5f972959acdf8dda646af2dce8f03423c3649b5b324d02d6efdd221c81
+file	.factory/core/bin/factory	80d972da796157c8b70e5585fc47e5a3b634a214de17677352d7ab24304e24b1
+file	.factory/core/bin/factory.sh	9173e676995af377ea878680a3989e3f0167ac8874e0af3fed3b8afd6d41e68a
 file	.factory/core/bin/gates.sh	2dc5708ac7cd9d25f2c523ae57b08fe2f751c41bb081752ded8b75cbd0c282d4
-file	.factory/core/bin/lib.sh	ed4200b103b7ec937aebcdf9e3b68da9be55ac12cd7e2f2108ffb98bdc92d00c
+file	.factory/core/bin/lib.sh	a31af492cf8d0c03b196c989de30c955da403fd12030c01ee24df5c011ca64b8
+file	.factory/core/bin/migrate.sh	856bd91efbb2de141d4ddfa51b2ab103d30492c4a943d3a98a0af7ac1b328e69
 file	.factory/core/bin/repair.sh	4827f0208287b5e75be314e78c87807831d59bbd3b3e9328dade4a065311ec4e
-file	.factory/core/bin/supervisor.mjs	e6a493e0f0def746fb3ab8a5436a077ab3b574512bdd0f0df2c64b73762985d7
+file	.factory/core/bin/supervisor.mjs	600d12904687da770db4c179d9f7c04c2dc2894e4b86edd69504060b657f68a7
 file	.factory/core/bin/update.sh	f100f8d8609e3fa014fa6b6bd42dd6b81643fa34b8bf39147716f320ed102a11
-file	.factory/core/docs/UPDATING.md	f648cf99f95c63f7aca7656bac7fefd7cca67511bcaf4ef09d92234718a2f1c8
-file	.factory/core/docs/WORKFLOW.md	79ab612f96496f68053a47c67b590c4ac4bd26228a113987f4d87e852a94a1fe
+file	.factory/core/docs/UPDATING.md	63fba657d849de470f38b101866acae8e9290d45a38d3e2a987778973064beb3
+file	.factory/core/docs/WORKFLOW.md	9992a6ea525f05b3989c190c4f8cc751dcaaf22fca3786ed2c5df6937f771ab8
 file	.factory/core/limits.tsv	d7d97702d1d8e8411971d8fca84f55046b64bd1a173a9151c991d3babcaf741e
 file	.factory/core/prompts/common.md	6b1f0d99c4861d79382fd0e6975d46f21ab2a02dfeb248ad92274cc7a56fb637
-file	.factory/core/prompts/implement.md	6b8058ae5859095f01fb53717d688f50776059171cea28cfa5f3cc1b916031b3
+file	.factory/core/prompts/implement.md	cd37d7026c27286c490dae71e62c78ab326ab9d15c98fc21a91a12f1b85e105d
 file	.factory/core/prompts/merge.md	5769fc58d97cb49324e3767bb1d7936f53b9d339ace1d604baba3ae11a635197
 file	.factory/core/prompts/repair.md	28ef00eb4db8f4764b8b4b13cc2c38b8c20a4ce632dc7e419a9cbcc50ff4fab5
 file	.factory/core/prompts/review-spec.md	c4d7af01e233f594ae583fb6a2a521c882f3a6db2a03453b01c0f59d438e5a34
@@ -22,18 +23,18 @@ file	.factory/core/prompts/review-standards.md	ce5a319f969055f5ad08ce006f6f9519c
 file	.factory/core/prompts/spec.md	35cbd568fd5d41b326547203152aba286e4d23cb885c8102bcd6903126bba8de
 file	.factory/core/prompts/techspec.md	432c63c97682cc20ed75c8c318926690eea00b1fbd8a0bb4a8ab3463e1bd6cd4
 file	.factory/core/prompts/testcases.md	06b0c8b28832cfc363eecf0d576a56f40043dbfd6deb0c41ae05f3dc7fbf37b7
-file	.factory/core/prompts/tests.md	3664cee73283309d36be97190580b000f8d479ad77c75cebd157923564047d53
+file	.factory/core/prompts/tests.md	f7431410cb74fd349b309d76eb565afa7b134d2443c8074e73438c3ed9de5562
 file	.factory/core/prompts/triage.md	1bd27597097bec5088b0ddcac290659e47198874c6e709ef770a8935249884de
 file	.factory/core/prompts/usecases.md	ce981ffac7e7b067ea85d23b5d11e8a0c31f2396bfbe2cda914dcad8dfec41a2
 file	.factory/core/prompts/verify.md	64f72090c1780f8c39b017fe3f80605007d42ea2498a91c5608064ee313b31c8
-file	.factory/core/VERSION	79e3f22ca37c7fdf4c29ae3648d6b008c3cb6547260a453409275470919dc674
+file	.factory/core/VERSION	40b8eb4000a913a7791090535f291d3d369874162a89ef3c9e3d4e887a1b9e79
 file	.factory/core/LICENSE	28ee077886aa5b87bc166f66dd17c4bee51c7142a78cd1dd56ef95421fb85077
 file	.factory/core/THIRD_PARTY_NOTICES.md	75c07b1e1a861c500755497c51f73393352c7b21fa554f907c2ce033b67bd2ff
 file	.factory/config.example.sh	376ac07ca714ccdad1a953b47c869091e6af36c5911c0f7b87d9a9e6281ff024
 seed	.factory/config.sh	
 seed	.factory/local/README.md	
 file	.agents/skills/factory-decision/SKILL.md	07294b785339c3b9cf52c4908f51e941449b11d79abc288e557d9de37dd8af99
-file	.agents/skills/factory-request/SKILL.md	f7dde5b0d1a1ad4a9d6252e23a8530b9c682a1337550bdbb33e1d936da019a0a
+file	.agents/skills/factory-request/SKILL.md	7fe16dbb8a91cb8c17a2f7a458ba1e18f6da3fc88d32aa02e49db8040275f17f
 file	.agents/skills/factory-testing-rules/LICENSE.md	cf10e6d26e00c03617aaaa2c92df8a2d88b920669ece5f1d764b82e8a34913a7
 file	.agents/skills/factory-testing-rules/mocking.md	bc165f5ebae5f21e8bc0bef3d99a490a2cc86b9f0a14710c22d428150033a3e0
 file	.agents/skills/factory-testing-rules/SKILL.md	50bfe02ed014f7918553cb5838dfbad63c386f6fcae38748b8254dbef5dc4a41
@@ -42,7 +43,7 @@ file	.agents/skills/factory-writing-for-agents/LICENSE.md	cf10e6d26e00c03617aaaa
 file	.agents/skills/factory-writing-for-agents/SKILL.md	a4f44e11c8bd22a199d75e7d86e6a556f7dcc918e3aea2ac7ddef658c5483c9c
 file	.agents/skills/factory-writing-for-agents/SKILL-MECHANICS.md	0300418331bd95902af79026972b7df97a9eecd25b3c336abfbe1b127b6ab2b5
 file	.claude/skills/factory-decision/SKILL.md	07294b785339c3b9cf52c4908f51e941449b11d79abc288e557d9de37dd8af99
-file	.claude/skills/factory-request/SKILL.md	f7dde5b0d1a1ad4a9d6252e23a8530b9c682a1337550bdbb33e1d936da019a0a
+file	.claude/skills/factory-request/SKILL.md	7fe16dbb8a91cb8c17a2f7a458ba1e18f6da3fc88d32aa02e49db8040275f17f
 file	.claude/skills/factory-testing-rules/LICENSE.md	cf10e6d26e00c03617aaaa2c92df8a2d88b920669ece5f1d764b82e8a34913a7
 file	.claude/skills/factory-testing-rules/mocking.md	bc165f5ebae5f21e8bc0bef3d99a490a2cc86b9f0a14710c22d428150033a3e0
 file	.claude/skills/factory-testing-rules/SKILL.md	50bfe02ed014f7918553cb5838dfbad63c386f6fcae38748b8254dbef5dc4a41

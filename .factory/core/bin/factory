@@ -8,6 +8,7 @@
 #   .factory/core/bin/factory repair <issue>                               repair a technical stop
 #   .factory/core/bin/factory supervise [--dry-run]                        one supervisor pass
 #   .factory/core/bin/factory update [--check] [--ref <tag>]               update to a newer release
+#   .factory/core/bin/factory migrate titles [--apply] [--all]             prefix existing titles with their origin
 #   .factory/core/bin/factory version
 set -euo pipefail
 FACTORY_BIN="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,6 +18,7 @@ case $cmd in
   repair) exec "$FACTORY_BIN/repair.sh" "$@" ;;
   doctor) exec "$FACTORY_BIN/doctor.sh" "$@" ;;
   update) exec "$FACTORY_BIN/update.sh" "$@" ;;
+  migrate) exec "$FACTORY_BIN/migrate.sh" "$@" ;;
   supervise) exec node "$FACTORY_BIN/supervisor.mjs" "$@" ;;
   setup)
         source "$FACTORY_BIN/lib.sh"

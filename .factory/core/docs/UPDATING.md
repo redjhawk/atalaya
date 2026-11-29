@@ -86,6 +86,20 @@ done
 
 Older use cases are best labelled by hand (`gh issue edit <n> --add-label type:use-case`), since 0.2 did not record which issues came from one request. To group them under a request afterwards, create the request and link each use case: `gh api -X POST repos/{owner}/{repo}/issues/<request>/sub_issues -F sub_issue_id=$(gh api repos/{owner}/{repo}/issues/<use case> -q .id)`.
 
+## From 0.3 to 0.4
+
+The update pull request is enough. After it is merged, new issues get titles that say where they come from: `[#<request>] …` for a use case, `[#<request> › #<use case>] …` for a technical task. To give the existing issues the same titles, run once, from the repository with `gh` authenticated:
+
+```sh
+.factory/core/bin/factory migrate titles            # the plan: each title, before and after; changes nothing
+.factory/core/bin/factory migrate titles --apply    # retitle them
+.factory/core/bin/factory migrate titles --all --apply   # closed issues too
+```
+
+It retitles every issue that has a parent (a GitHub sub-issue), with the prefix of that parent. A review follow-up opened by 0.2, which is not a sub-issue, is found through the change folder its body names (`…-issue-<n>-…`); `--apply` also makes it a sub-issue of that issue. Requests, base bugs and other issues without a parent keep their titles, and so do titles that already start with `[#`, so running it again changes nothing. Issues opened by 0.2's `/factory-request` have no parent: group them under a request first (see "From 0.2 to 0.3"), then run it.
+
+Also new: a test author who cannot write the tests for a reason outside the change reports it (`blocked.md`), as the developer could, and `Category: issue` makes a run wait for another issue's change (`waiting-issue`, resumed when that issue is closed). Nothing to do for it.
+
 ## What an update changes, and what it never does
 
 | Files | On update |

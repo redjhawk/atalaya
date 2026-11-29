@@ -216,6 +216,21 @@ ensure_type_label() {
   gh label create "$1" --color "$color" --description "$desc" >/dev/null 2>&1 || true
 }
 
+# parent_issue <number>: the number of the issue's parent (GitHub sub-issues), empty when it has none or the
+# lookup fails.
+parent_issue() {
+  gh api "repos/{owner}/{repo}/issues/$1/parent" -q .number 2>/dev/null || true
+}
+
+# origin_prefix <number>: where a task opened from that issue comes from, for its title: "[#request › #use case]"
+# when the issue is a sub-issue, "[#issue]" otherwise. A title says it at a glance; the labels and the
+# sub-issue link say it to tools.
+origin_prefix() {
+  local parent
+  parent=$(parent_issue "$1")
+  if [[ "$parent" =~ ^[0-9]+$ ]]; then printf '[#%s › #%s]' "$parent" "$1"; else printf '[#%s]' "$1"; fi
+}
+
 # link_sub_issue <parent number> <child number>: makes the child a GitHub sub-issue of the parent (every plan has
 # them). Returns 1 on failure; callers never stop the factory for it, since the body also says "Part of #parent".
 link_sub_issue() {
