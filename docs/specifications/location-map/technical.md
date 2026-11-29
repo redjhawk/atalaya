@@ -58,7 +58,7 @@ runner through its DevTools pipe with only `std` and `serde_json` (see "Browser 
 | TS-MAP-015 | FR-MAP-023 | The page references only same-origin absolute paths under `/static/`. The page response carries a `content-security-policy` that allows scripts, styles and fetches from `'self'` only and images from `'self'`, `data:` and `https://tile.openstreetmap.org`. |
 | TS-MAP-016 | FR-MAP-024 | The page, `map.js`, `map.css` and every Leaflet file are compiled into the binary with `include_bytes!`; nothing is read from disk at run time. |
 | TS-MAP-017 | FR-MAP-025 | The three routes are added to `panel_router` only; `device_router` is unchanged. |
-| TS-MAP-018 | FR-MAP-001, FR-MAP-002 | Migration `20261128180000_fixes_by_device_ts.sql` adds `CREATE INDEX fixes_by_device_ts ON fixes (device_id, ts);` so the range query and its `ORDER BY ts, id` use the index (the rowid is part of every index entry). |
+| TS-MAP-018 | FR-MAP-001, FR-MAP-002 | Migration `20261129180000_fixes_by_device_ts.sql` adds `CREATE INDEX fixes_by_device_ts ON fixes (device_id, ts);` so the range query and its `ORDER BY ts, id` use the index (the rowid is part of every index entry). |
 | TS-MAP-019 | FR-MAP-026 | `server/README.md` documents the route, the page, the static files, the index and the browser tests. |
 
 ## Components
@@ -126,7 +126,7 @@ The code stage copies the files from the official Leaflet 1.9.4 release (the `le
 package `dist/` or the GitHub release archive) byte for byte. It never writes Leaflet from memory. If
 it cannot download them, it writes `blocked.md` (manual follow-up 2).
 
-### `server/migrations/20261128180000_fixes_by_device_ts.sql` (new)
+### `server/migrations/20261129180000_fixes_by_device_ts.sql` (new)
 
 ```sql
 -- Range reads of one device's fixes by device time (issue #14).
@@ -257,7 +257,7 @@ Error bodies are `text/plain; charset=utf-8`.
   startup (and by every CLI subcommand, as #12 does). Building the index locks `fixes` for writes
   while it runs; with the data volume of one device this takes well under a second.
 - Rollback: stop the server, run `DROP INDEX fixes_by_device_ts;` and
-  `DELETE FROM _sqlx_migrations WHERE version = 20261128180000;`, then start the older binary. Without
+  `DELETE FROM _sqlx_migrations WHERE version = 20261129180000;`, then start the older binary. Without
   the second statement the older binary refuses to start, because `sqlx` finds an applied migration
   it does not know.
 - Data at risk: none. The migration adds an index and changes no row.
@@ -272,7 +272,7 @@ Error bodies are `text/plain; charset=utf-8`.
 | `server/src/lib.rs` | Module declarations and the three panel routes. |
 | `server/static/map.html`, `map.js`, `map.css` | New: the page. |
 | `server/static/leaflet/**` | New: vendored Leaflet 1.9.4. |
-| `server/migrations/20261128180000_fixes_by_device_ts.sql` | New: index. |
+| `server/migrations/20261129180000_fixes_by_device_ts.sql` | New: index. |
 | `server/README.md` | Panel section: `GET /locations/{device}` (listener, `from` included and `to` excluded in Unix ms, response with the five fields, `200`/`400`/`404`/`503` with causes), `GET /map/{device}`, `/static/` files embedded in the binary, OSM tiles and attribution, the new index under "Schema", browser tests under "Tests". Example ids like `phone-1`, coordinates near `0, 0`. |
 
 ## Test files

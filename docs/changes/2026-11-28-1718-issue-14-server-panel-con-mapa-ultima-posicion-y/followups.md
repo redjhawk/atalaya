@@ -2,13 +2,13 @@
 
 Non-blocking review findings. Issues were opened only for those with a named consequence.
 
-## R1-01 Problem:** `fn database_unavailable()` is duplicated in `server/src/locations.rs:109` and 
+## R1-01 Problem:** `fn database_unavailable()` is duplicated in `server/src/locations.rs:109` and
 
 **Problem:** `fn database_unavailable()` is duplicated in `server/src/locations.rs:109` and `server/src/telemetry.rs:208` (and the same body text appears in the health check, `server/src/lib.rs:74`).
 
 **Suggested work:** keep one `pub(crate) fn database_unavailable() -> Response` in `lib.rs` (or a small shared module) and call it from both handlers.
 
-## R1-02 Problem:** `server/tests/map_page.rs:199` uses the magic number `26` (Linux ETXTBSY), and 
+## R1-02 Problem:** `server/tests/map_page.rs:199` uses the magic number `26` (Linux ETXTBSY), and
 
 **Problem:** `server/tests/map_page.rs:199` uses the magic number `26` (Linux ETXTBSY), and the 50-try retry loop only calls `std::thread::yield_now()`, so it can exhaust its tries almost at once.
 
