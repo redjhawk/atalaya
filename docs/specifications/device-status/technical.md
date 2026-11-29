@@ -145,6 +145,10 @@ into a tuple of `Option`s (`Option<i64>`, `Option<i64>`, `Option<i64>`, `Option<
 
 ### `server/src/telemetry.rs` (#13's batch intake)
 
+Implementation note: #13's merged `store` already runs the `MAX(COALESCE(last_contact, 0), ?)`
+update once per accepted batch, after the fingerprint re-check and before `commit`, so this change
+leaves `telemetry.rs` untouched.
+
 The code stage reads #13's store function and checks TS-STATUS-010. #12's version only updates the
 last contact after a fix insert affected a row; with batches that would miss sample-only batches and
 fully resent batches. If #13 keeps that shape, the code stage moves the `UPDATE devices SET
@@ -160,10 +164,10 @@ telemetry route.
 CREATE INDEX samples_by_device_ts ON samples (device_id, ts);
 ```
 
-`<version>` is greater than every migration version in the base branch (#12 uses `20261128000000`,
-#14 `20261128180000`; #13's is not known yet): `20261128200000` unless a later one exists. The code
-stage does not add this file when #13 already creates an index on `samples` whose leading columns are
-`(device_id, ts)`.
+`<version>` is greater than every migration version in the base branch (the latest there is
+`20261129190000_commands.sql`): the file is `20261129200000_samples_by_device_ts.sql`. #13's
+migration (`20261129000000_client_ids_and_samples.sql`) has no index on `samples (device_id, ts)`,
+so this one is added.
 
 ### `server/static/map.html`, `map.js`, `map.css` (#14's page, changed)
 

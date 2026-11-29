@@ -36,6 +36,21 @@ body {
   margin: 0;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+#device-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  max-width: 100%;
+}
+
+#network-signal::before {
+  content: " · ";
+}
+
 #map {
   flex: 1;
   min-height: 200px;

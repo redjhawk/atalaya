@@ -139,4 +139,109 @@
   byId('next').addEventListener('click', () => shift(1));
 
   select(day);
+
+  // Device status: loaded once at page start, independent of the day shown.
+
+  const DEVICE_STATUS_TEXT = {
+    loading: 'Cargando estado…',
+    ok: '',
+    'no-samples': 'No hay datos de batería ni de red.',
+    never: 'El device no ha reportado nunca.',
+    error: 'No se ha podido cargar el estado.',
+    'unknown-device': '',
+  };
+  const NETWORK_TEXT = { wifi: 'WiFi', mobile: 'Datos móviles', none: 'Sin red' };
+  const MINUTE = 60000;
+  const HOUR = 60 * MINUTE;
+  const DAY = 24 * HOUR;
+
+  const deviceStatusEl = byId('device-status');
+  let deviceStatus = { state: 'loading', body: null };
+
+  /** Elapsed time from `lastContact` to `now`, rounded down. */
+  function formatLastSeen(lastContact, now) {
+    const d = now - lastContact;
+    if (d < MINUTE) return 'hace menos de 1 min';
+    if (d < HOUR) return 'hace ' + Math.floor(d / MINUTE) + ' min';
+    if (d < DAY) return 'hace ' + Math.floor(d / HOUR) + ' h';
+    return 'hace ' + Math.floor(d / DAY) + ' d';
+  }
+
+  function isStatus(body) {
+    if (!body || typeof body !== 'object') return false;
+    if (body.last_contact !== null && !Number.isFinite(body.last_contact)) return false;
+    const sample = body.sample;
+    if (sample === null) return true;
+    return (
+      typeof sample === 'object' &&
+      Number.isFinite(sample.ts) &&
+      sample.battery !== null &&
+      typeof sample.battery === 'object' &&
+      Number.isFinite(sample.battery.level) &&
+      typeof sample.battery.charging === 'boolean' &&
+      sample.network !== null &&
+      typeof sample.network === 'object' &&
+      Object.hasOwn(NETWORK_TEXT, sample.network.type) &&
+      (sample.network.signal === undefined || Number.isFinite(sample.network.signal))
+    );
+  }
+
+  function stateOf(body) {
+    if (body.last_contact === null) return 'never';
+    return body.sample === null ? 'no-samples' : 'ok';
+  }
+
+  function renderLastSeen() {
+    const { state, body } = deviceStatus;
+    if (state !== 'ok' && state !== 'no-samples') return;
+    byId('last-seen-text').textContent = formatLastSeen(body.last_contact, Date.now());
+  }
+
+  function renderSample(sample) {
+    byId('battery-level').textContent = sample.battery.level + ' %';
+    byId('battery-charging').textContent = sample.battery.charging ? 'cargando' : 'sin cargar';
+    const { type, signal } = sample.network;
+    byId('network-type').textContent = NETWORK_TEXT[type];
+    const signalEl = byId('network-signal');
+    signalEl.textContent = signal === undefined ? 'señal desconocida' : signal + ' dBm';
+    signalEl.hidden = type === 'none';
+  }
+
+  function renderDeviceStatus() {
+    const { state, body } = deviceStatus;
+    const message = byId('device-status-message');
+    deviceStatusEl.dataset.state = state;
+    deviceStatusEl.hidden = state === 'unknown-device';
+    message.textContent = DEVICE_STATUS_TEXT[state];
+    message.hidden = state === 'ok' || state === 'unknown-device';
+    if (state === 'ok') renderSample(body.sample);
+    byId('battery').hidden = state !== 'ok';
+    byId('network').hidden = state !== 'ok';
+    byId('last-seen').hidden = state !== 'ok' && state !== 'no-samples';
+    renderLastSeen();
+  }
+
+  async function fetchStatus() {
+    const url = '/status/' + encodeURIComponent(deviceId);
+    const response = await fetch(url, { cache: 'no-store' });
+    if (response.status === 404) return { state: 'unknown-device', body: null };
+    if (response.status !== 200) return { state: 'error', body: null };
+    const body = await response.json();
+    if (!isStatus(body)) return { state: 'error', body: null };
+    return { state: stateOf(body), body };
+  }
+
+  async function loadStatus() {
+    deviceStatus = { state: 'loading', body: null };
+    renderDeviceStatus();
+    try {
+      deviceStatus = await fetchStatus();
+    } catch {
+      deviceStatus = { state: 'error', body: null };
+    }
+    renderDeviceStatus();
+  }
+
+  loadStatus();
+  setInterval(renderLastSeen, 1000);
 })();

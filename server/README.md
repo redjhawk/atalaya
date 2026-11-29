@@ -88,7 +88,7 @@ Idempotency: an `id` already received for the device is not stored again and kee
 | `401` | No header, unknown fingerprint, another device's fingerprint, unknown or revoked device. Always the same body, and checked before the body. |
 | `503` | The database fails; nothing of the batch is stored. |
 
-A rejected request stores nothing of the batch and leaves the last contact unchanged.
+Every accepted request sets the device's last contact to its reception time, also when every `id` of the batch was already received. A rejected request stores nothing of the batch and leaves the last contact unchanged.
 
 - A `401` or `503` batch may be resent unchanged later.
 - A `400` batch must not be resent: the same body is always rejected with the same message, so drop it from the queue.
@@ -114,6 +114,36 @@ The fixes of `{device}` with `from <= ts < to`, ordered by `ts` and, on equal `t
 | `200` | The device is enrolled (or revoked). `{"fixes":[…]}` (`application/json`); `{"fixes":[]}` when the range has none. |
 | `400` | `from` or `to` is missing, empty, not only digits `0-9` (`-1`, `1.5`, `abc`), too large, or `to <= from`. Checked before the device, so an unknown device with a bad range is `400`. Body `invalid range`. |
 | `404` | Valid range, but no device has that id. Body `unknown device`. |
+| `503` | The database fails. Body `database unavailable`. |
+
+## Device status: GET /status/{device}
+
+Panel listener only; the device API has no such route (`404`). The panel has no login of its own: the edge's login protects it, as for `/locations/`.
+
+```sh
+curl -i http://127.0.0.1:8081/status/dev-ejemplo-1
+```
+
+```json
+{
+  "last_contact": 1700000300000,
+  "sample": {
+    "ts": 1700000000000,
+    "battery": { "level": 72, "charging": false },
+    "network": { "type": "mobile", "signal": -90 }
+  }
+}
+```
+
+- `last_contact`: Unix ms, server clock, when the server last accepted a `POST /telemetry/{device}` of the device; `null` when it never did. It does not depend on the stored fixes.
+- `sample`: the device's sample with the highest `ts` (on equal `ts`, the last stored), with the values the device sent: `ts` (Unix ms, device clock), `battery.level`, `battery.charging`, `network.type` (`wifi`, `mobile` or `none`) and `network.signal` (dBm), present only when the sample had one. `null` when the device has no sample.
+
+The route changes no data, ignores the fingerprint header, and answers with `cache-control: no-store`.
+
+| Status | When |
+| --- | --- |
+| `200` | The device is enrolled (or revoked). `{"last_contact":…,"sample":…}` (`application/json`); `{"last_contact":null,"sample":null}` for a device that never reported. |
+| `404` | No device has that id. Body `unknown device`. |
 | `503` | The database fails. Body `database unavailable`. |
 
 ## Command queue
@@ -197,15 +227,17 @@ Panel listener only. Open `http://127.0.0.1:8081/map/phone-1` in a browser. The 
 
 A date picker and the previous- and next-day buttons change the day. The page says so when it is loading, when the day has no fixes, when the device does not exist and when loading fails.
 
+Between the controls and the map, a status block shows the device's battery ("72 %", "cargando" / "sin cargar"), network ("WiFi", "Datos móviles" or "Sin red", with the signal in dBm or "señal desconocida") and last seen ("hace N min", rounded down to minutes, hours or days). It is loaded once from `/status/{device}` when the page opens, does not follow the selected day, and the elapsed time updates every second without asking the server again. It says so while loading, when the device never reported, when it has no samples, and when loading fails; for an unknown device it is hidden.
+
 The page, its script and stylesheet and Leaflet 1.9.4 (`static/leaflet/`, BSD-2-Clause, unmodified) are compiled into the binary and served under `/static/`; nothing is read from disk, so the binary alone is enough. Map tiles come from `https://tile.openstreetmap.org` without an API key, with the attribution "© OpenStreetMap contributors"; the browser requests them, not the server. A content security policy allows scripts, styles and fetches from the panel only and images from the panel and the tile server.
 
 ## Schema
 
 Migrations in `migrations/`, applied on startup and by every subcommand:
 
-- `devices`: `id`, `name`, `fingerprint` (unique, lowercase, `NULL` when revoked), `last_contact` (Unix ms, `NULL` until the first fix).
+- `devices`: `id`, `name`, `fingerprint` (unique, lowercase, `NULL` when revoked), `last_contact` (Unix ms, `NULL` until the first accepted telemetry request).
 - `fixes`: `device_id`, `client_id` (the device's `id`, unique per device; `NULL` on fixes stored before batches), `lat`, `lon`, `acc`, `ts` (device clock), `prov`, `received_at` (server clock). Indexed by `(device_id, ts)` for range reads.
-- `samples`: `device_id`, `client_id` (unique per device), `ts` (device clock), `battery_level`, `battery_charging`, `network_type`, `network_signal` (dBm, `NULL` when absent), `received_at` (server clock).
+- `samples`: `device_id`, `client_id` (unique per device), `ts` (device clock), `battery_level`, `battery_charging`, `network_type`, `network_signal` (dBm, `NULL` when absent), `received_at` (server clock). Indexed by `(device_id, ts)` for the latest sample.
 - `commands`: `id`, `device_id`, `type`, `status` (`pending`, `sent`, `ok` or `error`), `created_at` (server clock). Indexed by `(device_id, status)`.
 
 ## Configuration
