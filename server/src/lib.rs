@@ -1,8 +1,10 @@
 //! Atalaya server: the device API and the panel, on two separate listeners.
 
 pub mod cli;
+pub mod commands;
 pub mod config;
 pub mod devices;
+pub mod identity;
 pub mod locations;
 mod panel_assets;
 pub mod telemetry;
@@ -22,7 +24,7 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 
 pub use config::{Config, ConfigError};
-use telemetry::DeviceState;
+use identity::DeviceState;
 
 /// Opens the SQLite database, creating the file when missing, and applies
 /// every pending migration. A writer waits up to five seconds for another
@@ -51,6 +53,8 @@ pub fn device_router(pool: SqlitePool, fingerprint_header: HeaderName) -> Router
     Router::new()
         .route("/healthz", get(health))
         .route("/telemetry/{device}", post(telemetry::receive))
+        .route("/commands/{device}", get(commands::query))
+        .route("/commands/{device}/ack", post(commands::ack))
         .with_state(DeviceState {
             pool,
             fingerprint_header,
@@ -62,6 +66,7 @@ pub fn panel_router(pool: SqlitePool) -> Router {
     Router::new()
         .route("/healthz", get(health))
         .route("/locations/{device}", get(locations::list))
+        .route("/locations/{device}/refresh", post(commands::refresh))
         .route("/map/{device}", get(panel_assets::map_page))
         .route("/static/{*path}", get(panel_assets::asset))
         .with_state(pool)

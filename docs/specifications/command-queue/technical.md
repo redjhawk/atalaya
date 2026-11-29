@@ -11,8 +11,7 @@ human approval and a human merge.
 
 ## Prerequisite: #12 merged first
 
-This change builds on what issue #12 delivers (PR #36, branch `ai-dev/issue-12`), which is **not yet
-on `main` nor on this branch**: the `devices` table, `telemetry::DeviceState`, the identity check of
+This change builds on what issue #12 delivers (PR #36), now merged into `main` and this branch: the `devices` table, `telemetry::DeviceState`, the identity check of
 `POST /telemetry/{device}`, the `device add` / `device revoke` CLI, `busy_timeout(5 s)` in
 `open_database`, the `device_router(pool, fingerprint_header)` signature and the shared test helpers
 in `server/tests/common/mod.rs` (`Db`, `Cli::enrol`, `Cli::revoke`, `RunningServer`, `send`,
@@ -44,7 +43,7 @@ clock.
 | TS-COMMAND-002 | FR-COMMAND-003, FR-COMMAND-022 | Every state change runs in one `BEGIN IMMEDIATE` transaction that re-checks the fingerprint first (`identity::still_enrolled`); a failed re-check rolls back and returns `401`. A database error at any step returns `503`, body `database unavailable\n`, and the transaction rolls back on drop. |
 | TS-COMMAND-003 | FR-COMMAND-004, FR-COMMAND-005, FR-COMMAND-006, FR-COMMAND-007, FR-COMMAND-008 | Refresh, in one `BEGIN IMMEDIATE` transaction: device exists (else `404`); an existing `REQUEST_LOCATION` command in `pending` is returned with `200`; otherwise one is inserted and returned with `201`. The write lock taken before the first read serialises concurrent refreshes. |
 | TS-COMMAND-004 | FR-COMMAND-009 | The refresh handler has no body and no header extractor; the panel router never reads the fingerprint header. |
-| TS-COMMAND-005 | FR-COMMAND-010, FR-COMMAND-011, FR-COMMAND-012, FR-COMMAND-013, FR-COMMAND-014 | Query, in one `BEGIN IMMEDIATE` transaction: `UPDATE commands SET status = 'sent' WHERE device_id = ? AND status = 'pending' RETURNING id, type, created_at`; rows sorted by `(created_at, id)` in Rust; commit, then respond `200` with `{"commands": [...]}`. The response is built only after the commit succeeds. |
+| TS-COMMAND-005 | FR-COMMAND-010, FR-COMMAND-011, FR-COMMAND-012, FR-COMMAND-013, FR-COMMAND-014 | Query, in one `BEGIN IMMEDIATE` transaction: `UPDATE commands SET status = 'sent' WHERE device_id = ? AND status = 'pending' RETURNING id, type, status, created_at`; rows sorted by `(created_at, id)` in Rust; commit, then respond `200` with `{"commands": [...]}`. The response is built only after the commit succeeds. |
 | TS-COMMAND-006 | FR-COMMAND-015, FR-COMMAND-016, FR-COMMAND-017, FR-COMMAND-018 | Ack, in one `BEGIN IMMEDIATE` transaction: select the command by `id` **and** `device_id`; none → `404`; `sent` → update to the ack status, `200`; same final status → `200`, no write; `pending` or the other final status → `409`, no write. |
 | TS-COMMAND-007 | FR-COMMAND-019 | The ack body is read (64 KiB limit) and parsed into `Ack { id: i64, status: AckStatus }` only after the identity check; a read error, a parse error or `id < 1` returns `400`, body `invalid ack\n`. |
 | TS-COMMAND-008 | FR-COMMAND-004, FR-COMMAND-010, FR-COMMAND-015 | A command is serialised as exactly `{"id", "type", "status", "created_at"}`; `created_at` is server Unix ms taken once at the start of the refresh handler. |
@@ -53,8 +52,8 @@ clock.
 
 ## Persistence and migration
 
-New file `server/migrations/20261128170100_commands.sql` (after #12's
-`20261128000000_devices_and_fixes.sql`):
+New file `server/migrations/20261129190000_commands.sql` (after every migration on `main`, the
+latest being `20261129180000_fixes_by_device_ts.sql`):
 
 ```sql
 -- Commands from the server to a device (issue #16).
@@ -81,7 +80,7 @@ CREATE INDEX commands_by_device_status ON commands (device_id, status);
   `INSERT INTO commands (id, device_id, type, status, created_at)`.
 
 Rollback: the migration is additive; no existing row is touched. Undoing it means
-`DROP TABLE commands;` and deleting version `20261128170100` from `_sqlx_migrations`, by hand, with
+`DROP TABLE commands;` and deleting version `20261129190000` from `_sqlx_migrations`, by hand, with
 the server stopped. An older binary refuses to start on a database that has this migration applied
 (sqlx reports the applied migration as missing from its source), so a binary rollback needs the manual
 database rollback first. Data at risk: only command rows (no location data, no fingerprints).
@@ -95,7 +94,9 @@ Moves the identity pieces out of `telemetry.rs` so the three device routes share
 - `DeviceState { pool, fingerprint_header }` and its `FromRef<DeviceState> for SqlitePool`.
 - `pub(crate) struct Identity { device: String, fingerprint: String }`.
 - `pub(crate) async fn authenticate(state: &DeviceState, device: Result<Path<String>, PathRejection>,
-  headers: &HeaderMap) -> Result<Identity, Response>`: path rejection → `401`; header missing, repeated
+  headers: &HeaderMap) -> Result<Identity, Rejection>`, where `Rejection { Unauthorized,
+  DatabaseUnavailable }` is a small `IntoResponse` enum (clippy's `result_large_err` forbids a
+  `Response` error): path rejection → `401`; header missing, repeated
   or not visible ASCII (`single_header`) → `401`; `SELECT 1 FROM devices WHERE id = ? AND fingerprint
   = ?` on the pool: no row → `401`, error → `503`.
 - `pub(crate) async fn still_enrolled(conn: &mut SqliteConnection, identity: &Identity) ->
@@ -167,7 +168,7 @@ The body and headers are never read (TC-009).
 1. `identity::authenticate` → `401` / `503`.
 2. `BEGIN IMMEDIATE`; `still_enrolled` false → `401`.
 3. `UPDATE commands SET status = 'sent' WHERE device_id = ? AND status = 'pending'
-   RETURNING id, type, created_at`.
+   RETURNING id, type, status, created_at`.
 4. Sort by `(created_at, id)`; build `Command`s with `status` `sent`.
 5. `COMMIT`; error → `503` and nothing is marked (FR-COMMAND-022).
 6. `200`, `Json(CommandList)`. No rows → body `{"commands":[]}`.
@@ -230,7 +231,7 @@ JSON responses use `axum::Json` (`content-type: application/json`); text bodies 
 
 | File | Change |
 | --- | --- |
-| `server/migrations/20261128170100_commands.sql` | New: `commands` table and index. |
+| `server/migrations/20261129190000_commands.sql` | New: `commands` table and index. |
 | `server/src/identity.rs` | New: `DeviceState`, `Identity`, `authenticate`, `still_enrolled`, shared responses, `now_ms`. |
 | `server/src/telemetry.rs` | Use `identity`; remove the moved items. |
 | `server/src/commands.rs` | New: types, the three handlers and their SQL. |

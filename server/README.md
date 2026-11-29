@@ -14,7 +14,7 @@ The release target is `x86_64-unknown-linux-musl` for the T310.
 
 ## Current state
 
-The server starts, creates and migrates its SQLite database, and answers a health check. The operator enrols a device from the command line, and the enrolled device stores batches of fixes and battery and network samples through `POST /telemetry/{device}`, without duplicates on a resend, authenticated by its certificate fingerprint (ADR 0003). The panel lists a device's fixes by time range and shows them on a map: the last position of a day, its accuracy and time, and the day's trace.
+The server starts, creates and migrates its SQLite database, and answers a health check. The operator enrols a device from the command line, and the enrolled device stores batches of fixes and battery and network samples through `POST /telemetry/{device}`, without duplicates on a resend, authenticated by its certificate fingerprint (ADR 0003). The panel lists a device's fixes by time range and shows them on a map: the last position of a day, its accuracy and time, and the day's trace. From the panel, a fresh fix can be requested: it waits as a command that the device takes with `GET /commands/{device}` and confirms with an ack.
 
 It runs two listeners, both on the loopback interface only:
 
@@ -116,6 +116,77 @@ The fixes of `{device}` with `from <= ts < to`, ordered by `ts` and, on equal `t
 | `404` | Valid range, but no device has that id. Body `unknown device`. |
 | `503` | The database fails. Body `database unavailable`. |
 
+## Command queue
+
+The panel asks a device for a fresh fix by leaving a command for it; the device takes its commands over HTTP and confirms each one with an ack. This is the fallback path that works without WebSocket, and these sections are the contract the locator follows. Commands are never deleted or expired: a command delivered without an ack stays `sent`. Neither the query nor the ack changes the device's last contact.
+
+### Request a fresh fix: POST /locations/{device}/refresh
+
+Panel listener only; the device API has no such route (`404`). The body, if any, and the fingerprint header are ignored.
+
+```sh
+curl -i -X POST http://127.0.0.1:8081/locations/phone-1/refresh
+```
+
+The response is a command, a JSON object with exactly these four fields:
+
+```json
+{ "id": 7, "type": "REQUEST_LOCATION", "status": "pending", "created_at": 1700000000000 }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Integer ≥ 1 chosen by the server, unique among all commands and never reused. |
+| `type` | The order; always `REQUEST_LOCATION` for now. |
+| `status` | `pending` (not delivered yet), `sent` (delivered by a query), `ok` or `error` (acked by the device). |
+| `created_at` | Unix ms, server clock, when the command was created. |
+
+Transitions: `pending` → `sent` when a query delivers it; `sent` → `ok` or `error` with an ack. There are no others.
+
+| Status | When |
+| --- | --- |
+| `201` | The device is enrolled (or revoked) and had no pending `REQUEST_LOCATION` command: one is created, in `pending`, and returned. |
+| `200` | The device already has a pending `REQUEST_LOCATION` command: it is returned unchanged and no other is created, so simultaneous requests leave one. A command already `sent`, `ok` or `error` does not count: the next refresh creates a new one (`201`). |
+| `404` | No device has that id. Body `device not found`. Nothing is created. |
+| `503` | The database fails. Body `database unavailable`. Nothing is created. |
+
+### Query commands: GET /commands/{device}
+
+Device listener only; the panel has no such route (`404`). Identity as for `POST /telemetry/{device}`: the fingerprint header must be exactly the one enrolled for `{device}`.
+
+```json
+{ "commands": [ { "id": 7, "type": "REQUEST_LOCATION", "status": "sent", "created_at": 1700000000000 } ] }
+```
+
+Every `pending` command of the device, ordered by `created_at` and then `id`, each already with `status` `sent`: the same request marks them `sent`, so a command is delivered once and a later query does not return it again, even with simultaneous queries. Only commands of `{device}` appear.
+
+| Status | When |
+| --- | --- |
+| `200` | `{"commands":[…]}` (`application/json`); `{"commands":[]}` when nothing is pending. |
+| `401` | No header, unknown fingerprint, another device's fingerprint, unknown or revoked device. Body `unauthorized`, the same as telemetry's. No command changes. |
+| `503` | The database fails. Body `database unavailable`. No command is marked `sent`. |
+
+### Ack a command: POST /commands/{device}/ack
+
+Device listener only; the panel has no such route (`404`). Identity as for the query, checked before the body and the command id.
+
+```json
+{ "id": 7, "status": "ok" }
+```
+
+- `"id"`: JSON integer ≥ 1, the command's `id`.
+- `"status"`: `"ok"` or `"error"`.
+- Other fields are ignored and not stored. The body is at most 64 KiB.
+
+| Status | When |
+| --- | --- |
+| `200` | The command was `sent` and is now in the given status, or it already had that status (a retry). The body is the command (`application/json`) with its current status. |
+| `400` | The body is not JSON, lacks `id` or `status`, has an `id` that is not an integer ≥ 1 (`"7"`, `7.5`, `0`) or a `status` other than `ok` and `error`. Body `invalid ack`. No command changes. |
+| `401` | As for the query. Body `unauthorized`. No command changes. |
+| `404` | No command of `{device}` has that `id`: unknown ids and other devices' ids get the same answer. Body `command not found`. |
+| `409` | The command is still `pending` (not delivered), or it already has the other final status. Body `status conflict`. The command does not change. |
+| `503` | The database fails. Body `database unavailable`. No command changes. |
+
 ## Map page: GET /map/{device}
 
 Panel listener only. Open `http://127.0.0.1:8081/map/phone-1` in a browser. The page selects today (the browser's local calendar day, 23 or 25 hours on a clock change), loads its fixes from `/locations/{device}`, and shows on the map:
@@ -135,6 +206,7 @@ Migrations in `migrations/`, applied on startup and by every subcommand:
 - `devices`: `id`, `name`, `fingerprint` (unique, lowercase, `NULL` when revoked), `last_contact` (Unix ms, `NULL` until the first fix).
 - `fixes`: `device_id`, `client_id` (the device's `id`, unique per device; `NULL` on fixes stored before batches), `lat`, `lon`, `acc`, `ts` (device clock), `prov`, `received_at` (server clock). Indexed by `(device_id, ts)` for range reads.
 - `samples`: `device_id`, `client_id` (unique per device), `ts` (device clock), `battery_level`, `battery_charging`, `network_type`, `network_signal` (dBm, `NULL` when absent), `received_at` (server clock).
+- `commands`: `id`, `device_id`, `type`, `status` (`pending`, `sent`, `ok` or `error`), `created_at` (server clock). Indexed by `(device_id, status)`.
 
 ## Configuration
 

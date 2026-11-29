@@ -5,35 +5,21 @@
 pub mod batch;
 
 use std::fmt::Display;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::Json;
 use axum::body::Body;
 use axum::extract::rejection::PathRejection;
-use axum::extract::{FromRef, Path, State};
-use axum::http::{HeaderMap, HeaderName, StatusCode};
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use sqlx::SqlitePool;
 
+use crate::identity::{self, DeviceState, database_unavailable, now_ms, unauthorized};
 use batch::Batch;
 
 /// Largest request body read, in bytes: 1 MiB.
 const BODY_LIMIT: usize = 1024 * 1024;
-
-/// State of the device router.
-#[derive(Clone)]
-pub struct DeviceState {
-    pub pool: SqlitePool,
-    /// Header in which the edge forwards the client certificate fingerprint.
-    pub fingerprint_header: HeaderName,
-}
-
-impl FromRef<DeviceState> for SqlitePool {
-    fn from_ref(state: &DeviceState) -> Self {
-        state.pool.clone()
-    }
-}
 
 /// The success body: the ids of the batch, in request order, new and already
 /// received alike.
@@ -57,10 +43,6 @@ impl<'a> Ack<'a> {
 }
 
 /// Receives one batch. Identity is checked before the body is read.
-///
-/// A `{device}` segment that does not decode (not valid UTF-8) names a
-/// device that cannot exist, so it gets the identity-failure response, not
-/// the extractor's own rejection.
 pub async fn receive(
     State(state): State<DeviceState>,
     device: Result<Path<String>, PathRejection>,
@@ -69,17 +51,11 @@ pub async fn receive(
 ) -> Response {
     let received_at = now_ms();
 
-    let Ok(Path(device)) = device else {
-        return unauthorized();
+    let identity = match identity::authenticate(&state, device, &headers).await {
+        Ok(identity) => identity,
+        Err(rejection) => return rejection.into_response(),
     };
-    let Some(fingerprint) = single_header(&headers, &state.fingerprint_header) else {
-        return unauthorized();
-    };
-    match is_enrolled(&state.pool, &device, fingerprint).await {
-        Ok(true) => {}
-        Ok(false) => return unauthorized(),
-        Err(_) => return database_unavailable(),
-    }
+    let (device, fingerprint) = (identity.device.as_str(), identity.fingerprint.as_str());
 
     let Ok(bytes) = axum::body::to_bytes(body, BODY_LIMIT).await else {
         return invalid("body is larger than 1 MiB");
@@ -89,35 +65,11 @@ pub async fn receive(
         Err(problem) => return invalid(problem),
     };
 
-    match store(&state.pool, &device, fingerprint, &batch, received_at).await {
+    match store(&state.pool, device, fingerprint, &batch, received_at).await {
         Ok(true) => Json(Ack::of(&batch)).into_response(),
         Ok(false) => unauthorized(),
         Err(_) => database_unavailable(),
     }
-}
-
-/// The value of `name` when the request carries it exactly once and it is
-/// visible ASCII. It is used as received, never normalised.
-fn single_header<'a>(headers: &'a HeaderMap, name: &HeaderName) -> Option<&'a str> {
-    let mut values = headers.get_all(name).iter();
-    match (values.next(), values.next()) {
-        (Some(value), None) => value.to_str().ok(),
-        _ => None,
-    }
-}
-
-async fn is_enrolled(
-    pool: &SqlitePool,
-    device: &str,
-    fingerprint: &str,
-) -> Result<bool, sqlx::Error> {
-    let row: Option<i64> =
-        sqlx::query_scalar("SELECT 1 FROM devices WHERE id = ? AND fingerprint = ?")
-            .bind(device)
-            .bind(fingerprint)
-            .fetch_optional(pool)
-            .await?;
-    Ok(row.is_some())
 }
 
 /// Stores the new items of the batch and sets the last contact in one
@@ -189,12 +141,6 @@ async fn store(
     Ok(true)
 }
 
-/// The one response of every identity failure, so that none reveals which
-/// devices or fingerprints exist.
-fn unauthorized() -> Response {
-    (StatusCode::UNAUTHORIZED, "unauthorized\n").into_response()
-}
-
 /// A rejected body. The message names the first problem and is the same for
 /// the same body, so the device knows a resend cannot succeed.
 fn invalid(problem: impl Display) -> Response {
@@ -203,17 +149,6 @@ fn invalid(problem: impl Display) -> Response {
         format!("invalid batch: {problem}\n"),
     )
         .into_response()
-}
-
-fn database_unavailable() -> Response {
-    (StatusCode::SERVICE_UNAVAILABLE, "database unavailable\n").into_response()
-}
-
-fn now_ms() -> i64 {
-    let elapsed = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
 }
 
 #[cfg(test)]
