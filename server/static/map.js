@@ -66,6 +66,12 @@
     );
   }
 
+  /** Local `HH:MM:SS` of a Unix ms time. */
+  function formatTime(ms) {
+    const time = new Date(ms);
+    return pad(time.getHours()) + ':' + pad(time.getMinutes()) + ':' + pad(time.getSeconds());
+  }
+
   function draw(fixes) {
     const points = fixes.map((fix) => [fix.lat, fix.lon]);
     const last = fixes[fixes.length - 1];
@@ -77,9 +83,7 @@
     const bounds = L.latLngBounds(points).extend(circle.getBounds());
     map.fitBounds(bounds, { padding: [24, 24], maxZoom: 18 });
 
-    const time = new Date(last.ts);
-    byId('last-time').textContent =
-      pad(time.getHours()) + ':' + pad(time.getMinutes()) + ':' + pad(time.getSeconds());
+    byId('last-time').textContent = formatTime(last.ts);
     byId('last-acc').textContent = Math.round(last.acc) + ' m';
     lastEl.hidden = false;
   }
@@ -97,6 +101,10 @@
     return { state: body.fixes.length === 0 ? 'empty' : 'fixes', fixes: body.fixes };
   }
 
+  /**
+   * Loads and draws the selected day. Resolves to the state it ended in, or
+   * null when a newer load superseded it.
+   */
   async function load() {
     seq += 1;
     const mine = seq;
@@ -112,15 +120,17 @@
     } catch {
       result = { state: 'error' };
     }
-    if (mine !== seq) return;
+    if (mine !== seq) return null;
     if (result.state === 'fixes') draw(result.fixes);
     setState(result.state);
+    showRefresh(result.state);
+    return result.state;
   }
 
   function select(next) {
     day = next;
     dayEl.value = dayValue(day);
-    load();
+    return load();
   }
 
   function shift(by) {
@@ -137,6 +147,139 @@
   });
   byId('prev').addEventListener('click', () => shift(-1));
   byId('next').addEventListener('click', () => shift(1));
+
+  // «Actualizar ahora»: asks the device for a fresh fix, says whether the
+  // request reached it, and waits for the new fix while the page is open.
+
+  const REFRESH_TEXT = {
+    idle: '',
+    sending: 'Enviando la petición…',
+    sent: 'Petición enviada al device. Esperando el fix nuevo…',
+    pending:
+      'El device no está conectado: la petición queda pendiente y se le enviará cuando se ' +
+      'conecte. Esperando el fix nuevo…',
+    failed: 'No se ha podido pedir la actualización.',
+  };
+  const CHECK_EVERY = 2000;
+
+  const refreshEl = byId('refresh');
+  const refreshStatusEl = byId('refresh-status');
+  /** The wait for the new fix: null, or the earliest server time a new fix can have. */
+  let wait = null;
+  let waitToken = 0;
+  let checkTimer = null;
+
+  /** A day load that answered 200 shows the button; a 404 hides it. */
+  function showRefresh(state) {
+    if (state === 'fixes' || state === 'empty') refreshEl.hidden = false;
+    if (state === 'unknown-device') refreshEl.hidden = true;
+  }
+
+  function setRefreshState(state, text = REFRESH_TEXT[state]) {
+    refreshStatusEl.dataset.state = state;
+    refreshStatusEl.textContent = text;
+    refreshStatusEl.hidden = state === 'idle';
+  }
+
+  function stopWaiting() {
+    clearTimeout(checkTimer);
+    checkTimer = null;
+    wait = null;
+  }
+
+  function startWaiting(since) {
+    waitToken += 1;
+    wait = { since, token: waitToken };
+    scheduleCheck(waitToken);
+  }
+
+  function scheduleCheck(token) {
+    checkTimer = setTimeout(() => check(token), CHECK_EVERY);
+  }
+
+  /** The command of a refresh response, or null when the body is unexpected. */
+  function refreshCommand(body) {
+    const valid =
+      body !== null &&
+      typeof body === 'object' &&
+      (body.status === 'sent' || body.status === 'pending') &&
+      Number.isInteger(body.created_at);
+    return valid ? body : null;
+  }
+
+  async function requestRefresh() {
+    const url = '/locations/' + encodeURIComponent(deviceId) + '/refresh';
+    const response = await fetch(url, { method: 'POST' });
+    if (response.status !== 200 && response.status !== 201) return null;
+    return refreshCommand(await response.json());
+  }
+
+  /**
+   * The earliest server time a new fix can have, read at the press: just after
+   * the fix the server received last, or 0 when there is none or the read fails.
+   */
+  async function pressBaseline() {
+    try {
+      const fix = await fetchLatest();
+      return fix ? fix.received_at + 1 : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  async function refresh() {
+    stopWaiting();
+    refreshEl.disabled = true;
+    setRefreshState('sending');
+    const baseline = await pressBaseline();
+    let command;
+    try {
+      command = await requestRefresh();
+    } catch {
+      command = null;
+    }
+    if (command) {
+      setRefreshState(command.status);
+      // An already pending command keeps its older created_at, so the
+      // baseline keeps fixes received before this press out.
+      startWaiting(Math.max(command.created_at, baseline));
+    } else {
+      setRefreshState('failed');
+    }
+    refreshEl.disabled = false;
+  }
+
+  /** The fix the server received last, or null when the check fails. */
+  async function fetchLatest() {
+    const url = '/locations/' + encodeURIComponent(deviceId) + '/latest';
+    const response = await fetch(url, { cache: 'no-store' });
+    if (response.status !== 200) return null;
+    const body = await response.json();
+    const fix = body && body.fix;
+    return isFix(fix) && Number.isInteger(fix.received_at) ? fix : null;
+  }
+
+  /** One check for the new fix; on one, shows today and stops waiting. */
+  async function check(token) {
+    if (!wait || wait.token !== token) return;
+    let fix;
+    try {
+      fix = await fetchLatest();
+    } catch {
+      fix = null;
+    }
+    if (fix && wait && wait.token === token && fix.received_at >= wait.since) {
+      const state = await select(fromDate(new Date()));
+      if (wait && wait.token === token && state === 'fixes') {
+        stopWaiting();
+        setRefreshState('arrived', 'Fix nuevo recibido a las ' + formatTime(fix.ts) + '.');
+        return;
+      }
+    }
+    if (wait && wait.token === token) scheduleCheck(token);
+  }
+
+  refreshEl.addEventListener('click', refresh);
 
   select(day);
 

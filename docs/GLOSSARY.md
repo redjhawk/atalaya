@@ -65,6 +65,11 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **cola offline**: reportes guardados en el device cuando no hay red, reenviados al reconectar
   (store-and-forward, con IDs de cliente para no duplicar).
 - **heartbeat**: señal ligera periódica para saber que el device sigue vivo.
+- **conexión de comandos** (*command connection*): WebSocket que el device abre en `/ws/{device}` del
+  device API; por él recibe sus comandos y puede enviar acks. Un device conectado es uno con esta
+  conexión abierta. Evitar *socket*, *canal push*, *sesión*.
+- **fix nuevo**: en el mapa, un fix que el server recibe después de pulsar «Actualizar ahora».
+  Evitar *último fix*.
 
 ## SOS
 - **SOS**: flujo de alarma disparado por el botón físico del device, que reporta la ubicación y avisa

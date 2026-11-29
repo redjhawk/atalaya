@@ -7,6 +7,8 @@
 
 #![allow(dead_code)]
 
+pub mod ws;
+
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader};
 use std::net::SocketAddr;
@@ -15,7 +17,9 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use atalaya_server::{Config, Server, device_router, open_database, panel_router};
+use atalaya_server::{
+    Config, KeepAlive, Routers, Server, device_router, open_database, panel_router, routers,
+};
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderName, Method, Request, StatusCode, header};
@@ -402,14 +406,23 @@ impl Drop for ServerProcess {
 impl ServerProcess {
     /// Sends `SIGTERM` and returns the exit code, or `None` when the process
     /// did not exit within `DEADLINE` (it is then killed).
-    pub fn terminate(mut self) -> Option<i32> {
+    pub fn terminate(self) -> Option<i32> {
+        self.stop_with("TERM")
+    }
+
+    /// Sends `SIGINT`, as Ctrl-C does; otherwise as `terminate`.
+    pub fn interrupt(self) -> Option<i32> {
+        self.stop_with("INT")
+    }
+
+    fn stop_with(mut self, name: &str) -> Option<i32> {
         let mut child = self.child.take().expect("the server is running");
         let pid = child.id();
         let (done, status) = mpsc::channel();
         std::thread::spawn(move || {
             let _ = done.send(child.wait());
         });
-        signal(pid, "TERM");
+        signal(pid, name);
         match status.recv_timeout(DEADLINE) {
             Ok(status) => status.expect("the server can be waited on").code(),
             Err(_) => {
@@ -1122,4 +1135,129 @@ pub async fn post_fix_over_tcp(addr: SocketAddr, device: &str, fingerprint: &str
     post_batch_over_tcp(addr, device, fingerprint, VALID)
         .await
         .0
+}
+
+// ---------------------------------------------------------------------------
+// The command connection (#17)
+// ---------------------------------------------------------------------------
+
+/// The device of the command connection cases, enrolled with `FP_A`.
+pub const EJEMPLO: &str = "device-ejemplo";
+/// The other device, enrolled with `FP_B`.
+pub const OTRO: &str = "device-otro";
+
+/// How long "receives nothing" and "arrives at once" wait.
+pub const SECOND: Duration = Duration::from_secs(1);
+
+/// The trigger that makes every write marking a command `sent` fail: a fault
+/// injected in the test database only.
+const SEND_FAULT: &str = "CREATE TRIGGER fail_send BEFORE UPDATE OF status ON commands \
+     WHEN NEW.status = 'sent' BEGIN SELECT RAISE(ABORT, 'injected fault'); END;";
+
+/// A migrated database, both routers of one registry, and the device router
+/// served on a loopback port for the WebSocket.
+pub struct Setup {
+    pub db: Db,
+    pub routers: Routers,
+    pub device_addr: SocketAddr,
+}
+
+impl Setup {
+    pub async fn new(keep_alive: KeepAlive) -> Self {
+        let db = Db::migrated().await;
+        let routers = routers(db.pool.clone(), default_header(), keep_alive);
+        let device_addr = ws::serve(routers.device.clone()).await;
+        Self {
+            db,
+            routers,
+            device_addr,
+        }
+    }
+
+    /// `Setup::new` with the default keep-alive, `device-ejemplo` enrolled
+    /// with `FP_A` and `device-otro` with `FP_B`.
+    pub async fn with_devices() -> Self {
+        let setup = Self::new(KeepAlive::default()).await;
+        setup.db.cli().enrol(EJEMPLO, NAME, FP_A);
+        setup.db.cli().enrol(OTRO, NAME, FP_B);
+        setup
+    }
+
+    /// Opens the command connection of `device` with `fingerprint`; fails
+    /// when the server does not answer `101`.
+    pub async fn connect(&self, device: &str, fingerprint: &str) -> ws::WsClient {
+        match ws::WsClient::connect(self.device_addr, device, Some(fingerprint)).await {
+            Ok(client) => client,
+            Err(refused) => panic!(
+                "GET /ws/{device} must open, got {} {:?}",
+                refused.status_line,
+                String::from_utf8_lossy(&refused.body)
+            ),
+        }
+    }
+
+    /// `POST /locations/{device}/refresh` on the panel router.
+    pub async fn refresh(&self, device: &str) -> Reply {
+        refresh(&self.routers.panel, device).await
+    }
+
+    /// `GET /commands/{device}` on the device router.
+    pub async fn query(&self, device: &str, fingerprint: &str) -> Reply {
+        query(&self.routers.device, device, fingerprint).await
+    }
+
+    /// An HTTP ack on the device router.
+    pub async fn ack(&self, device: &str, fingerprint: &str, id: i64, status: &str) -> Reply {
+        ack(&self.routers.device, device, fingerprint, id, status).await
+    }
+
+    /// "Still open": a refresh of `device` answers `"status":"sent"` and its
+    /// command arrives on `client` within one second.
+    pub async fn still_open(&self, client: &mut ws::WsClient, device: &str) -> bool {
+        let reply = self.refresh(device).await;
+        let sent = reply.json()["status"] == "sent";
+        let arrived = client.recv_command(SECOND).await;
+        sent && arrived.is_some_and(|command| command["id"] == reply.json()["id"])
+    }
+
+    /// Refreshes `device` and returns the command that arrives on `client`;
+    /// fails when the refresh does not answer `sent` or nothing arrives.
+    pub async fn deliver(&self, client: &mut ws::WsClient, device: &str) -> i64 {
+        let reply = self.refresh(device).await;
+        assert_eq!(
+            reply.json()["status"],
+            "sent",
+            "the refresh must deliver over the connection: {}",
+            reply.text()
+        );
+        let arrived = client
+            .recv_command(SECOND)
+            .await
+            .expect("the command arrives on the connection");
+        assert_eq!(
+            arrived["id"],
+            reply.json()["id"],
+            "the same command arrives"
+        );
+        command_id(&reply)
+    }
+
+    pub async fn install_send_fault(&self) {
+        self.db.execute(SEND_FAULT).await;
+    }
+
+    pub async fn remove_send_fault(&self) {
+        self.db.execute("DROP TRIGGER fail_send;").await;
+    }
+}
+
+/// The status and `status` field of a refresh, e.g. `(201, "sent")`.
+pub fn outcome(reply: &Reply) -> (StatusCode, String) {
+    (
+        reply.status,
+        reply.json()["status"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string(),
+    )
 }

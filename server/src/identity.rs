@@ -11,12 +11,16 @@ use axum::http::{HeaderMap, HeaderName, StatusCode};
 use axum::response::{IntoResponse, Response};
 use sqlx::{SqliteConnection, SqlitePool};
 
+use crate::command_connection::Connections;
+
 /// State of the device router.
 #[derive(Clone)]
 pub struct DeviceState {
     pub pool: SqlitePool,
     /// Header in which the edge forwards the client certificate fingerprint.
     pub fingerprint_header: HeaderName,
+    /// The open command connections, shared with the panel.
+    pub connections: Connections,
 }
 
 impl FromRef<DeviceState> for SqlitePool {
