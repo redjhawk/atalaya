@@ -1,0 +1,50 @@
+[
+  {
+    "file": "server/static/map.js",
+    "line": 229,
+    "category": "bug",
+    "body": "FR-REFRESH-007: \"Un fix nuevo es un fix del device que el server recibe después de pulsar el botón.\" The page waits with `since = command.created_at`. When the refresh answers 200 (#16's AlreadyPending, `server/src/commands.rs:148`), `created_at` is the time the older pending command was created, not the time of this press. Failure: press while the device is offline (pending, created_at T0), reload the page (the command stays on the server, FR-REFRESH-009), the device then posts a fix by telemetry at T1 without taking the command, press again at T2: the response is 200 with created_at T0, and the first check finds the fix received at T1 >= T0. The page reports «Fix nuevo recibido» about 2 s after the press for a fix the server received before it. TC-049 does not catch this because its pre-press fix is posted before any command exists, so the refresh answers 201 with created_at after that fix. Suggested fix: base the wait on the press, not on the command. For example, read `/locations/{device}/latest` when the button is pressed and count only a fix received after that baseline, or have the server return its own time for the press. Then add a TC-049 corner case: an existing pending command, then a fix, then a press. The page must keep waiting.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/command_connection.rs",
+    "line": 399,
+    "category": "readability",
+    "body": "Smell (mysterious types / readability): `try_send_command` returns `Result<Result<Delivery, End>, sqlx::Error>`, and `send_command` then flattens it with `.unwrap_or(Ok(Delivery::NotSent))`. The nested Result makes the caller decode three outcomes from shape alone. Suggest one private enum (e.g. `SendOutcome { Delivered(Delivery), End(End) }`) or have `try_send_command` return `Result<Delivery, End>` directly and map `sqlx::Error` to `Ok(Delivery::NotSent)` at each `?` site through a small helper.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/commands.rs",
+    "line": 70,
+    "category": "simplify",
+    "body": "Smell (speculative generality): all four `Command` fields became `pub`. Outside this module only `refresh` uses them, and it reads `id` and writes `status`; nothing outside reads `kind` or `created_at`, and `command_connection.rs` only serialises the struct. Keep `kind` and `created_at` private, and expose only what callers use (or add a `with_status(self, CommandStatus) -> Self` method so the fields can stay private).",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/src/lib.rs",
+    "line": 125,
+    "category": "readability",
+    "body": "Smell (speculative generality / surprising behaviour): `panel_router` now builds its own `Connections` registry that no device router ever registers in, so every refresh through it answers `pending`. The doc comment admits this. `Server::run` uses `routers`, so the two public constructors `device_router` and `panel_router` remain only for older callers and quietly return routers that no longer work together. Suggest deprecating or removing them in favour of `routers`, or at least saying in the doc comment that the result is meant for tests that ignore command connections.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "server/src/lib.rs",
+    "line": 221,
+    "category": "nit",
+    "body": "`close_all` runs twice: once in the spawned shutdown task (line 215) and again after `try_join!`. If the second call is a safety net for when `serve` returns an error without a shutdown signal, say so in a comment. Otherwise drop one call so readers do not wonder which one is the real close.",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "server/src/locations.rs",
+    "line": 132,
+    "category": "simplify",
+    "body": "Smell (duplicated code): `latest` repeats the decode-path → `device_exists` → `unknown_device`/`database_unavailable` sequence from `list` (line 69). `unknown_device()` was already extracted; extracting the existence check into one helper too (e.g. `async fn require_device(pool, device) -> Result<(), Response>`) would keep the two handlers from drifting apart.",
+    "axis": "standards",
+    "id": "R1-06"
+  }
+]
