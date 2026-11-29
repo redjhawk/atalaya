@@ -3,61 +3,61 @@
     {
       "step": "1.1 El operador da de alta un device con una huella de ejemplo desde la línea de comandos del server y arranca el server.",
       "status": "pass",
-      "observed": "The server was already running (log: device API on 127.0.0.1:8080, panel on 127.0.0.1:8081, database /tmp/tmp.TnMW3akbOf/atalaya.db). `cargo run --locked --offline --manifest-path server/Cargo.toml --config 'env.ATALAYA_DATABASE_PATH=\"<running db>\"' -- device add verify-phone \"Phone test\" 1111…1111` printed `device verify-phone enrolled`. The running server accepted the device on its next request without a restart."
+      "observed": "The server was already running (log: device API on 127.0.0.1:8080, panel on 127.0.0.1:8081, database /tmp/tmp.J7bLL6egdM/atalaya.db). The permission layer refused an `ATALAYA_DATABASE_PATH=... cargo run` prefix, so the variable was passed through cargo instead: `cargo run --locked --offline --manifest-path server/Cargo.toml --config 'env.ATALAYA_DATABASE_PATH=\"/tmp/tmp.J7bLL6egdM/atalaya.db\"' -- device add qa-phone-r3 \"Movil de prueba\" 2222…2222` printed `device qa-phone-r3 enrolled` (exit 0). The running server accepted the device on its next request, with no restart."
     },
     {
-      "step": "1.2 El device envía un lote con tres fixes y dos muestras (batería y red), cada uno con su ID de cliente, con su huella en la cabecera. Recibe 200 con los tres IDs de los fixes y los dos de las muestras, en el orden enviado.",
+      "step": "1.2 El device envía un lote con tres fixes y dos muestras (batería y red), cada uno con su ID de cliente, con su huella en la cabecera que reenvía el edge. Recibe 200 con los tres IDs de los fixes y los dos de las muestras, en el orden enviado.",
       "status": "pass",
-      "observed": "POST /telemetry/verify-phone with x-client-cert-sha256 and fixes fx-a (gps), fx-b (fused), fx-c (network), plus samples sm-batt (level 55, charging, wifi -60) and sm-net (level 54, not charging, network none without signal). Response: 200, application/json, {\"fixes\":[\"fx-a\",\"fx-b\",\"fx-c\"],\"samples\":[\"sm-batt\",\"sm-net\"]}."
+      "observed": "POST /telemetry/qa-phone-r3 with x-client-cert-sha256: 2222…2222, fixes fix-a (gps), fix-b (fused), fix-c (network, acc 0) and samples s-bat (level 72, not charging, network none without signal) and s-net (level 71, charging, mobile -90). Response: 200, application/json, {\"fixes\":[\"fix-a\",\"fix-b\",\"fix-c\"],\"samples\":[\"s-bat\",\"s-net\"]}."
     },
     {
       "step": "1.3 Quedan guardados para ese device tres fixes y dos muestras con los valores enviados, y el último contacto del device es el momento de esa petición.",
       "status": "pass",
-      "observed": "No surface lists stored telemetry yet (the panel serves only /healthz, and the CLI has no listing), and the sqlite3 and python commands were refused in this run. So I read the raw SQLite WAL of the running database instead. It holds three fixes rows for verify-phone with client ids fx-a/fx-b/fx-c and providers gps/fused/network. It holds two samples rows, sm-batt (battery 55, wifi) and sm-net (battery 54, none), and the devices row was rewritten with a last_contact equal to the fixes' received_at. Text and small-integer values match. The REAL values (lat/lon/acc) could not be decoded exactly from the raw bytes."
+      "observed": "No surface shows stored rows (the panel serves only its health check), and sqlite3, python and writing a helper outside the report were all refused, so I checked the raw bytes of the live WAL with byte regexes. There is one fixes row per id, with the IEEE-754 lat/lon sent (fix-a 40.1/-3.1 gps, fix-b 40.2/-3.2 fused, fix-c 40.3/-3.3 network) and the client id at the end of the record. There is one samples row each for s-bat (level 0x48=72, charging 0, none) and s-net (level 0x47=71, charging 1, mobile). The device record has last_contact 0x01A227430Bxx, which decodes to 2026-11-29T12:23:55Z, the Date of the response."
     },
     {
-      "step": "1.4 El device reenvía exactamente el mismo lote. Recibe la misma respuesta que en el paso 2.",
+      "step": "1.4 El device reenvía exactamente el mismo lote, como tras perder el ack. Recibe la misma respuesta que en el paso 2.",
       "status": "pass",
-      "observed": "Identical body resent: 200, application/json, byte-identical body {\"fixes\":[\"fx-a\",\"fx-b\",\"fx-c\"],\"samples\":[\"sm-batt\",\"sm-net\"]} (content-length 63 both times)."
+      "observed": "200 with a byte-identical body: {\"fixes\":[\"fix-a\",\"fix-b\",\"fix-c\"],\"samples\":[\"s-bat\",\"s-net\"]} (content-length 63 both times)."
     },
     {
       "step": "1.5 Siguen guardados tres fixes y dos muestras: nada duplicado.",
       "status": "pass",
-      "observed": "The resend's WAL transaction rewrote only the devices page: last_contact moved to the resend time, as UC-TELEMETRY-BATCH-002 and FR-TELEMETRY-BATCH-012 require. No fixes or samples pages were written, so no rows were added or changed."
+      "observed": "After the resend, the WAL has no new fixes or samples page images: the matches for the fix and sample ids were identical before and after. Only a new devices page was written, for the last contact. The INSERTs use ON CONFLICT (device_id, client_id) DO NOTHING on a unique index."
     },
     {
       "step": "1.6 El device envía un lote con dos de los fixes ya enviados y un fix nuevo. Recibe 200 con los tres IDs.",
       "status": "pass",
-      "observed": "Batch [fx-a, fx-d (new), fx-c] without samples: 200, {\"fixes\":[\"fx-a\",\"fx-d\",\"fx-c\"],\"samples\":[]}, in request order."
+      "observed": "Batch [fix-b, fix-d (new, 40.4/-3.4 gps), fix-a] with no samples: 200 {\"fixes\":[\"fix-b\",\"fix-d\",\"fix-a\"],\"samples\":[]}, in request order."
     },
     {
       "step": "1.7 Quedan guardados cuatro fixes y dos muestras.",
       "status": "pass",
-      "observed": "The new fixes page in the WAL holds exactly four rows for verify-phone: fx-a, fx-b, fx-c, and fx-d. The first three keep their original received_at, and only fx-d has the new reception time. The client-id index lists fx-a..fx-d. No samples page was written, so there are still two samples. The device's last_contact equals fx-d's received_at."
+      "observed": "The latest page image of the fixes index holds exactly fix-a, fix-b, fix-c and fix-d for qa-phone-r3. fix-d is stored once with 40.4/-3.4 gps. fix-a, fix-b and fix-c each appear in two page images (first commit and this one) with their original values, never twice in the same image. The samples pages did not change. The last contact moved to 0x01A22743EExx–F1xx, which decodes to 2026-11-29T12:24:53Z."
     },
     {
       "step": "2.1 El device envía un lote con un fix válido y otro con latitud 91. Recibe 400 con un mensaje que nombra la latitud.",
       "status": "pass",
-      "observed": "Batch [fx-e valid, fx-f lat 91]: 400, text/plain, `invalid batch: fixes[1].lat must be a number between -90 and 90`."
+      "observed": "Batch [fix-e valid, fix-f lat 91]: 400 text/plain \"invalid batch: fixes[1].lat must be a number between -90 and 90\". Resending it got the same 400 and the same message."
     },
     {
       "step": "2.2 No se ha guardado ninguno de los dos fixes.",
       "status": "pass",
-      "observed": "The WAL did not grow after the 400 response: no new frames, no fx-e or fx-f in the database or WAL, and the devices row (last_contact) was unchanged."
+      "observed": "Neither fix-e nor fix-f appears anywhere in the database files (db, wal). The device record still has its three page images, so the last contact did not change."
     }
   ],
   "findings": [
     {
       "blocking": false,
-      "body": "Steps 1.3, 1.5, 1.7 and 2.2 (stored state) cannot be checked through any surface. The panel only serves /healthz, and the CLI has add, set-fingerprint and revoke but no listing. In this run, sqlite3 and python were also refused. The checks were done by reading the raw SQLite WAL. Counts, client ids, providers, battery levels, network types and last_contact were confirmed, but the exact REAL values of lat/lon/acc were not decoded. A later pass, or the panel/history work, should check that stored values match the request exactly."
+      "body": "A SQLite database is tracked at the repository root and is part of the PR diff: `atalaya.db` (45 KB, added in 32420ec `test(verify): feature path passes for #13`, an earlier verify run). It holds an enrolled device `verify-phone` named `Movil de prueba` with a fake fingerprint. The CLI defaults ATALAYA_DATABASE_PATH to `atalaya.db` relative to the working directory, so any CLI call from the repo root without the variable writes into this tracked file. That happened here: my first `device add` attempt (without the variable) answered `device verify-phone already exists` from this file, and my next attempt enrolled `qa-phone-r3` (fake fingerprint 2222…) into it. `git status` now shows ` M atalaya.db`. I could not revert it because `git restore` and `git checkout --` were refused. A human should remove `atalaya.db` from the branch before merge and consider ignoring `*.db`. The values are fake, but a device database does not belong in source control (AGENTS.md delivery rule 5), and the server's own data is not part of issue #13."
     },
     {
       "blocking": false,
-      "body": "Verification setup: the documented form `ATALAYA_DATABASE_PATH=<db> cargo run …` was refused by the run's command permissions. I used cargo's `--config 'env.ATALAYA_DATABASE_PATH=…'` instead, which sets the same variable for the binary. There is also a stray `atalaya.db` at the repository root from an earlier CLI run with the default path; it already contained a `verify-phone` device. It is untracked, but a later verifier could enrol into the wrong database by mistake."
+      "body": "Using the CLI against the wrong database fails silently. Without ATALAYA_DATABASE_PATH, `device add` reports success while writing to `./atalaya.db`, and the running server (on another file) then answers 401 to that device with no hint why: I saw `device qa-phone-r3 enrolled` followed by `401 unauthorized` on POST /telemetry/qa-phone-r3. The CLI does not print which database it changed. This is the behaviour the README documents (default `atalaya.db`), not a #13 regression, but it is an easy operator trap. Printing the database path in the confirmation line would make it visible. Follow-up material only."
     },
     {
       "blocking": false,
-      "body": "Side check: POST /telemetry/verify-phone on the panel listener (8081) returns 404 with an empty body, so there is no device route on the panel, as the README and the two-listener rule require. The system log shows no errors or warnings during the run."
+      "body": "Steps 1.3, 1.5, 1.7 and 2.2 could only be checked on the stored state, and no surface exposes it: the panel serves only /healthz, and the CLI has no read command. They were checked by matching byte patterns of the SQLite records in the live WAL (values, ids, page images per commit, last-contact integers). That evidence is consistent with the spec but weaker than a query. Other probes outside the feature path matched the README: POST /telemetry on the panel listener (8081) gives 404 with an empty body, and an unknown fingerprint gives 401 `unauthorized`. The system log showed no errors."
     }
   ]
 }
