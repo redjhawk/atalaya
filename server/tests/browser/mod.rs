@@ -28,6 +28,10 @@ pub const NOW_MS: i64 = 1_794_999_600_000;
 /// How long a wait in the page may take before the test fails.
 pub const PAGE_DEADLINE: Duration = Duration::from_secs(10);
 
+/// How long the browser may take to start and open its page. A cold start
+/// with a new profile on a CI runner can take longer than a page wait (#47).
+pub const STARTUP_DEADLINE: Duration = Duration::from_secs(60);
+
 /// One browser at a time: the cases are heavy and their timing matters.
 static ONE_BROWSER: Mutex<()> = Mutex::new(());
 
@@ -585,11 +589,12 @@ impl Browser {
         id
     }
 
+    /// Sends a command to the browser itself, while it starts.
     fn call_browser(&mut self, method: &str, params: Value) -> Value {
         self.next_id += 1;
         let id = self.next_id;
         self.write(json!({"id": id, "method": method, "params": params}));
-        self.reply_to(id, method)
+        self.reply_within(id, method, STARTUP_DEADLINE)
     }
 
     /// Sends a command to the page session and returns its result.
@@ -599,7 +604,11 @@ impl Browser {
     }
 
     fn reply_to(&mut self, id: u64, method: &str) -> Value {
-        let deadline = Instant::now() + PAGE_DEADLINE;
+        self.reply_within(id, method, PAGE_DEADLINE)
+    }
+
+    fn reply_within(&mut self, id: u64, method: &str, within: Duration) -> Value {
+        let deadline = Instant::now() + within;
         loop {
             if let Some(reply) = self.replies.remove(&id) {
                 if let Some(error) = reply.get("error") {
@@ -608,7 +617,7 @@ impl Browser {
                 return reply["result"].clone();
             }
             if !self.handle_next(deadline) {
-                panic!("no reply to {method} within {PAGE_DEADLINE:?}");
+                panic!("no reply to {method} within {within:?}");
             }
         }
     }

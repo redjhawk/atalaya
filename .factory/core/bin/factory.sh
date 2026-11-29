@@ -792,7 +792,7 @@ create_followups() {
     grep -q "^## $id " "$file" && continue # done by an earlier run
     # A title is never empty: the triage's, else the first line of its todo, else "Note".
     title=$(jq -r --arg id "$id" '.[] | select(.id == $id) | [(.title // ""), ((.todo // "") | split("\n")[])] |
-      map(gsub("^[\\s#>*-]+|\\s+$"; "")) | map(select(length > 0)) | (first // "Note") | .[0:90]' "$triage")
+      map(gsub("^[\\s#>*-]+|\\s+$"; "")) | map(select(length > 0)) | (first // "Note") | .[0:90] | sub("\\s+$"; "")' "$triage")
     body=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .todo' "$triage" | sed 's/[[:space:]]*$//')
     if [ "$(jq -r --arg id "$id" '.[] | select(.id == $id) | .followup' "$triage")" = issue ]; then
       body+=$'\n\n'"**If left as is:** $(jq -r --arg id "$id" '.[] | select(.id == $id) | .consequence' "$triage" | sed 's/[[:space:]]*$//')"
