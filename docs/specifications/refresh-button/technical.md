@@ -32,7 +32,7 @@ No new dependency. The page stays a plain script with no build step; Leaflet is 
 | --- | --- | --- |
 | TS-REFRESH-001 | FR-REFRESH-001 | `map.html` has `<button type="button" id="refresh" hidden>Actualizar ahora</button>` in the control bar. `map.js` shows it when a day load answers `200` and hides it when one answers `404`; other outcomes leave it as it is. |
 | TS-REFRESH-002 | FR-REFRESH-002 | On click, `map.js` sets `#refresh.disabled = true` and the indicator to `sending`, then sends one `fetch("/locations/" + encodeURIComponent(deviceId) + "/refresh", { method: "POST" })`. A disabled button receives no click, Enter or Space, so a second request cannot start. |
-| TS-REFRESH-003 | FR-REFRESH-003, FR-REFRESH-004 | A `200` or `201` response whose JSON has `status` `"sent"` or `"pending"` and an integer `created_at` sets the indicator to that state and starts waiting with `since = created_at`. |
+| TS-REFRESH-003 | FR-REFRESH-003, FR-REFRESH-004 | On click, before the refresh request, the page reads `GET /locations/{device}/latest` once: the **baseline** is that fix's `received_at + 1`, or `0` when there is no fix or the read fails. A `200` or `201` response whose JSON has `status` `"sent"` or `"pending"` and an integer `created_at` sets the indicator to that state and starts waiting with `since = max(created_at, baseline)`. The baseline matters on a `200`: #16 answers with the older pending command and its older `created_at`, and a fix received between that and the press must not count. |
 | TS-REFRESH-004 | FR-REFRESH-005 | Any other status, a rejected `fetch` or an unexpected body sets the indicator to `failed` and stops any wait. The map is not touched. |
 | TS-REFRESH-005 | FR-REFRESH-006 | When the response is handled, `#refresh.disabled = false`. Each press first stops the previous wait and replaces the indicator. |
 | TS-REFRESH-006 | FR-REFRESH-007 | A **new fix** is the response of `GET /locations/{device}/latest` whose `fix.received_at >= since`. Both values are server-clock Unix ms, so the browser's clock and the device's clock play no part. |
@@ -96,11 +96,13 @@ New state, all in memory:
 
 1. `stopWaiting()` (clears `checkTimer`, `wait = null`); `#refresh.disabled = true`; indicator
    `sending`.
-2. `fetch(POST /locations/{id}/refresh)`; parse JSON when the status is `200` or `201`.
-3. Valid (`status` is `"sent"` or `"pending"`, `Number.isInteger(created_at)`): indicator `sent` or
-   `pending`; `startWaiting(created_at)`.
-4. Otherwise, or on rejection: indicator `failed`.
-5. `#refresh.disabled = false`.
+2. `baseline = pressBaseline()`: one `GET /locations/{id}/latest`; `fix.received_at + 1` for a valid
+   fix, `0` for `{"fix": null}` or any failure.
+3. `fetch(POST /locations/{id}/refresh)`; parse JSON when the status is `200` or `201`.
+4. Valid (`status` is `"sent"` or `"pending"`, `Number.isInteger(created_at)`): indicator `sent` or
+   `pending`; `startWaiting(Math.max(created_at, baseline))`.
+5. Otherwise, or on rejection: indicator `failed`.
+6. `#refresh.disabled = false`.
 
 `startWaiting(since)`: `wait = { since, token: ++waitToken }`; schedule `check(token)` in 2 s.
 
@@ -125,6 +127,9 @@ Known limits, recorded for review:
   still says the new fix arrived. TC-046 to TC-048 use consistent clocks.
 - Only the fix received last is looked at. Any fix received after the press counts, which is what
   FR-REFRESH-007 defines.
+- When the baseline read fails, `since` falls back to `created_at`. With an older pending command
+  (`200`) and a fix received between its creation and the press, that fix would then count. A fix
+  received in the same millisecond as the baseline fix is not counted.
 
 ## Page contract (additions to #14's)
 
@@ -216,7 +221,9 @@ Notes:
   at `10.0000, 20.0000` and no `/latest` request is made.
 - TC-047 waits 2 minutes of real time; it is the slowest test (about 2.5 minutes).
 - TC-049: the "fix just before the press" is posted and its `201` awaited before the click, so its
-  `received_at` is earlier than the command's `created_at`.
+  `received_at` is earlier than the command's `created_at`. A further corner case (an existing
+  pending command, then a fix, then a press answered `200`) is covered by the baseline
+  (TS-REFRESH-003); it has no locked test in this change.
 - TC-051: after `Page.reload`, `#refresh-status` is `hidden` with `data-state` `idle`; the script then
   connects and receives `REQUEST_LOCATION`.
 - The route `GET /locations/{device}/latest` has no test case of its own; TC-046 to TC-050 exercise

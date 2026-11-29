@@ -164,7 +164,7 @@
 
   const refreshEl = byId('refresh');
   const refreshStatusEl = byId('refresh-status');
-  /** The wait for the new fix: null, or the server time of the press. */
+  /** The wait for the new fix: null, or the earliest server time a new fix can have. */
   let wait = null;
   let waitToken = 0;
   let checkTimer = null;
@@ -214,10 +214,24 @@
     return refreshCommand(await response.json());
   }
 
+  /**
+   * The earliest server time a new fix can have, read at the press: just after
+   * the fix the server received last, or 0 when there is none or the read fails.
+   */
+  async function pressBaseline() {
+    try {
+      const fix = await fetchLatest();
+      return fix ? fix.received_at + 1 : 0;
+    } catch {
+      return 0;
+    }
+  }
+
   async function refresh() {
     stopWaiting();
     refreshEl.disabled = true;
     setRefreshState('sending');
+    const baseline = await pressBaseline();
     let command;
     try {
       command = await requestRefresh();
@@ -226,7 +240,9 @@
     }
     if (command) {
       setRefreshState(command.status);
-      startWaiting(command.created_at);
+      // An already pending command keeps its older created_at, so the
+      // baseline keeps fixes received before this press out.
+      startWaiting(Math.max(command.created_at, baseline));
     } else {
       setRefreshState('failed');
     }
