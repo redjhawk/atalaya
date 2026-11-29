@@ -181,6 +181,75 @@ async fn tc_041_the_panel_listener_has_no_telemetry_route() {
     server.stop().await;
 }
 
+/// TC-001 (command queue, #16)
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn tc_001_refresh_query_and_ack_over_both_real_listeners() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("atalaya.db");
+    let server = RunningServer::start(&path).await;
+    Cli::database(&path).enrol("dev-a", NAME, FP_A);
+    let refresh = || exchange_over_tcp(server.panel, "POST", "/locations/dev-a/refresh", &[], "");
+    let fingerprint = [(HEADER, FP_A)];
+    let query = || exchange_over_tcp(server.device, "GET", "/commands/dev-a", &fingerprint, "");
+
+    let (s1, b1) = refresh().await;
+    let (s2, b2) = refresh().await;
+    let (s3, b3) = query().await;
+    let (s4, b4) = query().await;
+    let c = as_json(&b1);
+    let ack = serde_json::json!({ "id": c["id"], "status": "ok" }).to_string();
+    let (s5, b5) = exchange_over_tcp(
+        server.device,
+        "POST",
+        "/commands/dev-a/ack",
+        &[(HEADER, FP_A), ("content-type", "application/json")],
+        &ack,
+    )
+    .await;
+    let (s6, b6) = refresh().await;
+
+    assert_eq!(s1, "HTTP/1.1 201 Created", "(1)");
+    assert_eq!(
+        (c["type"].as_str(), c["status"].as_str()),
+        (Some("REQUEST_LOCATION"), Some("pending")),
+        "(1) {c}"
+    );
+    assert_eq!(
+        (s2.as_str(), as_json(&b2)),
+        ("HTTP/1.1 200 OK", c.clone()),
+        "(2)"
+    );
+    let sent = serde_json::json!({ "commands": [{
+        "id": c["id"], "type": "REQUEST_LOCATION", "status": "sent", "created_at": c["created_at"]
+    }] });
+    assert_eq!(
+        (s3.as_str(), as_json(&b3)),
+        ("HTTP/1.1 200 OK", sent),
+        "(3)"
+    );
+    assert_eq!(
+        (s4.as_str(), String::from_utf8_lossy(&b4).into_owned()),
+        ("HTTP/1.1 200 OK", r#"{"commands":[]}"#.to_string()),
+        "(4)"
+    );
+    let done = serde_json::json!({
+        "id": c["id"], "type": "REQUEST_LOCATION", "status": "ok", "created_at": c["created_at"]
+    });
+    assert_eq!(
+        (s5.as_str(), as_json(&b5)),
+        ("HTTP/1.1 200 OK", done),
+        "(5)"
+    );
+    let c6 = as_json(&b6);
+    assert_eq!(
+        (s6.as_str(), c6["status"].as_str()),
+        ("HTTP/1.1 201 Created", Some("pending")),
+        "(6)"
+    );
+    assert!(c6["id"].is_i64() && c6["id"] != c["id"], "(6) {c6}");
+    server.stop().await;
+}
+
 /// The server binary started on `path` with fresh loopback ports; returns
 /// the process and the address of its device listener.
 fn start_binary(path: &std::path::Path) -> (ServerProcess, std::net::SocketAddr) {

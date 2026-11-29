@@ -87,6 +87,68 @@ async fn tc_025_guessed_enrolment_requests_leave_the_fingerprints_unchanged() {
     );
 }
 
+/// TC-010 (command queue, #16)
+#[tokio::test]
+async fn tc_010_refresh_does_not_exist_on_the_device_api() {
+    let db = Db::migrated().await;
+    db.cli().enrol("dev-a", NAME, FP_A);
+    let (device, panel) = (db.device_router(), db.panel_router());
+
+    let statuses = [
+        send(&device, refresh_request("dev-a", &[(HEADER, FP_A)], ""))
+            .await
+            .0,
+        send(&device, refresh_request("dev-a", &[], "")).await.0,
+        send(&panel, refresh_request("dev-a", &[], "")).await.0,
+    ];
+
+    assert_eq!(
+        statuses,
+        [
+            StatusCode::NOT_FOUND,
+            StatusCode::NOT_FOUND,
+            StatusCode::CREATED
+        ]
+    );
+}
+
+/// TC-028 (command queue, #16)
+#[tokio::test]
+async fn tc_028_command_routes_do_not_exist_on_the_panel() {
+    let db = Db::migrated().await;
+    db.cli().enrol("dev-a", NAME, FP_A);
+    let (device, panel) = (db.device_router(), db.panel_router());
+    let c1 = command_id(&refresh(&panel, "dev-a").await);
+    assert_eq!(
+        ids(&query(&device, "dev-a", FP_A).await),
+        [c1],
+        "C1 is sent"
+    );
+    let created = refresh(&panel, "dev-a").await;
+    assert_eq!(created.status, StatusCode::CREATED, "C2 is pending");
+    let c2 = command_id(&created);
+    let body = ack_body(c1, "error");
+
+    let on_panel = [
+        send(&panel, commands_request("dev-a", None)).await.0,
+        send(&panel, commands_request("dev-a", Some(FP_A))).await.0,
+        send(&panel, ack_request("dev-a", None, &body)).await.0,
+        send(&panel, ack_request("dev-a", Some(FP_A), &body))
+            .await
+            .0,
+    ];
+    let queried = query(&device, "dev-a", FP_A).await;
+    let acked = ack(&device, "dev-a", FP_A, c1, "ok").await;
+
+    assert_eq!(on_panel, [StatusCode::NOT_FOUND; 4]);
+    assert_eq!(ids(&queried), [c2], "C2 was still pending");
+    assert_eq!(
+        (acked.status, acked.json()["status"].clone()),
+        (StatusCode::OK, serde_json::Value::from("ok")),
+        "C1 was still sent"
+    );
+}
+
 /// TC-026
 #[tokio::test]
 async fn tc_026_each_listener_serves_only_its_own_routes() {

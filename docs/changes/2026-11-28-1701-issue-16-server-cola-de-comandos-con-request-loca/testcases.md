@@ -346,8 +346,9 @@ acks a command).
 
 ### TC-030: README documents routes, command and ack
 
-- Covers: FR-COMMAND-023; UC-COMMAND-002, UC-COMMAND-003. Level: inspection (checked by the
-  standards and spec review against `server/README.md`; no automated test).
+- Covers: FR-COMMAND-023; UC-COMMAND-002, UC-COMMAND-003. Level: inspection, partly automated in
+  `server/tests/commands_readme.rs` (sections, fields, states, ack body and codes per route); the
+  fake-values rule is checked by the standards and spec review.
 - Given the change's `server/README.md`.
 - When it is read.
 - Then it names `POST /locations/{device}/refresh` on the panel and `GET /commands/{device}` and

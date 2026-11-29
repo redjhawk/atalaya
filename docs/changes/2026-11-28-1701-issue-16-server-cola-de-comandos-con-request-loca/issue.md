@@ -1,4 +1,4 @@
-# Issue #16 Server: cola de comandos con REQUEST_LOCATION, consulta y ack
+# Issue #16 [#2] Server: cola de comandos con REQUEST_LOCATION, consulta y ack
 
 ## Parent
 

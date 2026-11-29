@@ -994,6 +994,128 @@ pub async fn post_batch_over_tcp(
     .await
 }
 
+// ---------------------------------------------------------------------------
+// The command queue (#16)
+// ---------------------------------------------------------------------------
+
+/// `FP_UNKNOWN` of the command test cases: enrolled to no device.
+pub const FP_UNKNOWN: &str = FP_F;
+
+/// The body of a query that delivered nothing.
+pub const NO_COMMANDS: &str = r#"{"commands":[]}"#;
+
+/// `POST /locations/{device}/refresh` with the given headers and body.
+pub fn refresh_request(device: &str, headers: &[(&str, &str)], body: &str) -> Request<Body> {
+    request(
+        Method::POST,
+        &format!("/locations/{device}/refresh"),
+        headers,
+        body,
+    )
+}
+
+/// `GET /commands/{device}` with the fingerprint, when given, in the default
+/// header.
+pub fn commands_request(device: &str, fingerprint: Option<&str>) -> Request<Body> {
+    let headers: Vec<(&str, &str)> = fingerprint.map(|fp| (HEADER, fp)).into_iter().collect();
+    get(&format!("/commands/{device}"), &headers)
+}
+
+/// `POST /commands/{device}/ack` as JSON, with the fingerprint, when given,
+/// in the default header.
+pub fn ack_request(device: &str, fingerprint: Option<&str>, body: &str) -> Request<Body> {
+    let mut headers = vec![("content-type", "application/json")];
+    headers.extend(fingerprint.map(|fp| (HEADER, fp)));
+    request(
+        Method::POST,
+        &format!("/commands/{device}/ack"),
+        &headers,
+        body,
+    )
+}
+
+/// `{"id": <id>, "status": "<status>"}`.
+pub fn ack_body(id: i64, status: &str) -> String {
+    serde_json::json!({ "id": id, "status": status }).to_string()
+}
+
+/// Refreshes `device` on the panel router, with no header and no body.
+pub async fn refresh(panel: &Router, device: &str) -> Reply {
+    reply(panel, refresh_request(device, &[], "")).await
+}
+
+/// Queries the commands of `device` on the device router with `fingerprint`.
+pub async fn query(device_api: &Router, device: &str, fingerprint: &str) -> Reply {
+    reply(device_api, commands_request(device, Some(fingerprint))).await
+}
+
+/// Acks command `id` of `device` with `status` on the device router.
+pub async fn ack(
+    device_api: &Router,
+    device: &str,
+    fingerprint: &str,
+    id: i64,
+    status: &str,
+) -> Reply {
+    reply(
+        device_api,
+        ack_request(device, Some(fingerprint), &ack_body(id, status)),
+    )
+    .await
+}
+
+/// The `id` of a command body, `0` when it has none.
+pub fn command_id(reply: &Reply) -> i64 {
+    reply.json()["id"].as_i64().unwrap_or_default()
+}
+
+/// The ids of the `commands` array of a query body, in body order; empty
+/// when the body has no such array.
+pub fn ids(reply: &Reply) -> Vec<i64> {
+    reply.json()["commands"]
+        .as_array()
+        .map(|commands| {
+            commands
+                .iter()
+                .map(|command| command["id"].as_i64().unwrap_or_default())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// A JSON object whose key set is exactly `{id, type, status, created_at}`.
+pub fn is_command_object(value: &Value) -> bool {
+    let Some(object) = value.as_object() else {
+        return false;
+    };
+    let mut keys: Vec<&str> = object.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    keys == ["created_at", "id", "status", "type"]
+}
+
+/// `command` with `status` replaced.
+pub fn with_status(command: &Value, status: &str) -> Value {
+    set(command.clone(), "status", Value::from(status))
+}
+
+/// Inserts one `REQUEST_LOCATION` command directly in the database file, for
+/// states the public routes never produce (several pending commands).
+pub async fn seed_command(path: &Path, id: i64, device: &str, status: &str, created_at: i64) {
+    let mut connection = connect(path).await;
+    sqlx::query(
+        "INSERT INTO commands (id, device_id, type, status, created_at) \
+         VALUES (?, ?, 'REQUEST_LOCATION', ?, ?)",
+    )
+    .bind(id)
+    .bind(device)
+    .bind(status)
+    .bind(created_at)
+    .execute(&mut connection)
+    .await
+    .expect("the command row is inserted");
+    connection.close().await.unwrap();
+}
+
 /// `POST /telemetry/{device}` over TCP with `VALID` and the fingerprint in
 /// the default header; returns the status line.
 pub async fn post_fix_over_tcp(addr: SocketAddr, device: &str, fingerprint: &str) -> String {
