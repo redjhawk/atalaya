@@ -122,6 +122,10 @@ file; requests go through `tower::ServiceExt::oneshot` on the routers, or over T
 | `server/tests/routes.rs` | TC-025, TC-026 (TC-025 expects `200`) |
 | `server/tests/operator_flows.rs` | TC-038–TC-041 (redefined or `200` by #13) |
 
+TC-032 builds the router from `Config::from_lookup` with `ATALAYA_FINGERPRINT_HEADER=x-test-fingerprint`
+and passes `config.fingerprint_header` to `device_router`. TC-031 sends ten `oneshot` calls on clones
+of one router, each in `tokio::spawn`, and awaits every handle (no `futures` crate needed).
+
 The #13 cases TC-042–TC-068 are mapped in `docs/specifications/telemetry-batch/technical.md`.
 
 ## Refactoring

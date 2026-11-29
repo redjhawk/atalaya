@@ -168,8 +168,9 @@ merge_reviews() {
     map(.value + {id: ("R" + $r + "-" + ((.key + 1) | tostring | if length < 2 then "0" + . else . end))})' "$@" >"$out"
 }
 
-# Fails closed: exactly one decision per review id, boolean blocking, safe ids, a follow-up only when it is
-# worth one: an issue needs the concrete consequence of leaving it, a note needs its text.
+# Fails closed: exactly one decision per review id, boolean blocking, safe ids, who fixes a blocking finding (the code
+# or the tests), a follow-up only when it is worth one: an issue needs the concrete consequence of leaving it, a
+# note needs its text.
 validate_triage() { # validate_triage <review> <triage>
   jq -e --slurpfile r "$1" '
     type == "array" and
@@ -177,6 +178,7 @@ validate_triage() { # validate_triage <review> <triage>
     ([.[].id] | length) == ([.[].id] | unique | length) and
     all(.[]; (.id | type == "string" and test("^R[0-9]+-[0-9]+$")) and (.blocking | type == "boolean") and
              (.reason | type == "string") and
+             ((.blocking | not) or ((.fix // "") | IN("code", "tests"))) and
              (.blocking or
               ((.followup // "") as $f |
                ($f == "none") or
