@@ -783,11 +783,17 @@ impl Reply {
 
 /// Sends a batch to `POST /telemetry/{device}` on a copy of `router`.
 pub async fn post(router: &Router, device: &str, fingerprint: Option<&str>, body: &str) -> Reply {
-    let response = router
-        .clone()
-        .oneshot(fix_request(device, fingerprint, body))
-        .await
-        .unwrap();
+    reply(router, fix_request(device, fingerprint, body)).await
+}
+
+/// A `GET` of `path` with the given headers and no body.
+pub fn get(path: &str, headers: &[(&str, &str)]) -> Request<Body> {
+    request(Method::GET, path, headers, "")
+}
+
+/// Sends one request to a copy of `router` and returns the whole response.
+pub async fn reply(router: &Router, request: Request<Body>) -> Reply {
+    let response = router.clone().oneshot(request).await.unwrap();
     let status = response.status();
     let content_type = response
         .headers()
@@ -886,7 +892,39 @@ pub async fn exchange_over_tcp(
     stream.write_all(request.as_bytes()).await.unwrap();
     let mut response = Vec::new();
     stream.read_to_end(&mut response).await.unwrap();
+    split_response(&response)
+}
 
+/// The blocking form of `exchange_over_tcp`, for the synchronous tests that
+/// drive a server process.
+pub fn exchange_over_tcp_blocking(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+) -> (String, Vec<u8>) {
+    use std::io::{Read, Write};
+
+    let mut stream = std::net::TcpStream::connect(addr).unwrap();
+    stream.set_read_timeout(Some(DEADLINE)).unwrap();
+    let mut request = format!(
+        "{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    for (name, value) in headers {
+        request.push_str(&format!("{name}: {value}\r\n"));
+    }
+    request.push_str("\r\n");
+    request.push_str(body);
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut response = Vec::new();
+    stream.read_to_end(&mut response).unwrap();
+    split_response(&response)
+}
+
+/// The status line and the body (de-chunked when chunked) of a raw response.
+fn split_response(response: &[u8]) -> (String, Vec<u8>) {
     let split = response
         .windows(4)
         .position(|window| window == b"\r\n\r\n")

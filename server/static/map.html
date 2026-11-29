@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atalaya · Mapa</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/leaflet/leaflet.css">
+<link rel="stylesheet" href="/static/map.css">
+</head>
+<body>
+<header class="bar">
+<h1 id="device"></h1>
+<nav class="days" aria-label="Día">
+<button type="button" id="prev">← Día anterior</button>
+<input type="date" id="day" aria-label="Día seleccionado">
+<button type="button" id="next">Día siguiente →</button>
+</nav>
+<p id="status" data-state="loading" role="status">Cargando fixes…</p>
+<p id="last" hidden>Última posición: <span id="last-time"></span> · precisión <span id="last-acc"></span></p>
+</header>
+<main id="map"></main>
+<script src="/static/leaflet/leaflet.js"></script>
+<script src="/static/map.js"></script>
+</body>
+</html>

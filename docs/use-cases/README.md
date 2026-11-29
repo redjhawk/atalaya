@@ -1,5 +1,7 @@
 # Casos de uso
 
+Un fichero por caso de uso, agrupados por subject. Cada caso cita los requisitos `FR-` que cubre.
+
 ## device-enrolment
 
 - [UC-ENROL-001 Dar de alta un device](device-enrolment/UC-ENROL-001-dar-de-alta-un-device.md)
@@ -19,3 +21,14 @@ Especificación: [telemetry-batch](../specifications/telemetry-batch/functional.
 - [UC-TELEMETRY-BATCH-001](telemetry-batch/UC-TELEMETRY-BATCH-001-enviar-lote.md): el device envía un lote de fixes y muestras; éxito, rechazo y `503`.
 - [UC-TELEMETRY-BATCH-002](telemetry-batch/UC-TELEMETRY-BATCH-002-reenviar-lote-tras-ack-perdido.md): el device reenvía un lote tras perder el ack, completo o en parte, sin duplicar.
 - [UC-TELEMETRY-BATCH-003](telemetry-batch/UC-TELEMETRY-BATCH-003-consultar-contrato-del-lote.md): el desarrollador del locator consulta el contrato del lote en `server/README.md`.
+
+## Mapa del panel (`location-map`)
+
+Especificación: `docs/specifications/location-map/functional.md`.
+
+- [UC-MAP-001: Ver la última posición y la traza del día](location-map/UC-MAP-001-ver-ultima-posicion-y-traza.md)
+- [UC-MAP-002: Cambiar de día en el mapa](location-map/UC-MAP-002-cambiar-de-dia.md)
+- [UC-MAP-003: Consultar los fixes de un device en un rango](location-map/UC-MAP-003-consultar-fixes-por-rango.md)
+
+FR-MAP-026 (documentación en `server/README.md`) no tiene comportamiento visible en el panel y no
+pertenece a ningún caso de uso.

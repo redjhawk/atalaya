@@ -14,7 +14,7 @@ The release target is `x86_64-unknown-linux-musl` for the T310.
 
 ## Current state
 
-The server starts, creates and migrates its SQLite database, and answers a health check. The operator enrols a device from the command line, and the enrolled device stores batches of fixes and battery and network samples through `POST /telemetry/{device}`, without duplicates on a resend, authenticated by its certificate fingerprint (ADR 0003). The panel serves nothing but its health check yet.
+The server starts, creates and migrates its SQLite database, and answers a health check. The operator enrols a device from the command line, and the enrolled device stores batches of fixes and battery and network samples through `POST /telemetry/{device}`, without duplicates on a resend, authenticated by its certificate fingerprint (ADR 0003). The panel lists a device's fixes by time range and shows them on a map: the last position of a day, its accuracy and time, and the day's trace.
 
 It runs two listeners, both on the loopback interface only:
 
@@ -93,12 +93,47 @@ A rejected request stores nothing of the batch and leaves the last contact uncha
 - A `401` or `503` batch may be resent unchanged later.
 - A `400` batch must not be resent: the same body is always rejected with the same message, so drop it from the queue.
 
+## Fixes by range: GET /locations/{device}
+
+Panel listener only; the device API has no such route (`404`). The panel has no login of its own: the edge's interactive login protects it, so the panel listener must only be reachable through that hostname.
+
+```sh
+curl -i 'http://127.0.0.1:8081/locations/phone-1?from=1700000000000&to=1700086400000'
+```
+
+Query parameters, both required: `from` (included) and `to` (excluded), decimal integers ≥ 0 in Unix ms, the unit of a fix's `ts`. Other parameters are ignored.
+
+```json
+{ "fixes": [ { "lat": 0.001, "lon": -0.002, "acc": 12.5, "ts": 1700000001000, "prov": "gps" } ] }
+```
+
+The fixes of `{device}` with `from <= ts < to`, ordered by `ts` and, on equal `ts`, by reception. Each fix has exactly `lat`, `lon`, `acc`, `ts` and `prov`, as the device sent them. The route changes no data, ignores the fingerprint header, and answers with `cache-control: no-store`.
+
+| Status | When |
+| --- | --- |
+| `200` | The device is enrolled (or revoked). `{"fixes":[…]}` (`application/json`); `{"fixes":[]}` when the range has none. |
+| `400` | `from` or `to` is missing, empty, not only digits `0-9` (`-1`, `1.5`, `abc`), too large, or `to <= from`. Checked before the device, so an unknown device with a bad range is `400`. Body `invalid range`. |
+| `404` | Valid range, but no device has that id. Body `unknown device`. |
+| `503` | The database fails. Body `database unavailable`. |
+
+## Map page: GET /map/{device}
+
+Panel listener only. Open `http://127.0.0.1:8081/map/phone-1` in a browser. The page selects today (the browser's local calendar day, 23 or 25 hours on a clock change), loads its fixes from `/locations/{device}`, and shows on the map:
+
+- the last fix of the day with a marker, a circle of radius `acc` metres, its local time (`HH:MM:SS`) and its `acc`;
+- the day's trace as a line through the fixes in `ts` order (no line with one fix);
+- the map fitted to the trace and the circle.
+
+A date picker and the previous- and next-day buttons change the day. The page says so when it is loading, when the day has no fixes, when the device does not exist and when loading fails.
+
+The page, its script and stylesheet and Leaflet 1.9.4 (`static/leaflet/`, BSD-2-Clause, unmodified) are compiled into the binary and served under `/static/`; nothing is read from disk, so the binary alone is enough. Map tiles come from `https://tile.openstreetmap.org` without an API key, with the attribution "© OpenStreetMap contributors"; the browser requests them, not the server. A content security policy allows scripts, styles and fetches from the panel only and images from the panel and the tile server.
+
 ## Schema
 
 Migrations in `migrations/`, applied on startup and by every subcommand:
 
 - `devices`: `id`, `name`, `fingerprint` (unique, lowercase, `NULL` when revoked), `last_contact` (Unix ms, `NULL` until the first fix).
-- `fixes`: `device_id`, `client_id` (the device's `id`, unique per device; `NULL` on fixes stored before batches), `lat`, `lon`, `acc`, `ts` (device clock), `prov`, `received_at` (server clock).
+- `fixes`: `device_id`, `client_id` (the device's `id`, unique per device; `NULL` on fixes stored before batches), `lat`, `lon`, `acc`, `ts` (device clock), `prov`, `received_at` (server clock). Indexed by `(device_id, ts)` for range reads.
 - `samples`: `device_id`, `client_id` (unique per device), `ts` (device clock), `battery_level`, `battery_charging`, `network_type`, `network_signal` (dBm, `NULL` when absent), `received_at` (server clock).
 
 ## Configuration
@@ -138,4 +173,4 @@ The server stops cleanly on Ctrl-C or `SIGTERM`.
 
 ## Tests
 
-Tests exercise public behavior at the HTTP boundary and the command line: the routers run in process against a temporary SQLite database, the CLI runs as a child process on the same file, and the end-to-end cases run the whole server over TCP. Shared helpers are in `tests/common/mod.rs`. Schema changes go in `migrations/` as `<version>_<name>.sql` files and are applied on startup.
+Tests exercise public behavior at the HTTP boundary and the command line: the routers run in process against a temporary SQLite database, the CLI runs as a child process on the same file, and the end-to-end cases run the whole server over TCP. Shared helpers are in `tests/common/mod.rs`. The map page tests (`tests/map_browser.rs`) drive a headless Chromium through its DevTools pipe (`tests/browser/mod.rs`), in the `Europe/Madrid` time zone with a fixed clock and no external network: they need `chromium` or `google-chrome` on `PATH`, or `ATALAYA_TEST_BROWSER` set to the browser binary, and fail without one. Schema changes go in `migrations/` as `<version>_<name>.sql` files and are applied on startup.

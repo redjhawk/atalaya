@@ -1,0 +1,34 @@
+[
+  {
+    "file": "server/src/locations.rs",
+    "line": 109,
+    "category": "simplify",
+    "body": "Duplicated code (baseline smell). `fn database_unavailable()` here is a copy of the one in `server/src/telemetry.rs` (`(StatusCode::SERVICE_UNAVAILABLE, \"database unavailable\\n\").into_response()`). Both route modules have to keep the same body text for the same failure, so a change to it would need edits in two places. Suggested fix: keep one `pub(crate) fn database_unavailable()` (in `lib.rs` or a small shared module) and call it from both handlers.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/tests/map_page.rs",
+    "line": 199,
+    "category": "readability",
+    "body": "Unexplained magic number (baseline: mysterious name). `error.raw_os_error() == Some(26)` depends on the Linux errno value of ETXTBSY. Only the comment above the loop hints at what it means. Suggested fix: name it, e.g. `const ETXTBSY: i32 = 26; // Linux \"text file busy\"`, and compare against the constant. Also note that the retry loop only calls `yield_now` with no delay, so its 50 tries can run out almost immediately.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/tests/map_page.rs",
+    "line": 175,
+    "category": "simplify",
+    "body": "Duplicated code (baseline smell). `start_copied` repeats the pattern of `Cli::start_server` in `tests/common/mod.rs`: spawn with stderr piped, keep draining it on a thread, wait up to `DEADLINE` for the first line, kill on drop. `tests/common/mod.rs` is the documented home of the shared helpers (server/README.md, Tests). The only difference is that the binary path and the working directory are parameters. Suggested fix: let the common `Cli` builder take a binary path (it already supports a working directory) and reuse `start_server`/`ServerProcess`, instead of adding a second launcher and a second drop guard.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/tests/map_page.rs",
+    "line": 274,
+    "category": "test",
+    "body": "Weak, side-channel test (factory-testing-rules). TC-027 checks the README through substring presence. Needles like `\"from\"`, `\"to\"`, `\"400\"`, `\"404\"` and `\"503\"` already appear in the README before this change (the telemetry section documents 400 and 503, and \"to\" is an ordinary English word). So for those needles the test passes no matter what the change documents. Suggested fix: search for strings unique to the new sections, such as the headings `GET /locations/{device}` and `GET /map/{device}` and `invalid range` / `unknown device`, or for the status table rows of the new route only. The test file is locked, so record this for the next round of tests instead of editing it now.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]
