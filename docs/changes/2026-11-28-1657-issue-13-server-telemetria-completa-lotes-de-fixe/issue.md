@@ -24,3 +24,11 @@ El device envía en una sola petición varios fixes acumulados junto con su bate
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-11-29T10:58:14Z
+
+PUedes continuar, las issues que bloquean ya están hechas
+
+### redjhawk at 2026-11-29T10:59:21Z
+
+Puedes volver a intentarlo ?
+

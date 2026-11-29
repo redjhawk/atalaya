@@ -1,3 +1,5 @@
 # Especificaciones funcionales
 
-- [Telemetría en lote con idempotencia](specifications/telemetry-batch/functional.md): `POST /telemetry/{device}` recibe varios fixes y muestras de batería y red, sin duplicar reenvíos.
+- [device-enrolment](specifications/device-enrolment/functional.md): alta, sustitución y revocación de la huella de un device por línea de comandos (`FR-ENROL`).
+- [telemetry-intake](specifications/telemetry-intake/functional.md): recepción de telemetría por el device API, autenticada por huella (`FR-TELEMETRY`).
+- [telemetry-batch](specifications/telemetry-batch/functional.md): lote de fixes y muestras de batería y red en `POST /telemetry/{device}`, sin duplicar reenvíos (`FR-TELEMETRY-BATCH`).
