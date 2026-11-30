@@ -182,13 +182,15 @@ run_stage() {
   local name=$1 profile=$2 gate=$3 extra=${4:-} attempt out feedback="" refused
   for attempt in $(seq 1 "$STAGE_ATTEMPTS"); do
     run_agent "$name" "$profile" "$extra$feedback"
-    [ "$name" != spec ] || { stop_if_declined; stop_if_questions; }
-    if [ "$name" = tests ] && [ -s "$CHANGE_DIR/blocked.md" ]; then
-      handle_blocked tests "the test author" "the same specifications"
+    # Every stage but implement (which handles it in its own loop) may report a block outside the change; for a
+    # specification stage it is above all another issue whose change is not on the base branch yet.
+    if [ -s "$CHANGE_DIR/blocked.md" ]; then
+      handle_blocked "$name" "$(stage_author "$name")" "$([ "$name" = tests ] && echo "the same specifications" || echo "the issue as it is")"
       feedback="
 $BLOCKED_FEEDBACK"
       continue
     fi
+    [ "$name" != spec ] || { stop_if_declined; stop_if_questions; }
     if out=$(run_gate "$gate" 2>&1); then return 0; fi
     log "attempt $attempt of $name failed $gate: $(gate_log <<<"$out" | tail -1)"
     feedback="
@@ -204,6 +206,13 @@ $refused
 \`\`\`"
   done
   gate_failed "$gate" "$out"
+}
+
+stage_author() {
+  case $1 in
+    spec) echo "the functional specifier" ;; usecases) echo "the use-case writer" ;; testcases) echo "the test designer" ;;
+    techspec) echo "the technical specifier" ;; tests) echo "the test author" ;; *) echo "the $1 agent" ;;
+  esac
 }
 
 stop_if_declined() {
@@ -226,7 +235,11 @@ $(cat "$CHANGE_DIR/questions.md")"
 
 stage_spec() {
   local extra
-  extra="- The verify stage is $(verify_enabled && echo "enabled: write $CHANGE_DIR/feature-path.md" || echo "disabled: no feature path is needed")."
+  if verify_enabled; then
+    extra="- The verify stage is enabled: write $CHANGE_DIR/feature-path.md. The verifier drives the system that project_start started once, with its default configuration, and runs only these commands: ${FACTORY_VERIFY_COMMANDS[*]}. It cannot restart or reconfigure the system, nor wait for time to pass."
+  else
+    extra="- The verify stage is disabled: no feature path is needed."
+  fi
   run_stage spec spec gate_spec "$extra"
   advance "docs(spec): functional specification for #$ISSUE"
 }
@@ -251,6 +264,7 @@ stage_techspec() {
 # cannot finish for a reason outside this change. The first line names the category:
 #   dependency   a package or third-party files from outside the repository: stops for the owner; an environment
 #                report about a download is one (DOWNLOAD_PATTERN), since no agent has network;
+#   feature-path a verify step the verifier's tools cannot run: stops for the owner to change the feature path;
 #   issue        code of another issue that is not on the base branch yet (the report names it, #n): waits for
 #                that issue to be closed, then the supervisor resumes this one; when it is closed already, the
 #                stage runs again on the merged base branch;
@@ -259,7 +273,7 @@ stage_techspec() {
 #   anything else, environment included: a blocked-env stop, which the supervisor repairs.
 # Returns only when the stage should run again, with the feedback for its agent in BLOCKED_FEEDBACK.
 BLOCKED_FEEDBACK=""
-DOWNLOAD_PATTERN='download|network|offline|internet|registry|https?://|\b(curl|wget|npm (pack|install|i)|pip (download|install)|cargo (add|fetch)|go get|git (clone|ls-remote))\b'
+DOWNLOAD_PATTERN='download|no network|offline|internet access|package registry|\b(npm (pack|install|i)|pip (download|install)|cargo (add|fetch)|go get|git clone)\b'
 handle_blocked() {
   local stage=$1 who=$2 resumes=$3 blocked out rc waits state
   blocked=$(cat "$CHANGE_DIR/blocked.md")
@@ -276,6 +290,13 @@ handle_blocked() {
 $blocked
 
 Add it on \`$FACTORY_BASE_BRANCH\` (or say in a comment how to do without it), then answer here: the run resumes at \`$stage\` with $resumes."
+  fi
+  if grep -qiE '^Category:[[:space:]]*feature-path' <<<"$blocked"; then
+    stop_for_user needs-input feature-path "${who^} reports that the feature path asks for steps the verify stage cannot run, which no code change fixes:
+
+$blocked
+
+Edit \`$CHANGE_DIR/feature-path.md\` on the branch \`$BRANCH\` so every step can be driven on the running system, or say in a comment which steps to skip; then answer here: the run resumes at \`$stage\`."
   fi
   if grep -qiE '^Category:[[:space:]]*issue' <<<"$blocked"; then
     waits=$(grep -oE '#[0-9]+' <<<"$blocked" | tr -d '#' | grep -vx "$ISSUE" | head -1 || true)
@@ -607,8 +628,17 @@ stage_verify() {
     return
   fi
   jq -e . "$CHANGE_DIR/verify.json" >/dev/null 2>&1 || gate_failed gate_verify "$(cat "$LOG_DIR/verify-gate.txt")"
+  # Steps the verifier's tools cannot run are a problem of the feature path, not of the code: implementation could
+  # not change them, so they go to the owner. Real failures, when there are any too, go back to implementation first.
+  if ! jq -e 'any(.steps[]; .status != "pass" and .status != "not-runnable") or any(.findings[]; .blocking)' "$CHANGE_DIR/verify.json" >/dev/null; then
+    stop_for_user needs-input feature-path "The feature path asks for steps the verify stage cannot run with its tools (FACTORY_VERIFY_COMMANDS, the system started once by project_start). The code is not what has to change: the feature path is.
+
+$(jq -r '.steps[] | select(.status == "not-runnable") | "- \(.step): \(.observed // "")"' "$CHANGE_DIR/verify.json")
+
+Edit \`$CHANGE_DIR/feature-path.md\` on the branch \`$BRANCH\` so every step can be driven on the running system (behaviour that needs a restart, another configuration or time passing belongs to the automated tests), or say in a comment which steps to skip. The run resumes at \`verify\`."
+  fi
   jq -r '"# Blocking findings of the verify stage\n" +
-    ([.steps[] | select(.status != "pass") | "\n## Step failed: \(.step)\n\n\(.observed // "")\n"] | join("")) +
+    ([.steps[] | select(.status != "pass" and .status != "not-runnable") | "\n## Step failed: \(.step)\n\n\(.observed // "")\n"] | join("")) +
     ([.findings[] | select(.blocking) | "\n## Finding\n\n\(.body)\n"] | join(""))' "$CHANGE_DIR/verify.json" >"$CHANGE_DIR/blocking.md"
   returns=$(state_get verify_returns)
   if [ "${returns:-0}" -ge "$MAX_VERIFY" ]; then
@@ -870,22 +900,7 @@ Answer with how to proceed; the next run returns to implementation with these ch
 stage_merge() {
   local pr sensitive oneway
   pr=$(state_get pr)
-  sensitive=$(sensitive_files)
-  if [ -n "$sensitive" ]; then
-    stop_for_user needs-human sensitive "PR #$pr is ready, but it changes files the factory never merges on its own:
-\`\`\`
-$sensitive
-\`\`\`
-Review and merge it by hand."
-  fi
-  oneway=$(one_way_changes)
-  if [ -n "$oneway" ]; then
-    stop_for_user needs-human one-way "PR #$pr is ready, but it contains changes that are hard to undo after the merge (FACTORY_ONE_WAY_PATHS / FACTORY_ONE_WAY_PATTERN):
-\`\`\`
-$oneway
-\`\`\`
-Review the migration and its rollback, then merge it by hand."
-  fi
+  # CI first: a PR whose checks fail goes back to implementation, even one that will need a human merge.
   if [ "${FACTORY_SECURITY:-1}" = 1 ]; then
     local scan
     scan=$(project_security_scan 2>&1) || stop_for_user needs-input security "The security scan (project_security_scan) failed on PR #$pr:
@@ -896,6 +911,22 @@ $(tail -30 <<<"$scan")
   [ "${FACTORY_PUSH:-1}" = 1 ] || { log "--no-push: not merging"; exit 0; }
   checkpoint "chore(factory): ready to merge #$pr"
   checks_gate "$pr" || return 0
+  sensitive=$(sensitive_files)
+  if [ -n "$sensitive" ]; then
+    stop_for_user needs-human sensitive "PR #$pr is ready and its checks pass, but it changes files the factory never merges on its own:
+\`\`\`
+$sensitive
+\`\`\`
+Review and merge it by hand."
+  fi
+  oneway=$(one_way_changes)
+  if [ -n "$oneway" ]; then
+    stop_for_user needs-human one-way "PR #$pr is ready and its checks pass, but it contains changes that are hard to undo after the merge (FACTORY_ONE_WAY_PATHS / FACTORY_ONE_WAY_PATTERN):
+\`\`\`
+$oneway
+\`\`\`
+Review these changes and how to undo them (for a migration, its rollback), then merge it by hand."
+  fi
   if [ "$(gh pr view "$pr" --json state -q .state)" != MERGED ]; then
     local out
     if ! out=$(gh pr merge "$pr" --squash --match-head-commit "$(git rev-parse HEAD)" 2>&1); then
