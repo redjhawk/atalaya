@@ -426,3 +426,221 @@ attestation chain: 4 certificates
 ```
 
 Anotado en el ADR 0003 y en la casilla de prerrequisitos del README.
+
+## 4. Primer despliegue del servidor en el T310 (issue #19)
+
+Es una operación manual de producción. La ejecuta una persona y debe hacerse después de haber completado
+las pruebas de mTLS (#9), el panel (#14) y el resto de prerequisitos. No añadas certificados, claves,
+huellas, nombres de host ni datos reales a Git.
+
+Los nombres siguientes son ficticios; sustitúyelos solo en la configuración del equipo y de Cloudflare.
+
+No hay una configuración temporal que haya que tirar después. El objetivo es dejar instalados desde el
+primer día todos los componentes de la configuración definitiva: el binario, la base SQLite, el usuario,
+los directorios, la unidad systemd y el túnel de Cloudflare. La prueba de humo se realiza sobre esa misma
+configuración; no se cambia de puerto, ruta de datos, usuario ni mecanismo de arranque entre la prueba y
+la operación.
+
+No es necesario ejecutar el servidor manualmente para probarlo. Puede, y debe, arrancarse con
+`systemctl` desde el primer arranque. Solo se hace una ejecución manual excepcionalmente, para diagnosticar
+un fallo concreto, pero no como despliegue de la prueba ni como sustituto de systemd.
+
+### 4.1 Compilar y copiar el servidor
+
+Compila el artefacto estático desde `server/`:
+
+```sh
+cd server
+cargo build --release --locked --target x86_64-unknown-linux-musl
+```
+
+En el T310, crea el usuario y los directorios del servicio:
+
+```sh
+sudo useradd --system --home /var/lib/atalaya --shell /usr/sbin/nologin atalaya
+sudo install -d -o atalaya -g atalaya /var/lib/atalaya
+sudo install -d -o root -g root /opt/atalaya/bin
+sudo install -o root -g root -m 0755 \
+  atalaya-server /opt/atalaya/bin/atalaya-server
+```
+
+Copia el binario usando el medio seguro que ya hayas acordado para el T310. No copies en el repositorio
+la base SQLite ni ningún material de identidad.
+
+### 4.2 Crear la unidad systemd
+
+Crea `/etc/systemd/system/atalaya-server.service` con valores de ejemplo:
+
+```ini
+[Unit]
+Description=Atalaya server
+After=network.target
+
+[Service]
+Type=simple
+User=atalaya
+Group=atalaya
+Environment=ATALAYA_DATABASE_PATH=/var/lib/atalaya/atalaya.db
+Environment=ATALAYA_DEVICE_PORT=8080
+Environment=ATALAYA_PANEL_PORT=8081
+Environment=ATALAYA_FINGERPRINT_HEADER=x-client-cert-sha256
+ExecStart=/opt/atalaya/bin/atalaya-server
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Arranca y verifica el servicio:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now atalaya-server
+sudo systemctl status atalaya-server
+curl -i http://127.0.0.1:8080/healthz
+curl -i http://127.0.0.1:8081/healthz
+```
+
+Ambos health checks deben responder `200` mientras SQLite funciona. La unidad reinicia el proceso si cae;
+comprueba el reinicio provocando una parada controlada solo durante la instalación:
+
+```sh
+sudo systemctl stop atalaya-server
+sudo systemctl start atalaya-server
+sudo systemctl is-active atalaya-server
+```
+
+### 4.3 Configurar el túnel
+
+Ejemplo de `/etc/cloudflared/config.yml` sin identificadores reales:
+
+```yaml
+tunnel: <tunnel-id>
+credentials-file: /etc/cloudflared/<tunnel-id>.json
+
+ingress:
+  - hostname: api.example.com
+    service: http://127.0.0.1:8080
+  - hostname: panel.example.com
+    service: http://127.0.0.1:8081
+  - service: http_status:404
+```
+
+Estos dos listeners existen deliberadamente por separado:
+
+- `api.example.com` recibe `/telemetry/*`, `/commands/*` y `/ws/*` y exige mTLS.
+- `panel.example.com` recibe el panel y las rutas de ubicación y estados y exige login interactivo.
+
+En Cloudflare:
+
+1. Crea dos Public Hostnames para los nombres anteriores y apunta cada uno a su listener local.
+2. En el hostname API, activa el mTLS y bloquea certificados no verificados o revocados.
+3. Añade una Transform Rule que escriba `X-Client-Cert-Sha256` con
+   `cf.tls_client_auth.cert_fingerprint_sha256`.
+4. Protege el hostname del panel con Cloudflare Access.
+5. Permite upgrades WebSocket en `/ws/*` y configura un idle timeout superior a 30 segundos.
+
+Si el túnel se ejecuta como servicio propio, confirma que arranca y reinicia después de reiniciar el
+T310:
+
+```sh
+sudo systemctl enable --now cloudflared
+sudo systemctl status cloudflared
+```
+
+### 4.4 Dar de alta el device de prueba
+
+Obtén la huella SHA-256 del certificado usado por el device. Si el certificado está en un fichero local:
+
+```sh
+openssl x509 -in device-cert.pem -noout -fingerprint -sha256
+```
+
+Convierte el resultado a 64 caracteres hexadecimales en minúsculas, sin `SHA256 Fingerprint=` ni dos
+puntos. Da de alta el device desde el T310:
+
+```sh
+sudo -u atalaya env \
+  ATALAYA_DATABASE_PATH=/var/lib/atalaya/atalaya.db \
+  /opt/atalaya/bin/atalaya-server device add phone-1 \
+  "Móvil de prueba" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+sudo -u atalaya env \
+  ATALAYA_DATABASE_PATH=/var/lib/atalaya/atalaya.db \
+  /opt/atalaya/bin/atalaya-server device set-fingerprint phone-1 \
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+```
+
+Los dos valores anteriores son huellas ficticias y no deben sustituirse por la real en Git. El servidor
+ya puede estar abierto: el alta se aplica en la siguiente petición, sin reiniciar.
+
+Para eliminar el acceso temporalmente:
+
+```sh
+sudo -u atalaya env \
+  ATALAYA_DATABASE_PATH=/var/lib/atalaya/atalaya.db \
+  /opt/atalaya/bin/atalaya-server device revoke phone-1
+```
+
+### 4.5 Prueba de humo por mTLS
+
+Sin certificado:
+
+```sh
+curl -i https://api.example.com/telemetry/phone-1
+```
+
+Resultado esperado: `403` de Cloudflare.
+
+Con el certificado correcto y su clave privada, fuera del repositorio:
+
+```sh
+curl -i \
+  --cert device-cert.pem --key device-key.pem \
+  -H 'Content-Type: application/json' \
+  --data '{
+    "fixes": [{
+      "id": "smoke-fix-1",
+      "lat": 40,
+      "lon": -3,
+      "acc": 10,
+      "ts": 1700000001000,
+      "prov": "gps"
+    }],
+    "samples": []
+  }' \
+  https://api.example.com/telemetry/phone-1
+```
+
+Resultado esperado: `200` y un JSON que confirma `smoke-fix-1`. Después comprueba que el fix aparece:
+
+```sh
+curl -i 'https://panel.example.com/locations/phone-1?from=1700000000000&to=1700000002000'
+```
+
+Esta comprobación puede devolver datos solo después de haber iniciado sesión en el panel.
+
+Prueba el panel sin iniciar sesión:
+
+```sh
+curl -i https://panel.example.com/
+```
+
+Resultado esperado: redirect o desafío de Cloudflare Access. Abre el URL en un navegador, inicia sesión
+y verifica que el mapa de `phone-1` muestra el fix de prueba.
+
+También puedes comprobar que un certificado revocado queda bloqueado repitiendo la petición sin volver a
+usar la clave: Cloudflare debe responder `403` antes de que el servidor reciba la petición.
+
+### 4.6 Criterio de terminación
+
+La prueba termina solo cuando se cumplen todos estos puntos:
+
+- `atalaya-server` está habilitado en systemd y vuelve a estar activo después de reiniciar el proceso.
+- Los hostnames ficticios llegan a los puertos loopback correctos: API a `8080` y panel a `8081`.
+- Sin certificado, la API responde `403`.
+- Con el certificado inscrito, la API guarda un fix y devuelve `200`.
+- El panel exige login y muestra el fix después de autenticarse.
+- `/ws/*` está encaminado al listener API si se probarán los comandos en tiempo real.
+- El repositorio no contiene hostnames reales, certificados, claves privadas, huellas reales ni ubicaciones reales.

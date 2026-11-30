@@ -42,6 +42,14 @@ FACTORY_ONE_WAY_PATTERN='\b(CREATE|ALTER|DROP)[[:space:]]+(TABLE|INDEX|COLUMN|SC
 
 # ---- commands ----
 
+# Gradle 8.10 does not run on the runner's default JDK (25). GitHub's runners also ship JDK 21: use it for the
+# whole run, so that the setup, the gates and the agents' own Gradle commands share it. Elsewhere JAVA_HOME
+# stays as it is.
+if [ -n "${JAVA_HOME_21_X64:-}" ]; then
+  export JAVA_HOME=$JAVA_HOME_21_X64
+  export PATH=$JAVA_HOME/bin:$PATH
+fi
+
 # Fetch the crates and the Gradle dependencies once, with network, so that tests and builds run offline
 # afterwards. The Gradle build also downloads the Android build tools and lint into the Gradle cache.
 project_setup() {
