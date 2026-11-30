@@ -374,7 +374,8 @@ La comprobación de Cloudflare está detallada paso a paso en `docs/SETUP.md`.
   4. Prueba: con `nc -l -p 8080` tras el túnel, `curl` sin certificado da 403 y `curl --cert/--key`
      llega al origen con la cabecera; su valor coincide con
      `openssl x509 -noout -fingerprint -sha256`. Tras revocar el certificado, vuelve a dar 403.
-- [ ] **XCover 5: Keystore respaldado por hardware con Knox quemado.**
+- [x] **XCover 5: Keystore respaldado por hardware con Knox quemado.** Comprobado el
+  2026-11-30 (SM-G525F, Android 14): `TRUSTED_ENVIRONMENT`, sin StrongBox; la firma funciona.
   1. `adb shell pm list features | grep -i keystore` muestra `android.hardware.hardware_keystore`.
   2. Una app de prueba genera una clave EC en `AndroidKeyStore` y `KeyInfo.securityLevel` devuelve
      `TRUSTED_ENVIRONMENT` o `STRONGBOX` (no `SOFTWARE`).
