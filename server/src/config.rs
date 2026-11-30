@@ -65,7 +65,10 @@ impl fmt::Display for ConfigError {
                 )
             }
             Self::InvalidRetention { value } => {
-                write!(f, "{RETENTION_HOURS} is not implemented, got {value:?}")
+                write!(
+                    f,
+                    "{RETENTION_HOURS} must be a whole number of hours from 1 to 87600, got {value:?}"
+                )
             }
         }
     }
@@ -96,14 +99,33 @@ impl Config {
         let fingerprint_header = HeaderName::try_from(header.as_str())
             .map_err(|_| ConfigError::InvalidHeaderName { value: header })?;
 
+        let retention = retention(&lookup)?;
+
         Ok(Self {
             device_port,
             panel_port,
             database_path,
             fingerprint_header,
-            // Not implemented yet.
-            retention: Duration::ZERO,
+            retention,
         })
+    }
+}
+
+/// Longest accepted retention: ten years of hours.
+const MAX_RETENTION_HOURS: u32 = 87_600;
+
+fn retention(lookup: &impl Fn(&str) -> Option<String>) -> Result<Duration, ConfigError> {
+    let Some(value) = lookup(RETENTION_HOURS) else {
+        return Ok(Duration::from_secs(24 * 3600));
+    };
+    // `str::parse` alone would accept a leading `+`.
+    let hours = Some(&value)
+        .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|v| v.parse::<u32>().ok())
+        .filter(|hours| (1..=MAX_RETENTION_HOURS).contains(hours));
+    match hours {
+        Some(hours) => Ok(Duration::from_secs(u64::from(hours) * 3600)),
+        None => Err(ConfigError::InvalidRetention { value }),
     }
 }
 

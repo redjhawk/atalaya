@@ -79,7 +79,7 @@ The values of the example are fake.
 
 Every field is required unless the table says otherwise. Unknown fields, at any level, are ignored and not stored. The body is at most 1 MiB.
 
-Idempotency: an `id` already received for the device is not stored again and keeps its first values and reception time; fix ids and sample ids are independent of each other, and each device has its own. They stay known after a fingerprint change or a restart. A batch whose ids were partly received stores only the new ones.
+Idempotency: an `id` already received for the device is not stored again and keeps its first values and reception time; fix ids and sample ids are independent of each other, and each device has its own. They stay known after a fingerprint change or a restart, but only while their row is not purged by the retention: a resent id whose row was purged is stored again. A batch whose ids were partly received stores only the new ones.
 
 | Status | When |
 | --- | --- |
@@ -310,8 +310,13 @@ Environment variables, all optional:
 | `ATALAYA_PANEL_PORT` | `8081` | Port of the panel listener. |
 | `ATALAYA_DATABASE_PATH` | `atalaya.db` | SQLite file. Created on startup when missing. |
 | `ATALAYA_FINGERPRINT_HEADER` | `x-client-cert-sha256` | Request header carrying the client certificate fingerprint, read on the device listener only. |
+| `ATALAYA_RETENTION_HOURS` | `24` | Hours a fix or sample is kept: a whole number from `1` to `87600`. Read by the server only; the device commands ignore it. |
 
 The server exits with an error message when a value is invalid.
+
+## Retention
+
+The server deletes every fix and sample whose age is strictly greater than `ATALAYA_RETENTION_HOURS`, for every device, revoked ones included. The age counts from the row's `ts` (device clock), not its reception time; a row exactly at the limit, or with a `ts` in the future, is kept. Devices, their enrolment and `last_contact`, and commands are never deleted. The purge runs once at startup, before either listener serves a request, and then every hour while the server runs. A failed purge writes `atalaya-server: retention purge failed: <error>` to stderr, changes nothing, and is retried at the next purge; the server keeps serving. Deleted data cannot be recovered: back up the database before lowering the retention.
 
 ## Build, test and run
 

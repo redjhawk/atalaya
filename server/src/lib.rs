@@ -162,6 +162,7 @@ pub struct Server {
     panel: TcpListener,
     pool: SqlitePool,
     fingerprint_header: HeaderName,
+    retention: Duration,
     clock: Clock,
     purges: watch::Sender<u64>,
 }
@@ -179,6 +180,7 @@ impl Server {
             panel,
             pool,
             fingerprint_header: config.fingerprint_header.clone(),
+            retention: config.retention,
             clock: Clock::system(),
             purges: watch::channel(0).0,
         })
@@ -232,13 +234,62 @@ impl Server {
             closer.close_all().await;
         });
 
+        // Purge before either listener accepts: pending connections wait in
+        // the backlog.
+        let started = self.clock.now_ms();
+        purge_once(&self.pool, started, self.retention, &self.purges).await;
+        let purging = tokio::spawn(purge_periodically(
+            self.pool.clone(),
+            self.clock,
+            self.retention,
+            self.purges,
+            started,
+            stopped.clone(),
+        ));
+
         let device = serve(self.device, device, stopped.clone());
         let panel = serve(self.panel, panel, stopped);
         let result = tokio::try_join!(device, panel).map(|_| ());
         connections.close_all().await;
+        let _ = purging.await;
         self.pool.close().await;
         result
     }
+}
+
+/// Purges every `PURGE_INTERVAL` of the clock after the purge at `last`,
+/// until the server stops.
+async fn purge_periodically(
+    pool: SqlitePool,
+    clock: Clock,
+    retention: Duration,
+    purges: watch::Sender<u64>,
+    mut last: i64,
+    mut stopped: watch::Receiver<()>,
+) {
+    let interval = i64::try_from(retention::PURGE_INTERVAL.as_millis()).unwrap_or(i64::MAX);
+    loop {
+        tokio::select! {
+            _ = stopped.changed() => break,
+            _ = clock.sleep_until(last.saturating_add(interval)) => {}
+        }
+        let now = clock.now_ms();
+        purge_once(&pool, now, retention, &purges).await;
+        last = now;
+    }
+}
+
+/// Runs one purge; a failure is logged and left to the next purge.
+async fn purge_once(
+    pool: &SqlitePool,
+    now_ms: i64,
+    retention: Duration,
+    purges: &watch::Sender<u64>,
+) {
+    if let Err(error) = retention::purge(pool, now_ms, retention).await {
+        eprintln!("atalaya-server: retention purge failed: {error}");
+    }
+    purges.send_modify(|count| *count += 1);
 }
 
 async fn listen(port: u16) -> Result<TcpListener, StartError> {

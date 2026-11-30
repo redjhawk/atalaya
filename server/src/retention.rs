@@ -19,11 +19,28 @@ pub struct Purged {
 /// Deletes the fixes and samples whose age at `now_ms` is strictly greater
 /// than `retention`. The age counts from each row's `ts` (device clock).
 pub async fn purge(
-    _pool: &SqlitePool,
-    _now_ms: i64,
-    _retention: Duration,
+    pool: &SqlitePool,
+    now_ms: i64,
+    retention: Duration,
 ) -> Result<Purged, sqlx::Error> {
-    Err(sqlx::Error::Protocol("purge is not implemented".into()))
+    let cutoff = now_ms.saturating_sub(millis(retention));
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let fixes = sqlx::query("DELETE FROM fixes WHERE ts < ?")
+        .bind(cutoff)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    let samples = sqlx::query("DELETE FROM samples WHERE ts < ?")
+        .bind(cutoff)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    tx.commit().await?;
+    Ok(Purged { fixes, samples })
+}
+
+fn millis(duration: Duration) -> i64 {
+    i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
 }
 
 /// Time source of the purge. Cheap to clone; clones share the same time.
@@ -65,13 +82,21 @@ impl Clock {
     }
 
     pub fn advance(&self, by: Duration) {
-        let by = i64::try_from(by.as_millis()).unwrap_or(i64::MAX);
-        self.set(self.now_ms().saturating_add(by));
+        self.set(self.now_ms().saturating_add(millis(by)));
     }
 
     /// Completes once the clock reads at least `deadline_ms`.
-    pub async fn sleep_until(&self, _deadline_ms: i64) {
-        // Not implemented yet.
-        std::future::pending::<()>().await
+    pub async fn sleep_until(&self, deadline_ms: i64) {
+        match &self.0 {
+            Source::System => {
+                let wait = deadline_ms.saturating_sub(self.now_ms()).max(0);
+                tokio::time::sleep(Duration::from_millis(wait as u64)).await;
+            }
+            Source::Manual(time) => {
+                let mut receiver = time.subscribe();
+                // The sender lives as long as `self`, so waiting cannot fail.
+                let _ = receiver.wait_for(|now| *now >= deadline_ms).await;
+            }
+        }
     }
 }
