@@ -1,0 +1,5 @@
+82e6b1b0b4865bc52439976250a4db1e2f9e928cb2126e957b2815e330c0327a  apps/locator/app/src/test/java/com/jorge/locator/Fakes.kt
+7a62a4be5bc4f4359110b15b0e390ac7af0782e96c75ad7d76abf44b07edaa34  apps/locator/app/src/test/java/com/jorge/locator/location/LocatorTest.kt
+5f6d2a85e831c86d183311c675fd67bd125e74c8f2f2f4ea25a0ed6514135e89  apps/locator/app/src/test/java/com/jorge/locator/status/StatusPresenterTest.kt
+c14f387f6fa4ad9069d843af92b8a6a001b85320a58b0ed6bcaae73f6ea94e87  apps/locator/app/src/test/java/com/jorge/locator/status/StatusScreenTest.kt
+528d8e5634d49102f1609c7990e089946b703e4c425d8731a13765e130a07e92  server/rust-toolchain.toml
