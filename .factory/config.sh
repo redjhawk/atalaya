@@ -10,26 +10,28 @@ FACTORY_LABEL=ai-dev
 FACTORY_DOCS=docs                   # specifications/, use-cases/, changes/, adr/, GLOSSARY.md
 
 # ---- the project, as the agents see it ----
-# Only the server is open to the factory for now. The locator (apps/locator/) has no build yet, and the
-# agent (agent/) is a privileged Magisk module that always needs a human.
-FACTORY_STACK="Rust server in server/ (Axum on Tokio, SQLx with SQLite, serde), built as a static x86_64-unknown-linux-musl binary. Integration tests in server/tests/ run the routers in process against a temporary SQLite database."
-FACTORY_TEST_HINT="cargo fmt --check --manifest-path server/Cargo.toml; cargo clippy --manifest-path server/Cargo.toml --all-targets --locked --offline -- -D warnings; cargo test --manifest-path server/Cargo.toml --locked --offline. Always pass --manifest-path server/Cargo.toml instead of changing directory."
-FACTORY_REQUIRED_TOOLS=(cargo curl)
+# Two components are open to the factory: the server and the locator. Until the factory supports components
+# (redjhawk/customfactory#52) both share these settings, and every run checks both suites. The agent (agent/)
+# is a privileged Magisk module that always needs a human.
+FACTORY_STACK="Two components. (1) Rust server in server/ (Axum on Tokio, SQLx with SQLite, serde), built as a static x86_64-unknown-linux-musl binary. Integration tests in server/tests/ run the routers in process against a temporary SQLite database. (2) Kotlin Android app in apps/locator/ (package com.jorge.locator, one app module, Gradle with the version catalog apps/locator/gradle/libs.versions.toml, minSdk 31, reference device on Android 14). JVM unit tests in apps/locator/app/src/test/ exercise external behaviour through fakes (location source, clock, a local HTTP/WebSocket server with OkHttp MockWebServer); there is no device or emulator. A change touches only the component its issue names; issues prefixed [#2] are server, [#1] are locator."
+FACTORY_TEST_HINT="Server: cargo fmt --check --manifest-path server/Cargo.toml; cargo clippy --manifest-path server/Cargo.toml --all-targets --locked --offline -- -D warnings; cargo test --manifest-path server/Cargo.toml --locked --offline. Always pass --manifest-path server/Cargo.toml instead of changing directory. Locator: apps/locator/gradlew -p apps/locator --offline assembleDebug lintDebug testDebugUnitTest. Always pass -p apps/locator and --offline instead of changing directory."
+FACTORY_REQUIRED_TOOLS=(cargo curl java)
 
 # Paths the test author and the developer may edit. Dependency manifests (Cargo.toml, Cargo.lock) are
 # sensitive and stay with a human.
-FACTORY_CODE_PATHS=("server/src/**" "server/tests/**" "server/migrations/**" "server/static/**" "server/README.md")
+FACTORY_CODE_PATHS=("server/src/**" "server/tests/**" "server/migrations/**" "server/static/**" "server/README.md" "apps/locator/app/src/**" "apps/locator/README.md")
 # Commands they may run. Nothing else runs.
-FACTORY_CODE_COMMANDS=("Bash(cargo test:*)" "Bash(cargo check:*)" "Bash(cargo build:*)" "Bash(cargo clippy:*)" "Bash(cargo fmt:*)" "Bash(cargo run:*)")
-# Test files: locked after the TDD red gate. Tests live in server/tests/, never inside server/src/.
-FACTORY_TEST_FILE_PATTERN='^server/tests/.*\.rs$'
+FACTORY_CODE_COMMANDS=("Bash(cargo test:*)" "Bash(cargo check:*)" "Bash(cargo build:*)" "Bash(cargo clippy:*)" "Bash(cargo fmt:*)" "Bash(cargo run:*)" "Bash(apps/locator/gradlew:*)")
+# Test files: locked after the TDD red gate. Server tests live in server/tests/, never inside server/src/;
+# locator tests live in apps/locator/app/src/test/.
+FACTORY_TEST_FILE_PATTERN='^(server/tests/.*\.rs|apps/locator/app/src/test/.*\.kt)$'
 FACTORY_LOCKED_EXTRA=("server/rust-toolchain.toml")
 
 # ---- what the factory never merges on its own ----
 # AGENTS.md requires a human for privileged Magisk changes, production deployment, authentication, secret
-# handling and SOS behavior. Paths first: the privileged agent, the locator until it has its own gates, the
+# handling and SOS behavior. Paths first: the privileged agent, the locator's build and dependency files, the
 # project boundary, the manual setup guide and the runner manifests.
-FACTORY_SENSITIVE_PATTERN='^(agent/|apps/|factory/|SCOPE\.md$|docs/SETUP\.md$|docs/agents/|server/rust-toolchain\.toml$)'
+FACTORY_SENSITIVE_PATTERN='^(agent/|apps/locator/(gradle/|gradlew|gradle\.properties|settings\.gradle\.kts|build\.gradle\.kts|app/build\.gradle\.kts)|factory/|SCOPE\.md$|docs/SETUP\.md$|docs/agents/|server/rust-toolchain\.toml$)'
 # Then one-way doors. Schema migrations are hard to undo. The content pattern also catches code that touches
 # device identity, secrets or SOS, wherever it lives, so those changes wait for a human too.
 FACTORY_ONE_WAY_PATHS='(^|/)migrations/'
@@ -40,14 +42,19 @@ FACTORY_ONE_WAY_PATTERN='\b(CREATE|ALTER|DROP)[[:space:]]+(TABLE|INDEX|COLUMN|SC
 
 # ---- commands ----
 
-# Fetch the crates once, with network, so that tests and builds run offline afterwards.
-project_setup() { cargo fetch --locked --manifest-path server/Cargo.toml; }
+# Fetch the crates and the Gradle dependencies once, with network, so that tests and builds run offline
+# afterwards. The Gradle build also downloads the Android build tools and lint into the Gradle cache.
+project_setup() {
+  cargo fetch --locked --manifest-path server/Cargo.toml &&
+    apps/locator/gradlew -p apps/locator --no-daemon -q assembleDebug lintDebug testDebugUnitTest
+}
 
 # The whole suite: it must fail at the TDD red gate and pass at the green gate. Runs without credentials.
 project_tests() {
   cargo fmt --check --manifest-path server/Cargo.toml &&
     cargo clippy --manifest-path server/Cargo.toml --all-targets --locked --offline -- -D warnings &&
-    cargo test --manifest-path server/Cargo.toml --locked --offline
+    cargo test --manifest-path server/Cargo.toml --locked --offline &&
+    apps/locator/gradlew -p apps/locator --offline -q assembleDebug lintDebug testDebugUnitTest
 }
 
 # New tests must be formatted before they are locked. $1: the test files.
