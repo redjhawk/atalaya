@@ -27,3 +27,7 @@ Las posiciones y la telemetría se borran solas a las 24 horas, para guardar el 
 
 continua
 
+### redjhawk at 2026-11-30T18:16:33Z
+
+está todo en main. adelante
+
