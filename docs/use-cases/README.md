@@ -76,6 +76,13 @@ Botón «Actualizar ahora» del mapa (`docs/specifications/refresh-button/functi
 - [UC-REFRESH-001](refresh-button/UC-REFRESH-001-pedir-actualizacion-desde-el-mapa.md): pedir una actualización desde el mapa.
 - [UC-REFRESH-002](refresh-button/UC-REFRESH-002-ver-el-fix-nuevo.md): ver el fix nuevo en el mapa.
 
+## locator-status-screen
+
+Pantalla de estado del locator (`docs/specifications/locator-status-screen/functional.md`, `FR-LOCSTATUS`).
+
+- [UC-LOCSTATUS-001](locator-status-screen/UC-LOCSTATUS-001-ver-la-pantalla-de-estado.md): ver la pantalla de estado del locator.
+- [UC-LOCSTATUS-002](locator-status-screen/UC-LOCSTATUS-002-verificar-el-locator.md): verificar el locator con Gradle y la lista de comprobación manual.
+
 ## retention
 
 - [UC-RETENTION-001 Purga periódica](retention/UC-RETENTION-001-purga-periodica.md)

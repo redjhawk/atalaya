@@ -1,0 +1,18 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/StatusActivity.kt",
+    "line": 27,
+    "category": "simplify",
+    "body": "Duplicated work: onCreate calls screen.shown() + render(), and Android always calls onResume right after onCreate, which calls returnedToForeground() + render() again. Permissions are read and the view is built twice on first launch. Suggested fix: keep only the onResume path for refresh/render (or skip the first onResume), so onCreate just builds the view.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/status/StatusPresenter.kt",
+    "line": 8,
+    "category": "readability",
+    "body": "Twelve public top-level constants (VERSION_PREFIX, GRANTED, NO_DATA, ...) in package com.jorge.locator.status with generic names leak into the whole package namespace. Nothing outside this file uses them (the tests use literals). Suggested fix: make them private, or group them in a private object such as `Texts`.",
+    "axis": "standards",
+    "id": "R1-02"
+  }
+]
