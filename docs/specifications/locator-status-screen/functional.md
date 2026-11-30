@@ -16,7 +16,7 @@ concedidos y, para el alta y la conexión, unos huecos que otras issues rellenar
 ## Alcance
 
 - Pantalla de estado del locator, que se abre desde el lanzador.
-- Fuente de ubicación y reloj sustituibles en los tests de JVM.
+- Fuente de ubicación y reloj sustituibles en los tests de JVM, y conversión de una lectura en un fix.
 - `apps/locator/README.md`: cómo ejecutar los tests y esqueleto de la lista de comprobación manual.
 
 ## Exclusiones
@@ -55,8 +55,17 @@ concedidos y, para el alta y la conexión, unos huecos que otras issues rellenar
   la pantalla presenta "concedido" o "no concedido" para ese permiso, y "sin datos" para último fix, último envío y
   conexión de comandos; sin device ni emulador.
 
-El test con fuente de ubicación simulada y reloj inyectado que pide la issue depende de la pregunta abierta 1
-(`questions.md`).
+- **FR-LOCSTATUS-012**: Dada una lectura de la fuente de ubicación (`lat`, `lon`, `acc`, `prov`), el locator produce
+  un fix con esos mismos `lat`, `lon`, `acc` y `prov`, sin cambiarlos, y con `ts` igual a la hora del reloj en ese
+  momento, en milisegundos desde la época Unix (el mismo formato que `ts` en el lote). El `ts` sale siempre del
+  reloj, nunca de la lectura.
+- **FR-LOCSTATUS-013**: FR-LOCSTATUS-012 se prueba en la JVM con una fuente de ubicación simulada y un reloj
+  inyectado fijado a una hora de ejemplo: el test comprueba los cinco campos del fix producido, termina sin esperar
+  tiempo real y no necesita device ni emulador. Las coordenadas del test son ficticias.
+
+El plazo para obtener un fix y la alternativa sin GPS quedan fuera de esta issue (#26). El fix producido no se
+muestra en la pantalla ni se envía al server en esta issue: el último fix sigue mostrando "sin datos"
+(FR-LOCSTATUS-006).
 
 ## Documentación
 
@@ -82,7 +91,7 @@ No hay estados de carga ni de error: todos los datos son locales y se leen al in
 ## Criterios de aceptación
 
 1. El proyecto compila y pasa lint con Gradle (`assembleDebug lintDebug`).
-2. Los tests de JVM (`testDebugUnitTest`) pasan, e incluyen el de FR-LOCSTATUS-009.
+2. Los tests de JVM (`testDebugUnitTest`) pasan, e incluyen los de FR-LOCSTATUS-009 y FR-LOCSTATUS-013.
 3. La pantalla muestra nombre y versión de la app, los tres permisos con "concedido" / "no concedido" y "sin datos"
    en último fix, último envío y conexión de comandos, en español.
 4. Volver a la pantalla tras cambiar un permiso muestra su estado nuevo.

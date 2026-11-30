@@ -39,3 +39,7 @@ Respuestas a las preguntas:
 6. La CI ya está cubierta por #61; esta issue no necesita tocarla.
 
 
+### redjhawk at 2026-11-30T22:50:33Z
+
+(c) Conversión simple: dada una lectura de la fuente simulada, sale un fix con sus campos (`lat`, `lon`, `acc`, `prov`) y `ts` tomado del reloj inyectado. El plazo y la alternativa sin GPS quedan para #26.
+

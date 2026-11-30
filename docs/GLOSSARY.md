@@ -11,6 +11,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   permisos y datos de alta y conexión. No es el **estado del device** del panel. Evitar *dashboard*, *home*.
 - **fuente de ubicación** (*location source*): de donde el locator obtiene las lecturas de ubicación; sustituible por
   un fake en los tests. Evitar *proveedor* (eso es `prov`), *GPS* a secas.
+- **lectura** (*reading*): lo que devuelve la fuente de ubicación (`lat`, `lon`, `acc`, `prov`); el locator la
+  convierte en un fix poniéndole el `ts` del reloj. Evitar *muestra* (eso es batería y red), *posición*.
+- **reloj** (*clock*): de donde el locator toma la hora; sustituible en los tests para no esperar tiempo real.
 - **atalaya-agent** (*agente*, *agent*): proceso root (módulo Magisk). Ejecutor privilegiado (`pm`, `dumpsys`
   root, systemize), persistencia (mantiene vivo el locator) y escucha del botón lateral (SOS).
 - **atalaya-server** (*server*): servidor Rust (Axum) + SQLite. Recibe telemetría, persiste, sirve el
