@@ -193,3 +193,236 @@ Otros frenos:
 
 Poner la etiqueta `ai-dev` a una issue escrita por el propietario. Un comentario del propietario en
 esa issue reanuda un run que se paró a preguntar.
+
+## 3. Comprobar el Keystore del XCover 5 (issue #10)
+
+Comprueba que una clave generada en Android Keystore queda en hardware aunque Knox esté quemado, de lo que
+depende el mTLS del ADR 0003. Hace falta el móvil físico con la depuración USB activada.
+
+### 3.1 Herramientas
+
+En el equipo que compila (Debian):
+
+1. JDK, no solo el JRE: `sudo apt install openjdk-21-jdk-headless`. Comprobar con `javac -version`.
+2. Command-line tools del Android SDK, de https://developer.android.com/studio#command-line-tools-only,
+   descomprimidas para que exista `$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager`.
+3. Variables, en `~/.bashrc`:
+   ```sh
+   export ANDROID_HOME=$HOME/src/androidSdk
+   export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH
+   ```
+4. Plataforma y build-tools (el aviso de que `sdkmanager` está obsoleto no impide usarlo):
+   ```sh
+   sdkmanager --licenses
+   sdkmanager "platforms;android-35" "build-tools;35.0.0"
+   ```
+5. Gradle 8.10.2 (binary-only, de https://gradle.org/releases/), solo para generar el wrapper.
+
+### 3.2 Comprobación sin app
+
+```sh
+adb shell pm list features | grep -i keystore
+```
+
+Debe aparecer `android.hardware.hardware_keystore`. Si no aparece, hay que replantear el ADR 0003.
+
+### 3.3 App de prueba
+
+Una app desechable, fuera del repositorio (por ejemplo en `~/src/keystore-probe`), con estos ficheros.
+
+`settings.gradle.kts`:
+
+```kotlin
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositories { google(); mavenCentral() }
+}
+rootProject.name = "keystore-probe"
+include(":app")
+```
+
+`build.gradle.kts`:
+
+```kotlin
+plugins {
+    id("com.android.application") version "8.7.3" apply false
+    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+}
+```
+
+`gradle.properties`:
+
+```properties
+android.useAndroidX=true
+org.gradle.jvmargs=-Xmx2g
+```
+
+`app/build.gradle.kts`:
+
+```kotlin
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "probe.keystore"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "probe.keystore"
+        minSdk = 30
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1"
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}
+```
+
+`app/src/main/AndroidManifest.xml`:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="Keystore probe">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
+```
+
+`app/src/main/java/probe/keystore/MainActivity.kt`:
+
+```kotlin
+package probe.keystore
+
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyInfo
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.util.Log
+import android.widget.ScrollView
+import android.widget.TextView
+import java.security.KeyFactory
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.Signature
+
+/** Generates an EC key in AndroidKeyStore, reports where it lives, signs with it and dumps the attestation chain. */
+class MainActivity : Activity() {
+    private val out = StringBuilder()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        runCatching { probe() }.onFailure { report("ERROR: $it") }
+        setContentView(ScrollView(this).apply {
+            addView(TextView(this@MainActivity).apply { text = out; setPadding(32, 32, 32, 32); setTextIsSelectable(true) })
+        })
+    }
+
+    private fun report(line: String) {
+        Log.i(TAG, line)
+        out.appendLine(line)
+    }
+
+    private fun probe() {
+        report("Device: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        val pm = packageManager
+        report("feature hardware_keystore: ${pm.hasSystemFeature(PackageManager.FEATURE_HARDWARE_KEYSTORE)}")
+        report("feature strongbox_keystore: ${pm.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)}")
+
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        ks.deleteEntry(ALIAS)
+        val kpg = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
+        kpg.initialize(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_SIGN)
+                .setDigests(KeyProperties.DIGEST_SHA256)
+                .setAttestationChallenge("atalaya-probe".toByteArray())
+                .build()
+        )
+        val kp = kpg.generateKeyPair()
+
+        val info = KeyFactory.getInstance(kp.private.algorithm, "AndroidKeyStore")
+            .getKeySpec(kp.private, KeyInfo::class.java)
+        if (Build.VERSION.SDK_INT >= 31) {
+            val level = when (info.securityLevel) {
+                KeyProperties.SECURITY_LEVEL_SOFTWARE -> "SOFTWARE"
+                KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT -> "TRUSTED_ENVIRONMENT"
+                KeyProperties.SECURITY_LEVEL_STRONGBOX -> "STRONGBOX"
+                else -> "UNKNOWN (${info.securityLevel})"
+            }
+            report("securityLevel: $level")
+        } else {
+            @Suppress("DEPRECATION")
+            report("isInsideSecureHardware: ${info.isInsideSecureHardware} (API < 31, no securityLevel)")
+        }
+
+        val data = "hola atalaya".toByteArray()
+        val sig = Signature.getInstance("SHA256withECDSA").run { initSign(kp.private); update(data); sign() }
+        val ok = Signature.getInstance("SHA256withECDSA").run { initVerify(kp.public); update(data); verify(sig) }
+        report("signature: ${sig.size} bytes, verifies: $ok")
+
+        val chain = ks.getCertificateChain(ALIAS)
+        report("attestation chain: ${chain.size} certificates (PEM in logcat, tag $TAG-chain)")
+        chain.forEachIndexed { i, cert ->
+            val pem = "-----BEGIN CERTIFICATE-----\n" +
+                Base64.encodeToString(cert.encoded, Base64.DEFAULT) + "-----END CERTIFICATE-----"
+            pem.lines().forEach { Log.i("$TAG-chain", "[$i] $it") }
+        }
+        report("DONE")
+    }
+
+    companion object {
+        const val TAG = "probe"
+        const val ALIAS = "atalaya-probe"
+    }
+}
+```
+
+### 3.4 Compilar y ejecutar
+
+```sh
+cd ~/src/keystore-probe
+~/src/gradle-8.10.2/bin/gradle wrapper --gradle-version 8.10.2
+echo "sdk.dir=$ANDROID_HOME" > local.properties
+./gradlew installDebug
+```
+
+Abrir «Keystore probe» en el móvil y leer el resultado en pantalla o con `adb logcat -s probe`. La cadena de
+atestación sale en PEM con `adb logcat -d -s probe-chain`, por si se quiere pasar por un parser de atestación.
+Al terminar: `adb uninstall probe.keystore`.
+
+Resultado esperado:
+
+- `feature hardware_keystore: true`.
+- `securityLevel: TRUSTED_ENVIRONMENT` o `STRONGBOX`. Con `SOFTWARE`, el mTLS sigue siendo viable, pero root
+  podría copiar la clave, y hay que anotarlo en el ADR 0003.
+- `signature: … verifies: true`.
+
+### 3.5 Resultado
+
+Comprobado el 2026-11-30 en el SM-G525F (Android 14, Knox quemado):
+
+```text
+feature hardware_keystore: true
+feature strongbox_keystore: false
+securityLevel: TRUSTED_ENVIRONMENT
+signature: 72 bytes, verifies: true
+attestation chain: 4 certificates
+```
+
+Anotado en el ADR 0003 y en la casilla de prerrequisitos del README.
