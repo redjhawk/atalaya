@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use axum::http::HeaderName;
 
@@ -9,6 +10,7 @@ pub const DEVICE_PORT: &str = "ATALAYA_DEVICE_PORT";
 pub const PANEL_PORT: &str = "ATALAYA_PANEL_PORT";
 pub const DATABASE_PATH: &str = "ATALAYA_DATABASE_PATH";
 pub const FINGERPRINT_HEADER: &str = "ATALAYA_FINGERPRINT_HEADER";
+pub const RETENTION_HOURS: &str = "ATALAYA_RETENTION_HOURS";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -21,6 +23,8 @@ pub struct Config {
     /// Request header in which the edge forwards the client certificate
     /// fingerprint (ADR 0003).
     pub fingerprint_header: HeaderName,
+    /// Age after which fixes and samples are purged.
+    pub retention: Duration,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +40,9 @@ pub enum ConfigError {
     /// fingerprint header is only trusted on the device one.
     SharedPort {
         port: u16,
+    },
+    InvalidRetention {
+        value: String,
     },
 }
 
@@ -55,6 +62,12 @@ impl fmt::Display for ConfigError {
                 write!(
                     f,
                     "{DEVICE_PORT} and {PANEL_PORT} must differ, both are {port}"
+                )
+            }
+            Self::InvalidRetention { value } => {
+                write!(
+                    f,
+                    "{RETENTION_HOURS} must be a whole number of hours from 1 to 87600, got {value:?}"
                 )
             }
         }
@@ -86,12 +99,33 @@ impl Config {
         let fingerprint_header = HeaderName::try_from(header.as_str())
             .map_err(|_| ConfigError::InvalidHeaderName { value: header })?;
 
+        let retention = retention(&lookup)?;
+
         Ok(Self {
             device_port,
             panel_port,
             database_path,
             fingerprint_header,
+            retention,
         })
+    }
+}
+
+/// Longest accepted retention: ten years of hours.
+const MAX_RETENTION_HOURS: u32 = 87_600;
+
+fn retention(lookup: &impl Fn(&str) -> Option<String>) -> Result<Duration, ConfigError> {
+    let Some(value) = lookup(RETENTION_HOURS) else {
+        return Ok(Duration::from_secs(24 * 3600));
+    };
+    // `str::parse` alone would accept a leading `+`.
+    let hours = Some(&value)
+        .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|v| v.parse::<u32>().ok())
+        .filter(|hours| (1..=MAX_RETENTION_HOURS).contains(hours));
+    match hours {
+        Some(hours) => Ok(Duration::from_secs(u64::from(hours) * 3600)),
+        None => Err(ConfigError::InvalidRetention { value }),
     }
 }
 

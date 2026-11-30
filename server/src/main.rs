@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 use atalaya_server::cli::{self, Command, DeviceCommand};
-use atalaya_server::{Config, Server};
+use atalaya_server::{Config, Server, config};
 
 /// Exit code of a call whose arguments are wrong: usage or input rules.
 const USAGE_ERROR: u8 = 2;
@@ -36,7 +36,13 @@ fn report(error: &dyn std::error::Error) {
 }
 
 async fn device(command: DeviceCommand) -> Result<(), Box<dyn std::error::Error>> {
-    let config = Config::from_env()?;
+    // Device commands never purge, so the retention is neither read nor
+    // validated.
+    let config = Config::from_lookup(|name| {
+        (name != config::RETENTION_HOURS)
+            .then(|| std::env::var(name).ok())
+            .flatten()
+    })?;
     let line = cli::run(command, &config).await?;
     println!("{line}");
     Ok(())

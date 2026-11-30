@@ -75,3 +75,10 @@ Botón «Actualizar ahora» del mapa (`docs/specifications/refresh-button/functi
 
 - [UC-REFRESH-001](refresh-button/UC-REFRESH-001-pedir-actualizacion-desde-el-mapa.md): pedir una actualización desde el mapa.
 - [UC-REFRESH-002](refresh-button/UC-REFRESH-002-ver-el-fix-nuevo.md): ver el fix nuevo en el mapa.
+
+## retention
+
+- [UC-RETENTION-001 Purga periódica](retention/UC-RETENTION-001-purga-periodica.md)
+- [UC-RETENTION-002 Purga al arrancar](retention/UC-RETENTION-002-purga-al-arrancar.md)
+- [UC-RETENTION-003 Configurar la retención](retention/UC-RETENTION-003-configurar-la-retencion.md)
+- [UC-RETENTION-004 Reenvío de datos antiguos](retention/UC-RETENTION-004-reenvio-de-datos-antiguos.md)

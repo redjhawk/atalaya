@@ -8,3 +8,4 @@
 - [device-status](specifications/device-status/functional.md): estado del device en el panel junto al mapa: batería, red y última vez visto (`FR-STATUS`).
 - [command-websocket](specifications/command-websocket/functional.md): conexión de comandos por WebSocket; envío inmediato de comandos al device conectado, envío al reconectar y ack por la conexión (`FR-WS`).
 - [refresh-button](specifications/refresh-button/functional.md): botón «Actualizar ahora» del mapa; indica si la petición se envió o quedó pendiente y muestra el fix nuevo al llegar (`FR-REFRESH`).
+- [retention](specifications/retention/functional.md): retención de 24 horas configurable; purga de fixes y muestras al arrancar y cada hora, sin tocar alta, último contacto ni comandos (`FR-RETENTION`).

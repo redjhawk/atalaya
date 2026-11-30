@@ -24,6 +24,10 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   server lo usa para no guardar dos veces un reenvío. Evitar: *ID de mensaje*, *clave de idempotencia*.
 - **lote** (*batch*): cuerpo de un `POST /telemetry/{device}` con varios fixes y muestras. Evitar: *paquete*,
   *bulk*.
+- **retención** (*retention*): tiempo que el server conserva un fix o una muestra, contado desde su `ts`; por defecto
+  24 horas. Evitar: *caducidad*, *TTL*, *expiración*.
+- **purga** (*purge*): borrado, por el server, de los fixes y las muestras que superan la retención. Evitar:
+  *limpieza*, *cleanup*, *GC*.
 - **track / traza**: secuencia ordenada de fixes que dibuja el recorrido.
 - **estado del device** (*device status*): último contacto y última muestra (batería y red) de un device, como los
   muestra el panel junto al mapa. El último contacto se guarda aparte de los fixes. Evitar *salud*, *health*,

@@ -17,6 +17,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use atalaya_server::retention::Clock;
 use atalaya_server::{
     Config, KeepAlive, Routers, Server, device_router, open_database, panel_router, routers,
 };
@@ -338,19 +339,18 @@ impl Cli {
             .spawn()
             .expect("the atalaya-server binary starts");
         let stderr = child.stderr.take().unwrap();
-        let (first, line) = mpsc::channel();
+        let (sender, lines) = mpsc::channel();
         // Keeps draining stderr so the server never writes to a closed pipe.
         std::thread::spawn(move || {
-            let mut lines = BufReader::new(stderr).lines();
-            if let Some(Ok(text)) = lines.next() {
-                let _ = first.send(text);
+            for text in BufReader::new(stderr).lines().map_while(Result::ok) {
+                let _ = sender.send(text);
             }
-            for _ in lines {}
         });
-        let started = line.recv_timeout(DEADLINE);
+        let started = lines.recv_timeout(DEADLINE);
         ServerProcess {
             child: Some(child),
             start_line: started.ok(),
+            lines,
         }
     }
 }
@@ -391,6 +391,8 @@ pub struct ServerProcess {
     child: Option<Child>,
     /// The first stderr line, `None` when it did not come within `DEADLINE`.
     pub start_line: Option<String>,
+    /// The stderr lines after the start line, as the server writes them.
+    lines: mpsc::Receiver<String>,
 }
 
 impl Drop for ServerProcess {
@@ -413,6 +415,19 @@ impl ServerProcess {
     /// Sends `SIGINT`, as Ctrl-C does; otherwise as `terminate`.
     pub fn interrupt(self) -> Option<i32> {
         self.stop_with("INT")
+    }
+
+    /// The first stderr line after the start line that contains every one of
+    /// `texts`; `None` when none comes within `DEADLINE`.
+    pub fn stderr_line_with(&self, texts: &[&str]) -> Option<String> {
+        let deadline = Instant::now() + DEADLINE;
+        loop {
+            let wait = deadline.saturating_duration_since(Instant::now());
+            let line = self.lines.recv_timeout(wait).ok()?;
+            if texts.iter().all(|text| line.contains(text)) {
+                return Some(line);
+            }
+        }
     }
 
     fn stop_with(mut self, name: &str) -> Option<i32> {
@@ -877,6 +892,39 @@ impl RunningServer {
         }
     }
 
+    /// A server on `database` with the extra variables `vars` and the purge
+    /// clock `clock`, and the count of its finished purges.
+    pub async fn start_with(
+        database: &Path,
+        vars: &[(&str, &str)],
+        clock: Clock,
+    ) -> (Self, tokio::sync::watch::Receiver<u64>) {
+        let database = database.display().to_string();
+        let config = Config::from_lookup(|name| match name {
+            "ATALAYA_DEVICE_PORT" | "ATALAYA_PANEL_PORT" => Some("0".into()),
+            "ATALAYA_DATABASE_PATH" => Some(database.clone()),
+            _ => vars
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.to_string()),
+        })
+        .unwrap();
+        let server = Server::bind(&config).await.unwrap().with_clock(clock);
+        let purges = server.purges();
+        let (device, panel) = (server.device_addr(), server.panel_addr());
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let running = tokio::spawn(server.run(async {
+            let _ = stopped.await;
+        }));
+        let server = Self {
+            device,
+            panel,
+            stop,
+            running,
+        };
+        (server, purges)
+    }
+
     pub async fn stop(self) {
         self.stop.send(()).unwrap();
         self.running.await.unwrap().unwrap();
@@ -1249,6 +1297,87 @@ impl Setup {
     pub async fn remove_send_fault(&self) {
         self.db.execute("DROP TRIGGER fail_send;").await;
     }
+}
+
+// ---------------------------------------------------------------------------
+// Retention (#18)
+// ---------------------------------------------------------------------------
+
+/// `T` of the retention cases: 2026-01-10T12:00:00Z in Unix ms.
+pub const T: i64 = 1_768_046_400_000;
+/// One hour in ms.
+pub const H: i64 = 3_600_000;
+/// One minute in ms.
+pub const M: i64 = 60_000;
+
+/// The trigger that makes every delete of fixes fail: a fault injected in
+/// the test database only. It is inert for migrations and inserts.
+pub const DELETE_FAULT: &str = "CREATE TRIGGER fail_purge BEFORE DELETE ON fixes \
+     BEGIN SELECT RAISE(ABORT, 'purge fault'); END;";
+
+/// Removes `DELETE_FAULT`.
+pub const REMOVE_DELETE_FAULT: &str = "DROP TRIGGER fail_purge;";
+
+/// `F1` with another `id` and `ts`.
+pub fn fix_at(id: &str, ts: i64) -> Value {
+    set(fix(id), "ts", Value::from(ts))
+}
+
+/// `S1` with another `id`, `ts` and battery level.
+pub fn sample_at(id: &str, ts: i64, level: i64) -> Value {
+    set(
+        set(sample(id), "ts", Value::from(ts)),
+        "battery.level",
+        Value::from(level),
+    )
+}
+
+/// The path of the range query of `device` over `[from, to)`.
+pub fn range_path(device: &str, from: i64, to: i64) -> String {
+    format!("/locations/{device}?from={from}&to={to}")
+}
+
+/// The `ts` of every fix of a range body, in body order; empty when the
+/// body has no `fixes` array.
+pub fn fix_ts(body: &Value) -> Vec<i64> {
+    body["fixes"]
+        .as_array()
+        .map(|fixes| {
+            fixes
+                .iter()
+                .map(|fix| fix["ts"].as_i64().unwrap_or_default())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The range query on a panel router; `None` unless it answers 200.
+pub async fn range_ts(panel: &Router, device: &str, from: i64, to: i64) -> Option<Vec<i64>> {
+    let reply = reply(panel, get(&range_path(device, from, to), &[])).await;
+    (reply.status == StatusCode::OK).then(|| fix_ts(&reply.json()))
+}
+
+/// A `GET` over TCP; the status line and the body as JSON (a JSON string
+/// holding the text when it is not JSON).
+pub async fn get_over_tcp(
+    addr: SocketAddr,
+    path: &str,
+    headers: &[(&str, &str)],
+) -> (String, Value) {
+    let (status, body) = exchange_over_tcp(addr, "GET", path, headers, "").await;
+    let value = serde_json::from_slice(&body)
+        .unwrap_or_else(|_| Value::String(String::from_utf8_lossy(&body).into_owned()));
+    (status, value)
+}
+
+/// Returns once `purges` reports at least `count` finished purges; fails
+/// the test when that does not happen within `DEADLINE`.
+pub async fn until_purges(purges: &mut tokio::sync::watch::Receiver<u64>, count: u64) {
+    let finished = tokio::time::timeout(DEADLINE, purges.wait_for(|n| *n >= count)).await;
+    assert!(
+        matches!(finished, Ok(Ok(_))),
+        "purge {count} must finish within {DEADLINE:?}"
+    );
 }
 
 /// The status and `status` field of a refresh, e.g. `(201, "sent")`.
