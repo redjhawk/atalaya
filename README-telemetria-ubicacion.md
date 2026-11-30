@@ -137,14 +137,16 @@ una app, no desinstalable por el usuario). **Ya no es el hub de red** (eso es la
   la whitelist de batería; mantener la app/el agente systemizados (anti-desinstalación).
 - **Botón SOS:** escuchar el botón lateral XCover con `getevent` y disparar el SOS (ver §2.5).
 - **Telemetría root-only:** lo poco que la app no alcanza (`getenforce`, integridad root/adb) se lo
-  pasa a la app o lo envía el agente directamente.
+  pasa a la app, que es quien lo envía.
 
 **Reparto de red (quién habla con el servidor)**
 - **La app** mantiene el **WebSocket** y hace los `POST` de telemetría/ubicación; también lleva la
   **cola offline (store-and-forward)** —IDs generados en cliente para no duplicar tras un ack
   perdido— y la **lógica WiFi/datos** (lo pesado solo en WiFi; fuera, solo ubicación/heartbeat).
-- **El agente** solo usa red para casos puntuales (p. ej. avisar de que la app estaba caída). Puede
-  llevar un `curl` estático empaquetado para eso.
+- **El agente no habla con el servidor.** La API exige mTLS (ADR 0003) y la clave del certificado
+  vive en el Android Keystore de la app: un script no puede usarla, ni siquiera con root. Lo que el
+  agente necesite enviar se lo pasa a la app. Si la app está caída, el agente la reinicia; y si no
+  vuelve, el servidor lo detecta por el silencio del device.
 
 **Disparo de ubicación (fallback por shell)**
 Normalmente el one-shot llega por WS a la app. Como alternativa/arranque, el agente puede forzarlo:
@@ -156,7 +158,6 @@ cat /data/data/com.jorge.locator/files/last.json   # caché local del último fi
 
 **Dependencias en el móvil**
 - `getevent`/`toybox` (incluido en Android) para el botón; `busybox` de Magisk para utilidades.
-- Opcional: `curl` estático si el agente necesita enviar algo por su cuenta.
 
 ### 2.3 Servidor (Rust + SQLite)
 
