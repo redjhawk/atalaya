@@ -1,0 +1,66 @@
+[
+  {
+    "file": "server/src/retention.rs",
+    "line": 69,
+    "category": "simplify",
+    "body": "Duplicated code: `Clock::now_ms` for `Source::System` re-implements `identity::now_ms` (server/src/identity.rs:123), and with a truncating `as i64` cast where the existing helper saturates with `i64::try_from(..).unwrap_or(i64::MAX)`. Fix: call `crate::identity::now_ms()` here (or move that helper into `retention` and use it in both places).",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/lib.rs",
+    "line": 270,
+    "category": "simplify",
+    "body": "Duplicated code: `i64::try_from(retention::PURGE_INTERVAL.as_millis()).unwrap_or(i64::MAX)` repeats the private `retention::millis` helper (retention.rs:43). Fix: make `millis` `pub(crate)` and call it, or expose the interval in ms from `retention`.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/retention.rs",
+    "line": 93,
+    "category": "readability",
+    "body": "`wait as u64` after `.max(0)` is a bare cast while the rest of the module uses checked conversions. Fix: `u64::try_from(wait).unwrap_or_default()` for consistency.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/src/retention.rs",
+    "line": 61,
+    "category": "simplify",
+    "body": "Speculative generality / refused bequest: `Clock::manual`, `set` and `advance` exist only for tests yet are public production API, and `set` panics on the system variant. Consider keeping the manual clock surface minimal (e.g. a single documented test seam) and making `set` unreachable for `System` by construction (a separate `ManualClock` handle returned by `Clock::manual`) instead of a runtime panic.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "server/src/main.rs",
+    "line": 42,
+    "category": "readability",
+    "body": "Feature envy / divergent change: `main` reaches into `config::RETENTION_HOURS` to filter the environment so `Config` skips validation for device commands. Knowledge about which command needs which variable leaks into main and will grow with each new server-only variable. Fix: give `Config` a named constructor for CLI use (e.g. `Config::for_cli_from_env`) or make retention parsing lazy, keeping the rule in `config.rs`.",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "server/src/config.rs",
+    "line": 119,
+    "category": "nit",
+    "body": "Mysterious number: the default `24 * 3600` sits inline while the maximum got a named constant `MAX_RETENTION_HOURS`. Fix: add `DEFAULT_RETENTION_HOURS: u32 = 24` next to it and build the Duration from it.",
+    "axis": "standards",
+    "id": "R1-06"
+  },
+  {
+    "file": "server/tests/retention.rs",
+    "line": 15,
+    "category": "readability",
+    "body": "Mysterious literals: `T_MINUS_48H = 1_767_873_600_000` (and T_PLUS_1H, T_MINUS_30H, T_MINUS_1H, WIDE, plus the same constant again in retention_server.rs:14) are hand-computed epochs while `common` already exports `T`, `H`, `M`. Fix: `const T_MINUS_48H: i64 = T - 48 * H;` etc., and define shared ones once in `common`.",
+    "axis": "standards",
+    "id": "R1-07"
+  },
+  {
+    "file": "server/tests/retention_readme.rs",
+    "line": 22,
+    "category": "test",
+    "body": "factory-testing-rules: a test that checks the absence of the word `forever` in the README is coupled to wording, not behaviour; it passes for any rewording and fails for unrelated uses of the word. The sibling test checking for `24` is near-tautological (any README containing the digits passes). Fix: assert on the specific documented row of the environment table (variable, default, range) or drop the negative-word test.",
+    "axis": "standards",
+    "id": "R1-08"
+  }
+]
