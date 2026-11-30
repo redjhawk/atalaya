@@ -1,0 +1,11 @@
+{"steps":[
+{"step":"Default retention 1: operator starts server without retention configured","status":"pass","observed":"Server running; log shows device API on 8080 and panel on 8081, no retention option set."},
+{"step":"Default retention 2: device sends batch with fix+sample from 30 h ago and fix+sample from 1 h ago","status":"pass","observed":"200 {\"fixes\":[\"vf-old\",\"vf-new\"],\"samples\":[\"vs-old\",\"vs-new\"]}"},
+{"step":"Default retention 3: panel map today shows 1 h fix, previous day shows 30 h fix, status shows 1 h sample and last seen now","status":"pass","observed":"GET /locations for the last 24 h returned only the 1 h fix; the previous 24 h window returned the 30 h fix; /status returned the 1 h sample and last_contact equal to the reception time; /map returned 200."},
+{"step":"Default retention 4: operator stops and restarts server with same configuration","status":"fail","observed":"Not executable: this stage may only drive the server over HTTP and must not run the server binary, so it cannot restart the server."},
+{"step":"Default retention 5: after reload, today still shows 1 h fix, previous day empty, status unchanged","status":"fail","observed":"Not verified because the restart could not be done. Before any restart the 30 h fix is still stored, which is expected: the purge only runs at startup."},
+{"step":"Configured retention 1-4: start with 2 h retention, send fixes from 3 h and 1 h ago, restart, map shows only 1 h fix","status":"fail","observed":"Not executable: the stage cannot start or restart the server with a retention setting."}
+],"findings":[
+{"blocking":false,"body":"The startup purge (both the default 24 h and a configured retention) could not be checked on the live system: the verifier cannot restart the server or pass it configuration. Only the steps before the restart were checked, and they pass (ingestion, map ranges, status). The purge-at-startup behaviour relies only on the automated tests in server/tests/. Before merging, a human should restart the server once to confirm that fixes and samples older than the retention disappear and that the latest sample and last contact stay."},
+{"blocking":false,"body":"No errors in the system log; it only shows enrollment and server startup."}
+]}
