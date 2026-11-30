@@ -1,0 +1,16 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Rendering twice on first launch is redundant but idempotent: it reads permissions and rebuilds the same view, with no wrong output.",
+    "followup": "note",
+    "todo": "**Problem:** `StatusActivity.onCreate` calls `screen.shown()` + `render()`, and `onResume` runs right after it and calls `returnedToForeground()` + `render()`, so the first launch does the work twice.\n\n**Suggested work:** refresh and render only in `onResume`, and let `onCreate` just build the view.\n\n**Where:** `apps/locator/app/src/main/java/com/jorge/locator/StatusActivity.kt:27`"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Naming and visibility only: the constants are unused outside the file and cause no bug.",
+    "followup": "note",
+    "todo": "**Problem:** `StatusPresenter.kt` has twelve public top-level text constants (`VERSION_PREFIX`, `GRANTED`, `NO_DATA`, ...) that pollute the `com.jorge.locator.status` package.\n\n**Suggested work:** make them `private` or group them in a private `object Texts`.\n\n**Where:** `apps/locator/app/src/main/java/com/jorge/locator/status/StatusPresenter.kt:8`"
+  }
+]
