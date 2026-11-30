@@ -1,6 +1,9 @@
 package com.jorge.locator.location
 
+/** Turns a reading of the location source into a fix, timed by the injected clock. */
 class Locator(private val source: LocationSource, private val clock: Clock) {
-    // Stub: implemented in the development stage of #25.
-    suspend fun fix(): Fix = Fix(0.0, 0.0, 0.0, 0L, "")
+    suspend fun fix(): Fix {
+        val reading = source.read()
+        return Fix(lat = reading.lat, lon = reading.lon, acc = reading.acc, ts = clock.nowMs(), prov = reading.prov)
+    }
 }
