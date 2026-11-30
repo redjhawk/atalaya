@@ -9,7 +9,7 @@ Accepted
 Prerequisites:
 
 - **Cloudflare, verified on 2026-11-27** with a test certificate and hostname: a client certificate from the Cloudflare-managed CA can be issued, mTLS can be enforced on a hostname, the origin receives the certificate SHA-256 fingerprint and it matches the certificate, and a revoked certificate is blocked at the edge. Server implementation is unblocked.
-- **Hardware-backed Keystore on the XCover 5: not verified yet.** It blocks certificate enrolment in the locator, not the server.
+- **Hardware-backed Keystore on the XCover 5, verified on 2026-11-30** on the reference device (SM-G525F, Android 14, Knox tripped) with a throwaway probe app: the system declares `android.hardware.hardware_keystore` (no StrongBox), an EC key generated in `AndroidKeyStore` reports security level `TRUSTED_ENVIRONMENT`, a SHA256withECDSA signature with it verifies, and the key comes with a 4-certificate attestation chain. Certificate enrolment in the locator is unblocked.
 
 ## Context
 
@@ -43,7 +43,7 @@ No self-service enrolment endpoint exists. Adding one is deferred until more tha
 
 - No reusable secret travels with requests, and unauthenticated traffic is dropped at the edge before it reaches the server.
 - Cloudflare still sees request contents in clear text. This is not end-to-end mTLS to Axum; that would require exposing the origin directly or a paid TCP passthrough, both rejected.
-- Root on the device can use the key but cannot extract it if the Keystore is hardware-backed. Whether it still is on the XCover 5 with Knox tripped must be verified on the device.
+- Root on the device can use the key but cannot extract it: on the XCover 5 the key lives in the TEE (`TRUSTED_ENVIRONMENT`) even with Knox tripped. There is no StrongBox, so the key is protected by the TEE, not by a separate secure element.
 - An expired or wrongly revoked certificate silences the device, including SOS. The certificate gets a long validity, the server tracks its expiry date and warns ahead of it, and silence detection remains the safety net.
 - Replacing the device, or rotating the certificate, means repeating the enrolment by hand.
 - The edge rule must block both an unverified and a revoked certificate; a revoked certificate is not caught by the verification check alone.
