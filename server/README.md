@@ -343,3 +343,41 @@ The server stops cleanly on Ctrl-C or `SIGTERM`.
 ## Tests
 
 Tests exercise public behavior at the HTTP boundary and the command line: the routers run in process against a temporary SQLite database, the CLI runs as a child process on the same file, and the end-to-end cases run the whole server over TCP. Shared helpers are in `tests/common/mod.rs`. The map page tests (`tests/map_browser.rs`) drive a headless Chromium through its DevTools pipe (`tests/browser/mod.rs`), in the `Europe/Madrid` time zone with a fixed clock and no external network: they need `chromium` or `google-chrome` on `PATH`, or `ATALAYA_TEST_BROWSER` set to the browser binary, and fail without one. Schema changes go in `migrations/` as `<version>_<name>.sql` files and are applied on startup.
+
+## Production deployment on the T310
+
+The T310 deployment is manual and requires human review. The server binary is copied to
+`/opt/atalaya/bin/atalaya-server`, its SQLite file is kept in `/var/lib/atalaya/atalaya.db`, and both listeners
+must remain bound to loopback only:
+
+- `ATALAYA_DEVICE_PORT=8080`: API and WebSocket hostname protected by mTLS at Cloudflare.
+- `ATALAYA_PANEL_PORT=8081`: panel hostname protected by Cloudflare Access login.
+
+A systemd unit must set `Restart=always`, run as a dedicated user, and use
+`/var/lib/atalaya/atalaya.db`. The tunnel routes one hostname to each loopback listener; it must not expose
+any listener directly on the network. A complete checklist and a `cloudflared` example with obviously fake
+hostnames are in `docs/SETUP.md`, section 4.
+
+Enrol a device manually after the certificate is issued:
+
+```sh
+sudo -u atalaya env ATALAYA_DATABASE_PATH=/var/lib/atalaya/atalaya.db \
+  /opt/atalaya/bin/atalaya-server device add phone-1 "Móvil de prueba" \
+  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+sudo -u atalaya env ATALAYA_DATABASE_PATH=/var/lib/atalaya/atalaya.db \
+  /opt/atalaya/bin/atalaya-server device set-fingerprint phone-1 \
+  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+```
+
+The values above are fake. Use the certificate's lowercase SHA-256 fingerprint without separators and never
+store it or any private key in the repository.
+
+The smoke test is complete when: a request without a certificate returns `403` at the edge; a request with
+the enrolled certificate returns `200` and stores a test fix; the panel redirects or challenges for login;
+the service restarts after stopping and restarting; and no real hostname, certificate, private key or
+location is in source control.
+
+This is the final deployment configuration, not a disposable setup. The smoke test must run with the
+same binary, database, loopback ports, systemd unit and Cloudflare Tunnel configuration that remain after
+the test. A manual foreground process is only for isolated diagnosis, not for the smoke test or deployment.
