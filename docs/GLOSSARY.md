@@ -91,8 +91,13 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   *done*, *failed*.
 - **forzar actualización** (*refresh*): petición desde el panel de un fix fresco; crea un comando
   `REQUEST_LOCATION` pendiente, o devuelve el que ya lo está. Evitar *refresco*, *ping*, *locate*.
-- **cola offline**: reportes guardados en el device cuando no hay red, reenviados al reconectar
-  (store-and-forward, con IDs de cliente para no duplicar).
+- **cola offline**: fixes y muestras de los reportes, guardados de forma persistente en el locator hasta que el server
+  confirma el lote que los lleva (store-and-forward, con IDs de cliente para no duplicar). Evitar *buffer*, *outbox*.
+- **confirmación del lote** (*batch confirmation*): respuesta `200` del server a un lote, con los ID de cliente
+  recibidos; el locator borra de la cola solo lo que incluye. **Confirmación perdida**: el server guardó el lote pero
+  la respuesta no llegó al locator. Evitar *ack* (eso es de los comandos).
+- **descarte** (*drop*): el locator quita de su cola offline, sin enviarlo, lo que supera 24 horas o el tamaño máximo,
+  lo más antiguo primero. Evitar *purga* (eso es del server).
 - **heartbeat**: señal ligera periódica para saber que el device sigue vivo.
 - **conexión de comandos** (*command connection*): WebSocket que el device abre en `/ws/{device}` del
   device API; por él recibe sus comandos y puede enviar acks. Un device conectado es uno con esta
