@@ -1,65 +1,77 @@
 package com.jorge.locator
 
-import android.Manifest
+import android.Manifest.permission.POST_NOTIFICATIONS
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
+import com.jorge.locator.foreground.AfterKill
+import com.jorge.locator.foreground.ForegroundType
+import com.jorge.locator.foreground.LocationServiceCore
+import com.jorge.locator.foreground.NotificationSurface
+import com.jorge.locator.foreground.ServiceNotification
+import com.jorge.locator.foreground.StartIntent
 import com.jorge.locator.location.LastFixCache
-import com.jorge.locator.location.OneShot
 import com.jorge.locator.location.WallClock
 import com.jorge.locator.service.AndroidDeviceState
 import com.jorge.locator.service.PlatformLocationSource
 import com.jorge.locator.service.PlayServicesLocationSource
-import com.jorge.locator.service.hasLocationPermission
+import com.jorge.locator.status.AndroidPermissionState
+import com.jorge.locator.status.PermissionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-/** Foreground service that runs one one-shot per start and writes `files/last.json`. */
+/** Always-on location foreground service: a thin Android adapter over [LocationServiceCore]. */
 class LocationService : Service() {
     private lateinit var scope: CoroutineScope
-    private lateinit var oneShot: OneShot
+    private lateinit var core: LocationServiceCore
+    private lateinit var notifications: NotificationManager
+    private var startedWithIntent = false
+    private var inForeground = false
 
     override fun onCreate() {
         super.onCreate()
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        notifications = getSystemService(NotificationManager::class.java)
+        val channel = LocationServiceCore.CHANNEL
+        notifications.createNotificationChannel(
+            NotificationChannel(channel.id, channel.name, NotificationManager.IMPORTANCE_LOW),
+        )
+        notifications.deleteNotificationChannel(OLD_CHANNEL_ID)
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val playServices = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this)
         val source = if (playServices == ConnectionResult.SUCCESS) {
             PlayServicesLocationSource(this)
         } else {
             PlatformLocationSource(this)
         }
-        oneShot = OneShot(source, AndroidDeviceState(this), LastFixCache(filesDir), WallClock, scope)
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW),
+        core = LocationServiceCore(
+            source,
+            AndroidDeviceState(this),
+            LastFixCache(filesDir),
+            WallClock,
+            ServicePermissions(this),
+            Surface(),
+            scope,
         )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundCompat()
-        val job = oneShot.request()
-        scope.launch {
-            try {
-                job.join()
-            } finally {
-                withContext(Dispatchers.Main) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelfResult(startId)
-                }
-            }
+        startedWithIntent = intent != null
+        val start = intent?.let { StartIntent(it.action, it.extras?.keySet().orEmpty()) }
+        return when (core.onStart(start)) {
+            AfterKill.RESTART -> START_STICKY
+            AfterKill.DO_NOT_RESTART -> START_NOT_STICKY
         }
-        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -69,26 +81,85 @@ class LocationService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun startForegroundCompat() {
-        val notification = Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle(TITLE)
-            .setContentText(TEXT)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setOngoing(true)
-            .build()
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !hasLocationPermission()) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE
-        } else {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+    private inner class Surface : NotificationSurface {
+        override fun startForeground(notification: ServiceNotification, type: ForegroundType) {
+            try {
+                startForeground(notification.id, build(notification), type.toServiceInfo())
+                inForeground = true
+            } catch (e: SecurityException) {
+                stopSelf()
+            } catch (e: IllegalStateException) {
+                stopSelf()
+            }
         }
-        startForeground(NOTIFICATION_ID, notification, type)
+
+        override fun show(notification: ServiceNotification) {
+            notifications.notify(notification.id, build(notification))
+        }
+
+        override fun stop() {
+            if (startedWithIntent && !inForeground) satisfyForegroundContract()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            inForeground = false
+            stopSelf()
+        }
+    }
+
+    /** A service started with `startForegroundService` must call `startForeground`, or Android crashes the app. */
+    private fun satisfyForegroundContract() {
+        val idle = ServiceNotification(
+            LocationServiceCore.NOTIFICATION_ID,
+            LocationServiceCore.CHANNEL,
+            LocationServiceCore.IDLE_TEXT,
+        )
+        try {
+            startForeground(idle.id, build(idle), ForegroundType.SHORT_SERVICE.toServiceInfo())
+        } catch (e: SecurityException) {
+            // Nothing else to do: the service stops right after.
+        } catch (e: IllegalStateException) {
+            // Nothing else to do: the service stops right after.
+        }
+    }
+
+    private fun build(notification: ServiceNotification): Notification {
+        val dismissed = PendingIntent.getService(
+            this,
+            0,
+            Intent(this, LocationService::class.java).setAction(LocationServiceCore.ACTION_DISMISSED),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Builder(this, notification.channel.id)
+            .setContentTitle(notification.text)
+            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setShowWhen(notification.showsTime)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            .setDeleteIntent(dismissed)
+            .build()
+    }
+
+    private fun ForegroundType.toServiceInfo(): Int = when {
+        this == ForegroundType.SHORT_SERVICE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE
+        else -> ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
     }
 
     private companion object {
-        const val CHANNEL_ID = "oneshot"
-        const val CHANNEL_NAME = "Ubicación"
-        const val TITLE = "Atalaya Locator"
-        const val TEXT = "Obteniendo la ubicación"
-        const val NOTIFICATION_ID = 1
+        const val OLD_CHANNEL_ID = "oneshot"
+    }
+}
+
+/** Permissions as the service needs them: notifications count only when the app and its channel can show them. */
+internal class ServicePermissions(private val context: Context) : PermissionState {
+    private val android = AndroidPermissionState(context)
+
+    override fun isGranted(permission: String): Boolean {
+        if (!android.isGranted(permission)) return false
+        if (permission != POST_NOTIFICATIONS) return true
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val channel = manager.getNotificationChannel(LocationServiceCore.CHANNEL.id)
+        return manager.areNotificationsEnabled() &&
+            (channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE)
     }
 }

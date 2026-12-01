@@ -1,11 +1,18 @@
 package com.jorge.locator.foreground
 
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.Manifest.permission.ACCESS_FINE_LOCATION
+import android.Manifest.permission.POST_NOTIFICATIONS
 import com.jorge.locator.location.Clock
 import com.jorge.locator.location.DeviceState
 import com.jorge.locator.location.LastFixCache
 import com.jorge.locator.location.LocationSource
+import com.jorge.locator.location.OneShot
+import com.jorge.locator.location.Report
 import com.jorge.locator.status.PermissionState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.launch
 
 /** A start as Android delivers it; `null` in [LocationServiceCore.onStart] is the restart after a kill. */
 data class StartIntent(val action: String? = null, val extraKeys: Set<String> = emptySet())
@@ -13,18 +20,87 @@ data class StartIntent(val action: String? = null, val extraKeys: Set<String> = 
 enum class AfterKill { RESTART, DO_NOT_RESTART }
 
 /** The location service's behaviour: state, notification text, permission rules and restart policy. */
-@Suppress("UnusedPrivateProperty", "unused")
 class LocationServiceCore(
-    private val source: LocationSource,
-    private val device: DeviceState,
+    source: LocationSource,
+    device: DeviceState,
     private val cache: LastFixCache,
-    private val clock: Clock,
+    clock: Clock,
     private val permissions: PermissionState,
     private val surface: NotificationSurface,
     private val scope: CoroutineScope,
 ) {
-    // Stub for the tests stage: the behaviour is not implemented yet.
-    fun onStart(intent: StartIntent?): AfterKill = AfterKill.DO_NOT_RESTART
+    private enum class State { STOPPED, IDLE, BUSY }
+
+    private val oneShot = OneShot(source, device, cache, clock, scope)
+    private var state = State.STOPPED
+    private var watched: Deferred<Report>? = null
+
+    /** Handles one start; no start ever stops a running service. */
+    fun onStart(intent: StartIntent?): AfterKill {
+        when {
+            intent == null || intent.action == ACTION_BOOT -> onBootOrRestart()
+            intent.action == ACTION_DISMISSED -> onDismissed()
+            else -> onFixStart()
+        }
+        return AfterKill.RESTART
+    }
+
+    private fun onFixStart() {
+        if (!permissions.isGranted(POST_NOTIFICATIONS)) {
+            cache.write(null)
+            stop()
+            return
+        }
+        state = State.BUSY
+        foreground()
+        val request = oneShot.request()
+        if (request !== watched) {
+            watched = request
+            scope.launch {
+                request.join()
+                ended(request)
+            }
+        }
+    }
+
+    private fun onBootOrRestart() {
+        when {
+            state != State.STOPPED -> foreground()
+            canRunIdle(permissions) -> {
+                state = State.IDLE
+                foreground()
+            }
+            else -> stop()
+        }
+    }
+
+    private fun onDismissed() {
+        if (state != State.STOPPED) surface.show(notification())
+    }
+
+    private fun ended(request: Deferred<Report>) {
+        if (request !== watched) return
+        watched = null
+        if (canRunIdle(permissions)) {
+            state = State.IDLE
+            surface.show(notification())
+        } else {
+            stop()
+        }
+    }
+
+    private fun stop() {
+        state = State.STOPPED
+        surface.stop()
+    }
+
+    private fun foreground() {
+        val type = if (hasLocation(permissions)) ForegroundType.LOCATION else ForegroundType.SHORT_SERVICE
+        surface.startForeground(notification(), type)
+    }
+
+    private fun notification(): ServiceNotification =
+        ServiceNotification(NOTIFICATION_ID, CHANNEL, if (state == State.BUSY) BUSY_TEXT else IDLE_TEXT)
 
     companion object {
         const val ACTION_BOOT = "com.jorge.locator.action.BOOT"
@@ -35,6 +111,10 @@ class LocationServiceCore(
         val CHANNEL = Channel("location", "Ubicación", Importance.LOW)
 
         /** Location (fine or coarse) and notifications granted. */
-        fun canRunIdle(permissions: PermissionState): Boolean = false
+        fun canRunIdle(permissions: PermissionState): Boolean =
+            hasLocation(permissions) && permissions.isGranted(POST_NOTIFICATIONS)
+
+        private fun hasLocation(permissions: PermissionState): Boolean =
+            permissions.isGranted(ACCESS_FINE_LOCATION) || permissions.isGranted(ACCESS_COARSE_LOCATION)
     }
 }
