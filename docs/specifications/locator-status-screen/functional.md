@@ -55,13 +55,15 @@ concedidos y, para el alta y la conexión, unos huecos que otras issues rellenar
   la pantalla presenta "concedido" o "no concedido" para ese permiso, y "sin datos" para último fix, último envío y
   conexión de comandos; sin device ni emulador.
 
-- **FR-LOCSTATUS-012**: Dada una lectura de la fuente de ubicación (`lat`, `lon`, `acc`, `prov`), el locator produce
-  un fix con esos mismos `lat`, `lon`, `acc` y `prov`, sin cambiarlos, y con `ts` igual a la hora del reloj en ese
-  momento, en milisegundos desde la época Unix (el mismo formato que `ts` en el lote). El `ts` sale siempre del
-  reloj, nunca de la lectura.
-- **FR-LOCSTATUS-013**: FR-LOCSTATUS-012 se prueba en la JVM con una fuente de ubicación simulada y un reloj
-  inyectado fijado a una hora de ejemplo: el test comprueba los cinco campos del fix producido, termina sin esperar
-  tiempo real y no necesita device ni emulador. Las coordenadas del test son ficticias.
+- **FR-LOCSTATUS-012**: Dada una lectura de la fuente de ubicación (`lat`, `lon`, `acc`, `prov` y la hora en que se
+  obtuvo), el locator produce un fix con esos mismos `lat`, `lon`, `acc` y `prov`, sin cambiarlos, y con `ts` igual a
+  la hora de la propia lectura, en milisegundos desde la época Unix (el mismo formato que `ts` en el lote). Vale para
+  todas las fuentes: alta precisión, ubicación por red y última posición conocida. El `ts` nunca sale del reloj
+  (corregido por #26).
+- **FR-LOCSTATUS-013**: FR-LOCSTATUS-012 se prueba en la JVM con una fuente de ubicación simulada que da una lectura
+  con una hora de ejemplo y un reloj inyectado fijado a otra hora distinta: el test comprueba los cinco campos del fix
+  producido, con `ts` igual a la hora de la lectura, termina sin esperar tiempo real y no necesita device ni emulador.
+  Las coordenadas del test son ficticias.
 
 El plazo para obtener un fix y la alternativa sin GPS quedan fuera de esta issue (#26). El fix producido no se
 muestra en la pantalla ni se envía al server en esta issue: el último fix sigue mostrando "sin datos"

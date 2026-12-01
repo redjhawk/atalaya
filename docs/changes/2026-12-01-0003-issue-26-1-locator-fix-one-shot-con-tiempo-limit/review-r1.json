@@ -1,0 +1,26 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/LocationService.kt",
+    "line": 3,
+    "category": "nit",
+    "body": "Unused imports: `android.Manifest` (line 3) and `android.content.pm.PackageManager` (line 9) are never used. The permission check moved to `Context.hasLocationPermission()`. Remove both imports.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/service/PlayServicesLocationSource.kt",
+    "line": 40,
+    "category": "readability",
+    "body": "Misplaced shared helper (feature envy / shotgun surgery): `Context.hasLocationPermission()` is defined at the bottom of PlayServicesLocationSource.kt, but PlatformLocationSource and LocationService use it too. A reader of those files cannot find it next to the code it serves. Move it to its own file in `service/` (e.g. `Permissions.kt`) or next to `Location.toReading()` in Tasks.kt.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/location/Report.kt",
+    "line": 9,
+    "category": "simplify",
+    "body": "Primitive obsession: `Network.type` is a free `String` with companion constants WIFI/MOBILE/NONE, and OneShot compares it by string (`network.type != Network.NONE`). Any string compiles. An enum (`enum class NetworkType { WIFI, MOBILE, NONE }`, with the wire name as a property if one is needed) would restrict the values at compile time. It is a judgement call because the tests build `Network(type = \"mobile\")`, so the change would touch Fakes.kt.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

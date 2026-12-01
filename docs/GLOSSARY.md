@@ -11,8 +11,26 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   permisos y datos de alta y conexión. No es el **estado del device** del panel. Evitar *dashboard*, *home*.
 - **fuente de ubicación** (*location source*): de donde el locator obtiene las lecturas de ubicación; sustituible por
   un fake en los tests. Evitar *proveedor* (eso es `prov`), *GPS* a secas.
-- **lectura** (*reading*): lo que devuelve la fuente de ubicación (`lat`, `lon`, `acc`, `prov`); el locator la
-  convierte en un fix poniéndole el `ts` del reloj. Evitar *muestra* (eso es batería y red), *posición*.
+- **lectura** (*reading*): lo que devuelve la fuente de ubicación (`lat`, `lon`, `acc`, `prov` y la hora en que se
+  obtuvo); el locator la convierte en un fix con esa hora como `ts`. Evitar *muestra* (eso es batería y red),
+  *posición*.
+- **servicio de ubicación** (*location service*): servicio en primer plano del locator (`LocationService`) que se
+  arranca desde un shell root, hace un fix one-shot y escribe la caché del último fix. Evitar *daemon*, *worker*.
+- **fix one-shot** (*one-shot fix*): petición de un único fix al locator, con tiempo límite; produce un reporte.
+  Evitar *fix puntual*, *locate*. No es el rastreo continuo.
+- **tiempo límite** (*time limit*): lo que dura como máximo un fix one-shot, alternativa incluida: 30 s, medidos con el
+  reloj. Evitar *timeout* en los textos, *plazo*.
+- **fuente de alta precisión** (*high-accuracy source*): la parte de la fuente de ubicación que da un fix fresco y fino.
+  Evitar *GPS* a secas.
+- **alternativa** (*fallback*): lo que usa el fix one-shot cuando la fuente de alta precisión no responde a tiempo: la
+  última posición conocida de hasta 2 minutos o, si no, la ubicación por red.
+- **última posición conocida** (*last known location*): la posición que Android ya tiene guardada en el device, sin
+  pedir una nueva. No es la **última posición** del mapa ni la caché del último fix.
+- **ubicación por red** (*network location*): posición obtenida de WiFi/celdas, con `prov` `network`.
+- **reporte** (*report*): resultado de un fix one-shot: como mucho un fix y siempre una muestra. No es una muestra.
+- **caché del último fix** (*last-fix cache*): el fichero `last.json` en el almacenamiento privado del locator, con el
+  último fix (`lat`, `lon`, `acc`, `ts`, `prov`) o `{ "error": "no_fix" }`; el agente lo lee con root. Evitar
+  *last fix* a secas.
 - **reloj** (*clock*): de donde el locator toma la hora; sustituible en los tests para no esperar tiempo real.
 - **atalaya-agent** (*agente*, *agent*): proceso root (módulo Magisk). Ejecutor privilegiado (`pm`, `dumpsys`
   root, systemize), persistencia (mantiene vivo el locator) y escucha del botón lateral (SOS).
