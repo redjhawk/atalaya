@@ -44,7 +44,7 @@ None missing. #26 (one-shot, `Report`, `LocationService`) is merged on `main`, a
 | TS-OFFQUEUE-010 | FR-OFFQUEUE-011, FR-OFFQUEUE-016, FR-OFFQUEUE-019 | `OfflineQueue` drops every element with `clock.nowMs() - ts > 86_400_000` (exactly 24 h kept; future `ts` kept) in `add` (after inserting the new report) and at the start of `nextBatch`. Dropped elements are deleted from memory and disk, so a later batch can never carry them. |
 | TS-OFFQUEUE-011 | FR-OFFQUEUE-017, FR-OFFQUEUE-018 | `add`: after the age drop, while `count > 5000`, drop the oldest element already queued before this report (lowest `ts` across fixes and samples, then lowest `seq`). The new report's elements are never dropped for size. `count()` is never above 5000 after `add` returns. The fix of a report gets `seq` n and its sample n + 1. |
 | TS-OFFQUEUE-012 | FR-OFFQUEUE-012, FR-OFFQUEUE-014 | On `200` with a body that parses as `{"fixes":[…],"samples":[…]}` (unknown keys ignored, missing list = empty), remove from the queue exactly the fixes and samples of that batch whose ids the response lists in the matching list; everything else stays. Resends after a lost confirmation carry the stored ids and values unchanged, so the server's idempotency avoids duplicates. |
-| TS-OFFQUEUE-013 | FR-OFFQUEUE-013 | Any `IOException` from the call (refused, cut, timeout), any status other than `200` and `400`, and a `200` whose body does not parse, are a failed batch: nothing is removed, the attempt stops and a retry is scheduled. OkHttp is built with `retryOnConnectionFailure(false)` so a cut connection is never silently resent within the same call; connect 15 s, read 30 s, write 30 s, call 60 s timeouts. |
+| TS-OFFQUEUE-013 | FR-OFFQUEUE-013 | Any `IOException` from the call (refused, cut, timeout), any status other than `200` and `400`, and a `200` whose body does not parse, are a failed batch: nothing is removed, the attempt stops and a retry is scheduled. The request body is one-shot (`RequestBody.isOneShot() = true`), so OkHttp may try another address of the host when connecting fails but never silently resends a request it started within the same call (`retryOnConnectionFailure(false)` was dropped: after a cut it left OkHttp on the postponed route's alternative with no fallback, so the retry failed to connect); connect 15 s, read 30 s, write 30 s, call 60 s timeouts. |
 | TS-OFFQUEUE-014 | FR-OFFQUEUE-015 | On `400` every element of that batch is removed; the attempt continues with the next batch. A `400` changes neither the retry state nor the last confirmed batch. |
 | TS-OFFQUEUE-015 | FR-OFFQUEUE-027 | `QueueSender` keeps `failures` (consecutive failed attempts, in memory). On a failed batch: `failures++`, cancel the pending retry and launch `delay(RETRY_WAITS_MS[min(failures, 6) - 1])` then trigger, with `RETRY_WAITS_MS = [30_000, 60_000, 120_000, 240_000, 480_000, 900_000]`. On each `200`: `failures = 0`. An attempt that ends without a failed batch cancels the pending retry. A retry that fires without network is an attempt that does nothing; the next network return triggers. `delay` runs on the sender's scope, so in tests it follows virtual time with the clock. |
 | TS-OFFQUEUE-016 | FR-OFFQUEUE-028 | `DeviceApiAddress.current(): HttpUrl?` is read at the start of each attempt; `null` means no attempt. The URL is `current().newBuilder().addPathSegment("telemetry").addPathSegment(deviceId)`, method `POST`, body `application/json`. No authentication header (ADR 0003: the edge identifies the device by its client certificate, #28). On the device the address is `UnprovisionedDeviceApi` (always `null`) until #29. |
@@ -104,7 +104,7 @@ sealed interface SendResult {
 }
 class TelemetryClient(private val http: OkHttpClient) {
     fun send(api: HttpUrl, deviceId: String, batch: Batch): SendResult    // blocking
-    companion object { fun defaultHttp(): OkHttpClient }                   // timeouts, retryOnConnectionFailure(false)
+    companion object { fun defaultHttp(): OkHttpClient }                   // timeouts; the body is one-shot
 }
 
 // Connectivity.kt
@@ -309,6 +309,7 @@ Files are not `fsync`ed (as `last.json`); a power cut right after an enqueue may
 | --- | --- |
 | `apps/locator/app/src/main/java/com/jorge/locator/queue/DeviceIdStore.kt` | New. |
 | `apps/locator/app/src/main/java/com/jorge/locator/queue/Wire.kt` | New. |
+| `apps/locator/app/src/main/java/com/jorge/locator/queue/Files.kt` | New: `writeAtomically` (`.tmp` + `ATOMIC_MOVE`), shared by the id store and the queue. |
 | `apps/locator/app/src/main/java/com/jorge/locator/queue/QueueStatus.kt` | New. |
 | `apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue.kt` | New. |
 | `apps/locator/app/src/main/java/com/jorge/locator/queue/TelemetryClient.kt` | New. |

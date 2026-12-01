@@ -4,7 +4,10 @@ import android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
 import com.jorge.locator.queue.QueueStatus
+import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 // Every screen text is fixed Spanish, independent of the device language.
 const val VERSION_PREFIX = "Versión "
@@ -30,7 +33,6 @@ data class StatusRow(val label: String, val value: String) {
 
 const val QUEUED = "Elementos en cola"
 
-@Suppress("UNUSED_PARAMETER")
 fun presentStatus(app: AppInfo, permissions: PermissionState, queue: QueueStatus, zone: ZoneId): StatusContent {
     fun row(label: String, permission: String) =
         StatusRow(label, if (permissions.isGranted(permission)) GRANTED else NOT_GRANTED)
@@ -49,8 +51,17 @@ fun presentStatus(app: AppInfo, permissions: PermissionState, queue: QueueStatus
             ),
             StatusSection(
                 CONNECTION_TITLE,
-                listOf(StatusRow(LAST_FIX, NO_DATA), StatusRow(LAST_SEND, NO_DATA), StatusRow(COMMAND_CONNECTION, NO_DATA)),
+                listOf(
+                    StatusRow(LAST_FIX, NO_DATA),
+                    StatusRow(LAST_SEND, queue.lastConfirmedMs()?.let { formatTime(it, zone) } ?: NO_DATA),
+                    StatusRow(COMMAND_CONNECTION, NO_DATA),
+                    StatusRow(QUEUED, queue.count().toString()),
+                ),
             ),
         ),
     )
 }
+
+private val TIME_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.ROOT)
+
+private fun formatTime(ms: Long, zone: ZoneId): String = TIME_FORMAT.format(Instant.ofEpochMilli(ms).atZone(zone))

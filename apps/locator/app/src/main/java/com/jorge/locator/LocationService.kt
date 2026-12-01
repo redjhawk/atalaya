@@ -40,7 +40,14 @@ class LocationService : Service() {
         } else {
             PlatformLocationSource(this)
         }
-        oneShot = OneShot(source, AndroidDeviceState(this), LastFixCache(filesDir), WallClock, scope)
+        oneShot = OneShot(
+            source,
+            AndroidDeviceState(this),
+            LastFixCache(filesDir),
+            WallClock,
+            scope,
+            onReport = (application as LocatorApplication).sender::enqueue,
+        )
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW),
         )
