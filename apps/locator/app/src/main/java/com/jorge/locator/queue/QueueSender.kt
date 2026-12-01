@@ -53,6 +53,7 @@ class QueueSender(
             return failed()
         }
         val sent = mutableSetOf<String>()
+        var unconfirmed = false
         while (true) {
             val batch = queue.nextBatch(sent) ?: break
             val fixIds = batch.fixes.map { it.id }
@@ -66,13 +67,15 @@ class QueueSender(
                         result.confirmation.samples.filter { it in sampleIds },
                     )
                     queue.markConfirmed(clock.nowMs())
-                    failures = 0
+                    val confirmed = result.confirmation.fixes.toSet() + result.confirmation.samples
+                    if (confirmed.containsAll(fixIds + sampleIds)) failures = 0 else unconfirmed = true
                 }
                 SendResult.Rejected -> queue.remove(fixIds, sampleIds)
                 SendResult.Failed -> return failed()
             }
         }
-        retryJob?.cancel()
+        // Items a 200 left out stay queued and are retried later (FR-OFFQUEUE-012).
+        if (unconfirmed) failed() else retryJob?.cancel()
     }
 
     private fun failed() {
