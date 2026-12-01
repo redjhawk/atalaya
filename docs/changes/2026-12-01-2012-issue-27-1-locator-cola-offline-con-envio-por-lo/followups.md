@@ -25,3 +25,21 @@ Move `DeviceApiAddress` from Connectivity.kt into its own file, DeviceApiAddress
 ## R1-08 Where possible, limit direct file inspection in DiscardTest to the single 'not stored' ass
 
 Where possible, limit direct file inspection in DiscardTest to the single 'not stored' assertion and check everything else through server traffic and `reopen()`. File: apps/locator/app/src/test/java/com/jorge/locator/queue/DiscardTest.kt.
+
+## R2-01 Problem:** the two `store` overloads in `apps/locator/app/src/main/java/com/jorge/locator/
+
+**Problem:** the two `store` overloads in `apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue.kt` (lines ~91 and ~98) and `read` repeat file naming and insert logic.
+
+**Suggested work:** extract one private helper (or a sealed `Queued` type) so naming and insert live in one place.
+
+## R2-02 Problem:** `Entry` in `apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue
+
+**Problem:** `Entry` in `apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue.kt:13` carries two nullable payloads and its kind is re-derived in `insert`, `drop` and `remove`.
+
+**Suggested work:** give `Entry` an explicit kind (sealed subclass) holding its payload and target set.
+
+## R2-03 Problem:** `DeviceApiAddress` is declared in `apps/locator/app/src/main/java/com/jorge/loc
+
+**Problem:** `DeviceApiAddress` is declared in `apps/locator/app/src/main/java/com/jorge/locator/queue/Connectivity.kt:12`, unrelated to connectivity.
+
+**Suggested work:** move it to its own `DeviceApiAddress.kt`.
