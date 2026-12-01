@@ -35,8 +35,15 @@ class LocationServiceCore(
     private var state = State.STOPPED
     private var watched: Deferred<Report>? = null
 
-    /** Handles one start; no start ever stops a running service. */
+    /**
+     * Handles one start; no start ever stops a running service. A late dismissal of a stopped
+     * service stops the start it caused, so the service never stays started without a notification.
+     */
     fun onStart(intent: StartIntent?): AfterKill {
+        if (intent?.action == ACTION_DISMISSED && state == State.STOPPED) {
+            stop()
+            return AfterKill.DO_NOT_RESTART
+        }
         when {
             intent == null || intent.action == ACTION_BOOT -> onBootOrRestart()
             intent.action == ACTION_DISMISSED -> onDismissed()
@@ -75,7 +82,7 @@ class LocationServiceCore(
     }
 
     private fun onDismissed() {
-        if (state != State.STOPPED) surface.show(notification())
+        surface.show(notification())
     }
 
     private fun ended(request: Deferred<Report>) {

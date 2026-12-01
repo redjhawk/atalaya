@@ -66,7 +66,8 @@ class LocationService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startedWithIntent = intent != null
+        // The dismissal arrives through a plain startService, which carries no foreground contract.
+        startedWithIntent = intent != null && intent.action != LocationServiceCore.ACTION_DISMISSED
         val start = intent?.let { StartIntent(it.action, it.extras?.keySet().orEmpty()) }
         return when (core.onStart(start)) {
             AfterKill.RESTART -> START_STICKY
