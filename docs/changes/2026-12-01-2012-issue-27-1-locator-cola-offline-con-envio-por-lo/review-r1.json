@@ -1,0 +1,66 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/queue/QueueSender.kt",
+    "line": 75,
+    "category": "bug",
+    "body": "FR-OFFQUEUE-012 says what a 200 does not include 'sigue en la cola', and FR-OFFQUEUE-013/026/027 say queued items are sent again later on their own. When a 200 confirms only some IDs, attempt() puts the unconfirmed IDs in `sent`, keeps going until nextBatch returns null, then cancels retryJob and resets `failures`. No retry is scheduled. Those items stay in the queue until a new report arrives or the network comes back, which on an idle device can be past 24 h, so they expire unsent. Suggested fix: if any element of a confirmed batch was not in the confirmation, treat the attempt as failed and schedule a retry (call failed()), or at least don't cancel the pending retry.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue.kt",
+    "line": 13,
+    "category": "simplify",
+    "body": "Smell: data clump / repeated switch. `Entry` carries two nullable payloads (`fix: QueuedFix?`, `sample: QueuedSample?`) and the code branches on `entry.fix != null` in `insert`, `drop` and `remove` to pick `fixes` vs `samples`. Suggest a single payload (e.g. a sealed `Queued` type, or an `Entry` that holds a reference to its own `TreeSet`/kind) so the kind is decided once.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue.kt",
+    "line": 90,
+    "category": "simplify",
+    "body": "Smell: duplicated code. The two `store(QueuedFix)` / `store(QueuedSample)` overloads, and the two branches of `read`, differ only in the suffix letter and serializer. Extract one `store(seq-suffix, ts, id, json, ...)` helper, or fold this into the sealed payload suggested for `Entry`.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue.kt",
+    "line": 31,
+    "category": "readability",
+    "body": "Mysterious name / dead binding: `report.fix?.let { fix -> val id = newId(); store(QueuedFix(id, ...)) }` introduces `id` only to pass it once; inline `newId()` as done for the sample. Also `firstNew` in `add` would read better as `firstSeqOfThisReport`.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue.kt",
+    "line": 44,
+    "category": "nit",
+    "body": "`catch (e: SecurityException) { // Same as above. }` duplicates the IOException branch; use one `catch` with a shared comment (e.g. a `runCatching`-style helper that only swallows these two types) and name unused exceptions `_`-style per Kotlin convention (`catch (_: IOException)` is not allowed, so prefer `e` suppression or a helper).",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/queue/QueueSender.kt",
+    "line": 13,
+    "category": "readability",
+    "body": "Smell: long parameter list / divergent responsibilities. `QueueSender` takes seven collaborators and both enqueues (pre-creating the device id) and schedules retries. Consider whether `enqueue` pre-creating the id (lines 37-40) belongs in `DeviceIdStore` initialisation in `LocatorApplication`, keeping the sender focused on send/retry.",
+    "axis": "standards",
+    "id": "R1-06"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/queue/Connectivity.kt",
+    "line": 13,
+    "category": "nit",
+    "body": "`DeviceApiAddress` is declared inside `Connectivity.kt`, which does not match its name; the surrounding package uses one top-level type per file named after it (`QueueStatus.kt`, `DeviceIdStore.kt`). Move it to `DeviceApiAddress.kt`.",
+    "axis": "standards",
+    "id": "R1-07"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/queue/DiscardTest.kt",
+    "line": 1,
+    "category": "test",
+    "body": "factory-testing-rules (verify through public behaviour, not side channels): TC-073 and the storage test read the queue's files directly via `dir.walk().map { it.readText() }` / `tmp.root.list()`, coupling the test to the on-disk layout. Where possible assert through what the server receives and what survives `reopen()`. If inspecting storage is the only way to prove 'not stored', keep it but limit it to that single assertion.",
+    "axis": "standards",
+    "id": "R1-08"
+  }
+]
