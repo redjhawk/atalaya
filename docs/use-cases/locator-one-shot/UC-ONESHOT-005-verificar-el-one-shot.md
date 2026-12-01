@@ -28,7 +28,7 @@ con un shell root.
    antigüedad de la última posición conocida se miden con el reloj inyectado (FR-ONESHOT-014).
 4. El desarrollador instala el locator en el device y sigue la lista de comprobación manual del README
    (FR-ONESHOT-023): arranca el servicio desde un shell root al aire libre, ve la notificación mientras dura y cómo
-   desaparece, y lee con root `last.json` con un fix.
+   vuelve a «Atalaya activo» (corregido por #30), y lee con root `last.json` con un fix.
 5. Desactiva la ubicación del device, vuelve a arrancar el servicio y, como mucho a los 30 s, lee
    `{ "error": "no_fix" }` en `last.json`.
 

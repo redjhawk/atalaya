@@ -93,6 +93,18 @@ Fix one-shot del locator (`docs/specifications/locator-one-shot/functional.md`, 
 - [UC-ONESHOT-004](locator-one-shot/UC-ONESHOT-004-leer-la-cache-del-ultimo-fix.md): leer la caché del último fix con root.
 - [UC-ONESHOT-005](locator-one-shot/UC-ONESHOT-005-verificar-el-one-shot.md): verificar el one-shot con tests de JVM y la lista manual.
 
+## locator-foreground-service
+
+Servicio en primer plano del locator (`docs/specifications/locator-foreground-service/functional.md`, `FR-FGSERVICE`).
+
+- [UC-FGSERVICE-001](locator-foreground-service/UC-FGSERVICE-001-arrancar-y-pedir-un-fix-desde-un-shell-root.md): arrancar el servicio y pedir un fix desde un shell root.
+- [UC-FGSERVICE-002](locator-foreground-service/UC-FGSERVICE-002-iniciar-el-servicio-al-arrancar-el-device.md): iniciar el servicio al arrancar el device.
+- [UC-FGSERVICE-003](locator-foreground-service/UC-FGSERVICE-003-ver-y-descartar-la-notificacion.md): ver y descartar la notificación del servicio.
+- [UC-FGSERVICE-004](locator-foreground-service/UC-FGSERVICE-004-reanudar-el-servicio-tras-matar-el-proceso.md): reanudar el servicio tras matar Android el proceso.
+- [UC-FGSERVICE-005](locator-foreground-service/UC-FGSERVICE-005-pedir-un-fix-sin-permisos.md): pedir un fix sin permiso de ubicación o de notificaciones.
+- [UC-FGSERVICE-006](locator-foreground-service/UC-FGSERVICE-006-conceder-y-fijar-los-permisos.md): conceder y fijar los permisos del locator en el despliegue.
+- [UC-FGSERVICE-007](locator-foreground-service/UC-FGSERVICE-007-verificar-el-servicio.md): verificar el servicio con tests de JVM y la lista de comprobación.
+
 ## retention
 
 - [UC-RETENTION-001 Purga periódica](retention/UC-RETENTION-001-purga-periodica.md)
