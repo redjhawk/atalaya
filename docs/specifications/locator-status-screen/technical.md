@@ -33,7 +33,7 @@ No new dependency. JVM tests use JUnit 4 and `kotlinx-coroutines-test`, already 
 | TS-LOCSTATUS-003 | FR-LOCSTATUS-003 | `AppInfo(name, version)` is read from Android once, in `onCreate`: `name` = `applicationInfo.loadLabel(packageManager).toString()`, `version` = the installed package's `versionName` (`""` if null). The presenter shows `name` and `"Versión " + version`; no version literal in code. |
 | TS-LOCSTATUS-004 | FR-LOCSTATUS-004, FR-LOCSTATUS-005 | `presentStatus` maps each row to one Android permission: "Ubicación precisa" ← `ACCESS_FINE_LOCATION`; "Ubicación en segundo plano" ← `ACCESS_BACKGROUND_LOCATION`; "Notificaciones" ← `POST_NOTIFICATIONS`. `ACCESS_COARSE_LOCATION` is never consulted, so approximate-only shows "no concedido". Value is exactly `concedido` or `no concedido`. |
 | TS-LOCSTATUS-005 | FR-LOCSTATUS-005 | `AndroidPermissionState.isGranted(p)` = `context.checkSelfPermission(p) == PERMISSION_GRANTED`, except `POST_NOTIFICATIONS` below API 33 (where it is not a runtime permission): `NotificationManagerCompat.from(context).areNotificationsEnabled()`. |
-| TS-LOCSTATUS-006 | FR-LOCSTATUS-006 | Section "Alta y conexión" holds "Último fix", "Último envío al server", "Conexión de comandos", each with value `sin datos`, independent of permissions. |
+| TS-LOCSTATUS-006 | FR-LOCSTATUS-006 | Changed by #27. Section "Alta y conexión" holds, in order, "Último fix" (`sin datos`), "Último envío al server" (last confirmed batch as `dd/MM/yyyy HH:mm` in the device zone, or `sin datos`), "Conexión de comandos" (`sin datos`) and "Elementos en cola" (count), independent of permissions. `presentStatus` and `StatusScreen` take a `QueueStatus` and a zone: see `../locator-offline-queue/technical.md` (TS-OFFQUEUE-018). |
 | TS-LOCSTATUS-007 | FR-LOCSTATUS-007 | The content model has no action type. The activity renders only non-clickable, non-focusable `TextView`s inside a `ScrollView`; it never calls `requestPermissions`, never starts an `Intent`, never writes a setting. |
 | TS-LOCSTATUS-008 | FR-LOCSTATUS-008 | `StatusScreen` reads permissions and presents a new snapshot only in `shown()` and `returnedToForeground()`. `content` is the last snapshot; nothing else updates it. The activity calls `shown()` in `onCreate` and `returnedToForeground()` in `onResume`, then renders. |
 | TS-LOCSTATUS-009 | FR-LOCSTATUS-009 | `presentStatus` and `StatusScreen` are plain Kotlin with no `android.*` type in their signatures, so JVM tests drive them with a fake `PermissionState` and literal `AppInfo`. |
@@ -115,6 +115,9 @@ Content produced by `presentStatus`, in order (texts are exact):
 | rows | `Ubicación precisa`, `Ubicación en segundo plano`, `Notificaciones` → `concedido` / `no concedido` |
 | Section 2 title | `Alta y conexión` |
 | rows | `Último fix`, `Último envío al server`, `Conexión de comandos` → `sin datos` |
+
+Since #27 the section has a fourth row, `Elementos en cola`, and `Último envío al server` shows the last confirmed
+batch (TS-LOCSTATUS-006); TC-008's whole structure gains that row.
 
 The single heading "Alta y conexión" is the "Alta / Conexión" section of TC-006. TC-008's "only name, version and
 six rows" means: `StatusContent` equals exactly this structure (two section titles, six rows), compared whole.
