@@ -13,6 +13,21 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   un fake en los tests. Evitar *proveedor* (eso es `prov`), *GPS* a secas.
 - **lectura** (*reading*): lo que devuelve la fuente de ubicación (`lat`, `lon`, `acc`, `prov`); el locator la
   convierte en un fix poniéndole el `ts` del reloj. Evitar *muestra* (eso es batería y red), *posición*.
+- **fix one-shot** (*one-shot fix*): petición de un único fix al locator, con tiempo límite; produce un reporte.
+  Evitar *fix puntual*, *locate*. No es el rastreo continuo.
+- **tiempo límite** (*time limit*): lo que el locator espera como máximo a la fuente de alta precisión en un fix
+  one-shot. Evitar *timeout* en los textos, *plazo*.
+- **fuente de alta precisión** (*high-accuracy source*): la parte de la fuente de ubicación que da un fix fresco y fino.
+  Evitar *GPS* a secas.
+- **alternativa** (*fallback*): lo que usa el fix one-shot cuando la fuente de alta precisión no responde a tiempo: la
+  última posición conocida o la ubicación por red.
+- **última posición conocida** (*last known location*): la posición que Android ya tiene guardada en el device, sin
+  pedir una nueva. No es la **última posición** del mapa ni la caché del último fix.
+- **ubicación por red** (*network location*): posición obtenida de WiFi/celdas, con `prov` `network`.
+- **reporte** (*report*): resultado de un fix one-shot: como mucho un fix y siempre una muestra. No es una muestra.
+- **caché del último fix** (*last-fix cache*): el fichero `last.json` en el almacenamiento privado del locator, con el
+  último fix (`lat`, `lon`, `acc`, `ts`, `prov`) o `{ "error": "no_fix" }`; el agente lo lee con root. Evitar
+  *last fix* a secas.
 - **reloj** (*clock*): de donde el locator toma la hora; sustituible en los tests para no esperar tiempo real.
 - **atalaya-agent** (*agente*, *agent*): proceso root (módulo Magisk). Ejecutor privilegiado (`pm`, `dumpsys`
   root, systemize), persistencia (mantiene vivo el locator) y escucha del botón lateral (SOS).

@@ -9,4 +9,5 @@
 - [command-websocket](specifications/command-websocket/functional.md): conexión de comandos por WebSocket; envío inmediato de comandos al device conectado, envío al reconectar y ack por la conexión (`FR-WS`).
 - [refresh-button](specifications/refresh-button/functional.md): botón «Actualizar ahora» del mapa; indica si la petición se envió o quedó pendiente y muestra el fix nuevo al llegar (`FR-REFRESH`).
 - [locator-status-screen](specifications/locator-status-screen/functional.md): pantalla de estado del locator, solo lectura: nombre y versión, permisos concedidos y huecos «sin datos» para alta y conexión; conversión de una lectura en un fix con el `ts` del reloj (`FR-LOCSTATUS`).
+- [locator-one-shot](specifications/locator-one-shot/functional.md): fix one-shot del locator con tiempo límite, alternativa (última posición conocida o red), reporte sin ubicación con batería y red, y caché del último fix `last.json` (`FR-ONESHOT`).
 - [retention](specifications/retention/functional.md): retención de 24 horas configurable; purga de fixes y muestras al arrancar y cada hora, sin tocar alta, último contacto ni comandos (`FR-RETENTION`).
