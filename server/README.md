@@ -355,8 +355,8 @@ must remain bound to loopback only:
 
 A systemd unit must set `Restart=always`, run as a dedicated user, and use
 `/var/lib/atalaya/atalaya.db`. The tunnel routes one hostname to each loopback listener; it must not expose
-any listener directly on the network. A complete checklist and a `cloudflared` example with obviously fake
-hostnames are in `docs/SETUP.md`, section 4.
+any listener directly on the network. The complete checklist for verifying the existing `cloudflared`
+service is in `docs/SETUP.md`, section 4; its `config.yml` is not copied or replaced.
 
 Enrol a device manually after the certificate is issued:
 
@@ -381,3 +381,33 @@ location is in source control.
 This is the final deployment configuration, not a disposable setup. The smoke test must run with the
 same binary, database, loopback ports, systemd unit and Cloudflare Tunnel configuration that remain after
 the test. A manual foreground process is only for isolated diagnosis, not for the smoke test or deployment.
+
+## Release process
+
+Server releases use UTC versions with the exact `YYYYMMDDHHMMSS` format, as decided in
+`docs/adr/0004-server-release-versioning.md`. Example: `20261130230155`, with tag
+`server-v20261130230155` and asset
+`atalaya-server-x86_64-linux-20261130230155`.
+
+The build runs on the operator's PC, never on the T310:
+
+```sh
+VERSION=20261130230155
+TAG="server-v${VERSION}"
+ASSET="atalaya-server-x86_64-linux-${VERSION}"
+
+cargo test --manifest-path server/Cargo.toml --locked
+cargo build --manifest-path server/Cargo.toml --release --locked \
+  --target x86_64-unknown-linux-musl
+cp "server/target/x86_64-unknown-linux-musl/release/atalaya-server" "$ASSET"
+sha256sum "$ASSET" > SHA256SUMS
+gh release create "$TAG" "$ASSET" SHA256SUMS \
+  --repo redjhawk/atalaya \
+  --title "Atalaya server $VERSION"
+```
+
+On the T310, the exact tag is downloaded and the SHA-256 is checked before `/opt/atalaya/bin/atalaya-server`
+is replaced. `latest` is never used. The existing `cloudflared` service and its `config.yml` are not copied
+or modified. The API hostname must route `/telemetry/*`, `/commands/*` and `/ws/*` to
+`127.0.0.1:8080`; the panel hostname must route its panel paths to `127.0.0.1:8081`. mTLS and login
+rules remain at the edge.

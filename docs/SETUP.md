@@ -435,37 +435,115 @@ huellas, nombres de host ni datos reales a Git.
 
 Los nombres siguientes son ficticios; sustitúyelos solo en la configuración del equipo y de Cloudflare.
 
-No hay una configuración temporal que haya que tirar después. El objetivo es dejar instalados desde el
-primer día todos los componentes de la configuración definitiva: el binario, la base SQLite, el usuario,
-los directorios, la unidad systemd y el túnel de Cloudflare. La prueba de humo se realiza sobre esa misma
-configuración; no se cambia de puerto, ruta de datos, usuario ni mecanismo de arranque entre la prueba y
-la operación.
+### 4.0 Secuencia completa de ejecución
 
-No es necesario ejecutar el servidor manualmente para probarlo. Puede, y debe, arrancarse con
-`systemctl` desde el primer arranque. Solo se hace una ejecución manual excepcionalmente, para diagnosticar
-un fallo concreto, pero no como despliegue de la prueba ni como sustituto de systemd.
+El despliegue se ejecutará en este orden:
 
-### 4.1 Compilar y copiar el servidor
+1. Recibirás acceso SSH al T310 y confirmarás una cuenta que pueda usar `sudo`.
+2. En este PC revisaré el estado limpio del repositorio, la arquitectura objetivo y las herramientas Rust.
+3. Elegiremos juntos una versión UTC `YYYYMMDDHHMMSS`, por ejemplo `20261130230155`.
+4. Compilaré en este PC el binario estático `x86_64-unknown-linux-musl` y ejecutaré los tests del server.
+5. Generaré el checksum SHA-256, crearé el tag `server-v<versión>` y publicaré una GitHub Release con el
+   binario y `SHA256SUMS`. No usaré `latest` ni sobrescribiré un tag existente.
+6. Sobre el T310 comprobaré la distribución, arquitectura, systemd, puertos libres, usuario y rutas actuales.
+7. Haré copias numeradas en `/var/backups/atalaya` de la base SQLite y del binario instalado, si existe.
+8. Descargaré únicamente la release exacta elegida y comprobaré su arquitectura y SHA-256.
+9. Instalaré el binario en `/opt/atalaya/bin/atalaya-server` y crearé o actualizaré el usuario y directorios.
+10. Crearé o actualizaré `/etc/systemd/system/atalaya-server.service`, apuntando a
+    `/var/lib/atalaya/atalaya.db`, puerto API `8080`, puerto panel `8081` y
+    `x-client-cert-sha256` como cabecera de huella.
+11. Activaré `atalaya-server`, comprobaré los health checks locales y probaré que reinicia después de una
+    parada controlada.
+12. Verificaré el estado existente de `cloudflared` y sus puertos, sin leer secretos, copiar
+    `/etc/cloudflared/config.yml` ni modificar el servicio. Confirmaré separadamente con el operador que
+    el hostname API ya apunta a `127.0.0.1:8080`, el panel a `127.0.0.1:8081`, y que siguen activos mTLS,
+    login, cabecera de huella y WebSocket.
+13. Registraré el device por CLI usando su huella SHA-256 real; no copiaré su certificado privado ni su
+    clave al servidor ni al repositorio.
+14. Ejecutaré la prueba sin certificado, con el certificado inscrito y con el panel autenticado.
+15. Verificaré reinicio del T310 o reinicio del server según el alcance acordado, dejaré journalctl y
+    comprobaciones documentadas y te entregaré el resultado exacto.
 
-Compila el artefacto estático desde `server/`:
+No se realizarán cambios irreversibles sin una confirmación previa. No se revocará el certificado actual,
+no se borrará la base existente, no se abrirán puertos públicos y no se tocará la configuración privada
+de Cloudflare.
+
+No hay una configuración temporal que haya que tirar después.
+
+### 4.1 Crear la release y descargarla en el T310
+
+La compilación se hará en este PC, no en el T310. La instalación se hará desde una GitHub Release exacta,
+nunca desde `latest`. La versión se decide en UTC y sigue el formato de `YYYYMMDDHHMMSS`, registrado en
+`docs/adr/0004-server-release-versioning.md`. Por ejemplo: `20261130230155`.
+
+El operador elige la versión una sola vez y confirma que no existe aún como tag. Desde la raíz del
+repositorio ejecuta:
 
 ```sh
-cd server
-cargo build --release --locked --target x86_64-unknown-linux-musl
+VERSION=20261130230155
+TAG="server-v${VERSION}"
+ASSET="atalaya-server-x86_64-linux-${VERSION}"
+
+cargo test --manifest-path server/Cargo.toml --locked
+cargo build --manifest-path server/Cargo.toml --release --locked \
+  --target x86_64-unknown-linux-musl
+
+cp "server/target/x86_64-unknown-linux-musl/release/atalaya-server" "$ASSET"
+sha256sum "$ASSET" > SHA256SUMS
+cat SHA256SUMS
 ```
 
-En el T310, crea el usuario y los directorios del servicio:
+Si el tag todavía no existe, crea la release desde el commit revisado:
 
 ```sh
-sudo useradd --system --home /var/lib/atalaya --shell /usr/sbin/nologin atalaya
+git diff --check
+git rev-parse HEAD
+gh release create "$TAG" "$ASSET" SHA256SUMS \
+  --repo redjhawk/atalaya \
+  --title "Atalaya server $VERSION" \
+  --notes "Static server release for x86_64-unknown-linux-musl."
+```
+
+No publiques ningún artefacto a partir de una copia no revisada ni reutilices un tag existente.
+El contenido de SHA256SUMS debe corresponder al asset antes de continuar.
+
+En el T310, con acceso SSH autenticado y antes de cambiar el binario instalado, haz una copia de seguridad:
+
+```sh
+sudo install -d -o root -g root /var/backups/atalaya
+sudo cp -a /var/lib/atalaya/atalaya.db "/var/backups/atalaya/atalaya.db.$(date -u +%Y%m%d%H%M%S)"
+if [[ -f /opt/atalaya/bin/atalaya-server ]]; then
+  sudo cp -a /opt/atalaya/bin/atalaya-server "/var/backups/atalaya/atalaya-server.$(date -u +%Y%m%d%H%M%S)"
+fi
+```
+
+Descarga y verifica exactamente la release elegida:
+
+```sh
+VERSION=20261130230155
+TAG="server-v${VERSION}"
+ASSET="atalaya-server-x86_64-linux-${VERSION}"
+
+cd /tmp
+gh release download "$TAG" --repo redjhawk/atalaya --pattern "$ASSET" --pattern SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+file "$ASSET"
+```
+
+El resultado de `file` debe identificar un binario ELF 64 bits para x86-64 y `sha256sum --check` debe
+terminar con `: OK`. Solo entonces se instala:
+
+```sh
+sudo useradd --system --home /var/lib/atalaya --shell /usr/sbin/nologin atalaya \
+  2>/dev/null || true
 sudo install -d -o atalaya -g atalaya /var/lib/atalaya
 sudo install -d -o root -g root /opt/atalaya/bin
-sudo install -o root -g root -m 0755 \
-  atalaya-server /opt/atalaya/bin/atalaya-server
+sudo install -o root -g root -m 0755 "/tmp/$ASSET" /opt/atalaya/bin/atalaya-server
+sudo /opt/atalaya/bin/atalaya-server --help >/dev/null
 ```
 
-Copia el binario usando el medio seguro que ya hayas acordado para el T310. No copies en el repositorio
-la base SQLite ni ningún material de identidad.
+No se copia en el repositorio ni se cambia la base SQLite. La ubicación, el usuario y los permisos anteriores
+se conservan. Si el binario ya estaba instalado, esta operación reemplaza únicamente `/opt/atalaya/bin/atalaya-server`.
 
 ### 4.2 Crear la unidad systemd
 
@@ -511,136 +589,39 @@ sudo systemctl start atalaya-server
 sudo systemctl is-active atalaya-server
 ```
 
-### 4.3 Configurar el túnel
+### 4.3 Verificar el túnel existente
 
-Ejemplo de `/etc/cloudflared/config.yml` sin identificadores reales:
+No se crea, copia ni modifica `/etc/cloudflared/config.yml`. Ya existe un servicio cloudflared en el
+T310 y se mantiene como está. Solo se necesita que los dos Public Hostnames ya configurados apunten a los
+listeners locales correctos:
 
-```yaml
-tunnel: <tunnel-id>
-credentials-file: /etc/cloudflared/<tunnel-id>.json
+- El hostname API, que exige mTLS, apunta a `http://127.0.0.1:8080`.
+- El hostname panel, protegido por Cloudflare Access, apunta a `http://127.0.0.1:8081`.
 
-ingress:
-  - hostname: api.example.com
-    service: http://127.0.0.1:8080
-  - hostname: panel.example.com
-    service: http://127.0.0.1:8081
-  - service: http_status:404
+Antes de probar, verifica únicamente el estado del servicio existente:
+
+```sh
+systemctl status cloudflared --no-pager
+journalctl -u cloudflared -n 50 --no-pager
+ss -ltnp | grep -E ':(8080|8081)\b'
 ```
 
-Estos dos listeners existen deliberadamente por separado:
+La primera línea debe mostrar `active (running)`, o el estado equivalente configurado en el equipo.
+Debe existir una escucha en `127.0.0.1:8080` y otra en `127.0.0.1:8081`, y ambas deben pertenecer a
+`atalaya-server`. No se añade ningún listener en una dirección pública.
 
-- `api.example.com` recibe `/telemetry/*`, `/commands/*` y `/ws/*` y exige mTLS.
-- `panel.example.com` recibe el panel y las rutas de ubicación y estados y exige login interactivo.
+En Cloudflare se conservan las siguientes reglas ya previstas:
 
-En Cloudflare:
-
-1. Crea dos Public Hostnames para los nombres anteriores y apunta cada uno a su listener local.
-2. En el hostname API, activa el mTLS y bloquea certificados no verificados o revocados.
-3. Añade una Transform Rule que escriba `X-Client-Cert-Sha256` con
+1. El hostname API usa mTLS y bloquea certificados no verificados o revocados.
+2. Una Transform Rule escribe `X-Client-Cert-Sha256` con
    `cf.tls_client_auth.cert_fingerprint_sha256`.
-4. Protege el hostname del panel con Cloudflare Access.
-5. Permite upgrades WebSocket en `/ws/*` y configura un idle timeout superior a 30 segundos.
+3. El hostname panel usa Cloudflare Access con login interactivo.
+4. `/ws/*` admite upgrades WebSocket y tiene un idle timeout superior a 30 segundos.
 
-Si el túnel se ejecuta como servicio propio, confirma que arranca y reinicia después de reiniciar el
-T310:
-
-```sh
-sudo systemctl enable --now cloudflared
-sudo systemctl status cloudflared
-```
-
-### 4.4 Dar de alta el device de prueba
-
-Obtén la huella SHA-256 del certificado usado por el device. Si el certificado está en un fichero local:
+El agente no abre ni modifica el panel de Cloudflare. Estos requisitos se muestran al operador para que los
+confirme antes de la prueba. Después de reiniciar el T310, comprobar se puede ejecutar sin modificar:
 
 ```sh
-openssl x509 -in device-cert.pem -noout -fingerprint -sha256
+systemctl is-active cloudflared
+systemctl is-active atalaya-server
 ```
-
-Convierte el resultado a 64 caracteres hexadecimales en minúsculas, sin `SHA256 Fingerprint=` ni dos
-puntos. Da de alta el device desde el T310:
-
-```sh
-sudo -u atalaya env \
-  ATALAYA_DATABASE_PATH=/var/lib/atalaya/atalaya.db \
-  /opt/atalaya/bin/atalaya-server device add phone-1 \
-  "Móvil de prueba" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-
-sudo -u atalaya env \
-  ATALAYA_DATABASE_PATH=/var/lib/atalaya/atalaya.db \
-  /opt/atalaya/bin/atalaya-server device set-fingerprint phone-1 \
-  bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-```
-
-Los dos valores anteriores son huellas ficticias y no deben sustituirse por la real en Git. El servidor
-ya puede estar abierto: el alta se aplica en la siguiente petición, sin reiniciar.
-
-Para eliminar el acceso temporalmente:
-
-```sh
-sudo -u atalaya env \
-  ATALAYA_DATABASE_PATH=/var/lib/atalaya/atalaya.db \
-  /opt/atalaya/bin/atalaya-server device revoke phone-1
-```
-
-### 4.5 Prueba de humo por mTLS
-
-Sin certificado:
-
-```sh
-curl -i https://api.example.com/telemetry/phone-1
-```
-
-Resultado esperado: `403` de Cloudflare.
-
-Con el certificado correcto y su clave privada, fuera del repositorio:
-
-```sh
-curl -i \
-  --cert device-cert.pem --key device-key.pem \
-  -H 'Content-Type: application/json' \
-  --data '{
-    "fixes": [{
-      "id": "smoke-fix-1",
-      "lat": 40,
-      "lon": -3,
-      "acc": 10,
-      "ts": 1700000001000,
-      "prov": "gps"
-    }],
-    "samples": []
-  }' \
-  https://api.example.com/telemetry/phone-1
-```
-
-Resultado esperado: `200` y un JSON que confirma `smoke-fix-1`. Después comprueba que el fix aparece:
-
-```sh
-curl -i 'https://panel.example.com/locations/phone-1?from=1700000000000&to=1700000002000'
-```
-
-Esta comprobación puede devolver datos solo después de haber iniciado sesión en el panel.
-
-Prueba el panel sin iniciar sesión:
-
-```sh
-curl -i https://panel.example.com/
-```
-
-Resultado esperado: redirect o desafío de Cloudflare Access. Abre el URL en un navegador, inicia sesión
-y verifica que el mapa de `phone-1` muestra el fix de prueba.
-
-También puedes comprobar que un certificado revocado queda bloqueado repitiendo la petición sin volver a
-usar la clave: Cloudflare debe responder `403` antes de que el servidor reciba la petición.
-
-### 4.6 Criterio de terminación
-
-La prueba termina solo cuando se cumplen todos estos puntos:
-
-- `atalaya-server` está habilitado en systemd y vuelve a estar activo después de reiniciar el proceso.
-- Los hostnames ficticios llegan a los puertos loopback correctos: API a `8080` y panel a `8081`.
-- Sin certificado, la API responde `403`.
-- Con el certificado inscrito, la API guarda un fix y devuelve `200`.
-- El panel exige login y muestra el fix después de autenticarse.
-- `/ws/*` está encaminado al listener API si se probarán los comandos en tiempo real.
-- El repositorio no contiene hostnames reales, certificados, claves privadas, huellas reales ni ubicaciones reales.
