@@ -37,8 +37,8 @@ No new dependency. JVM tests use JUnit 4 and `kotlinx-coroutines-test`, already 
 | TS-LOCSTATUS-007 | FR-LOCSTATUS-007 | The content model has no action type. The activity renders only non-clickable, non-focusable `TextView`s inside a `ScrollView`; it never calls `requestPermissions`, never starts an `Intent`, never writes a setting. |
 | TS-LOCSTATUS-008 | FR-LOCSTATUS-008 | `StatusScreen` reads permissions and presents a new snapshot only in `shown()` and `returnedToForeground()`. `content` is the last snapshot; nothing else updates it. The activity calls `shown()` in `onCreate` and `returnedToForeground()` in `onResume`, then renders. |
 | TS-LOCSTATUS-009 | FR-LOCSTATUS-009 | `presentStatus` and `StatusScreen` are plain Kotlin with no `android.*` type in their signatures, so JVM tests drive them with a fake `PermissionState` and literal `AppInfo`. |
-| TS-LOCSTATUS-010 | FR-LOCSTATUS-012 | `Locator.fix()` calls `source.read()` once, then `clock.nowMs()` once, and returns `Fix(lat, lon, acc, ts = nowMs, prov)` with `lat`, `lon`, `acc`, `prov` copied unchanged. `Reading.timeMs` is never used. |
-| TS-LOCSTATUS-011 | FR-LOCSTATUS-013 | `Locator` depends only on the `LocationSource` and `Clock` interfaces; neither the locator nor its tests call `System.currentTimeMillis`, `Thread.sleep` or `delay`. |
+| TS-LOCSTATUS-010 | FR-LOCSTATUS-012 | Changed by #26. `Reading.toFix(prov = this.prov)` returns `Fix(lat, lon, acc, ts = timeMs, prov)` with every value copied unchanged; `Reading.timeMs` is required. The clock is never used for a fix `ts`. Applies to every source (high-accuracy, last known, network): see `../locator-one-shot/technical.md` (TS-ONESHOT-004). `Locator` is removed. |
+| TS-LOCSTATUS-011 | FR-LOCSTATUS-013 | Changed by #26. Tested through `OneShot.request()` with a fake source answering at once and a `FakeClock` fixed at a time different from the reading time; no `System.currentTimeMillis` or `Thread.sleep`. |
 | TS-LOCSTATUS-012 | FR-LOCSTATUS-010, FR-LOCSTATUS-011 | `apps/locator/README.md` is rewritten: commands, where tests live and what they fake, the manual checklist. |
 
 ## Components
@@ -46,6 +46,9 @@ No new dependency. JVM tests use JUnit 4 and `kotlinx-coroutines-test`, already 
 All under `apps/locator/app/src/main/java/com/jorge/locator/`.
 
 ### `location/` (new)
+
+As built by #25. #26 replaces `LocationSource.read()`, makes `Reading.timeMs` the fix `ts` and removes `Locator`; the
+current shape is in `../locator-one-shot/technical.md`.
 
 ```kotlin
 // LocationSource.kt
@@ -158,7 +161,7 @@ config) shows `Versión ` with an empty version rather than crashing. `StatusScr
 ## Concurrency
 
 The screen runs on the main thread; `checkSelfPermission` and `getPackageInfo` are local and fast. No coroutine,
-thread or listener is started. `Locator.fix()` is a `suspend` function but nothing calls it in the app yet.
+thread or listener is started by the screen. (The one-shot of #26 runs in `LocationService`, not in the screen.)
 
 ## Compatibility
 
@@ -194,7 +197,7 @@ for `Locator.fix()`.
 | --- | --- | --- |
 | `status/StatusPresenterTest.kt` | TC-001 – TC-008 | unit (JVM), `presentStatus` |
 | `status/StatusScreenTest.kt` | TC-009 – TC-012 | unit (JVM), `StatusScreen` |
-| `location/LocatorTest.kt` | TC-013 – TC-016 | unit (JVM), `Locator` |
+| `location/OneShotTest.kt` | TC-013 – TC-016 (redefined by #26) | unit (JVM), `OneShot`; replaces #25's `location/LocatorTest.kt` |
 | `Fakes.kt` | — | `FakePermissionState` (mutable set of granted permission names, using `android.Manifest.permission` constants, which compile to string constants), `FakeLocationSource` (returns a set `Reading`), `FakeClock` (mutable `nowMs`) |
 | `apps/locator/README.md` | TC-022, TC-023 | documentation check at review |
 | — | TC-024 | the build command itself |
