@@ -83,6 +83,16 @@ Pantalla de estado del locator (`docs/specifications/locator-status-screen/funct
 - [UC-LOCSTATUS-001](locator-status-screen/UC-LOCSTATUS-001-ver-la-pantalla-de-estado.md): ver la pantalla de estado del locator.
 - [UC-LOCSTATUS-002](locator-status-screen/UC-LOCSTATUS-002-verificar-el-locator.md): verificar el locator con Gradle y la lista de comprobación manual.
 
+## locator-one-shot
+
+Fix one-shot del locator (`docs/specifications/locator-one-shot/functional.md`, `FR-ONESHOT`).
+
+- [UC-ONESHOT-001](locator-one-shot/UC-ONESHOT-001-obtener-un-fix-a-tiempo.md): obtener un fix one-shot a tiempo arrancando el servicio de ubicación.
+- [UC-ONESHOT-002](locator-one-shot/UC-ONESHOT-002-usar-la-alternativa.md): usar la última posición conocida o la ubicación por red.
+- [UC-ONESHOT-003](locator-one-shot/UC-ONESHOT-003-reporte-sin-ubicacion.md): producir un reporte sin ubicación.
+- [UC-ONESHOT-004](locator-one-shot/UC-ONESHOT-004-leer-la-cache-del-ultimo-fix.md): leer la caché del último fix con root.
+- [UC-ONESHOT-005](locator-one-shot/UC-ONESHOT-005-verificar-el-one-shot.md): verificar el one-shot con tests de JVM y la lista manual.
+
 ## retention
 
 - [UC-RETENTION-001 Purga periódica](retention/UC-RETENTION-001-purga-periodica.md)

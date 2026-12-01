@@ -21,9 +21,9 @@ Desarrollador del locator (o el operador antes de desplegarlo), en su máquina y
      "no concedido" para él, y "sin datos" para último fix, último envío y conexión de comandos
      (FR-LOCSTATUS-009);
    - la conversión de una lectura en un fix: con una fuente de ubicación simulada que devuelve una lectura con
-     coordenadas ficticias (`lat`, `lon`, `acc`, `prov`) y un reloj inyectado fijado a una hora de ejemplo, el fix
-     producido tiene esos mismos `lat`, `lon`, `acc` y `prov` y un `ts` igual a la hora del reloj en milisegundos
-     desde la época Unix (FR-LOCSTATUS-012, FR-LOCSTATUS-013).
+     coordenadas ficticias (`lat`, `lon`, `acc`, `prov`) y una hora de ejemplo, y un reloj inyectado fijado a otra
+     hora distinta, el fix producido tiene esos mismos `lat`, `lon`, `acc` y `prov` y un `ts` igual a la hora de la
+     lectura en milisegundos desde la época Unix (FR-LOCSTATUS-012, FR-LOCSTATUS-013).
 4. Los tests terminan sin esperar tiempo real.
 5. El desarrollador instala el locator en el device y sigue el esqueleto de la lista de comprobación manual del
    README (FR-LOCSTATUS-011): abre el locator desde el lanzador y ve la pantalla de estado; ve nombre y versión; ve
@@ -32,8 +32,9 @@ Desarrollador del locator (o el operador antes de desplegarlo), en su máquina y
 
 ## Flujos alternativos
 
-- **A1. Lectura con `ts` propio**: la lectura de la fuente simulada trae una hora distinta de la del reloj. El fix
-  producido lleva en `ts` la hora del reloj, nunca la de la lectura (FR-LOCSTATUS-012).
+- **A1. Fuente distinta de la alta precisión**: la lectura viene de la ubicación por red o es la última posición
+  conocida. El fix producido lleva igualmente en `ts` la hora de la propia lectura, nunca la del reloj
+  (FR-LOCSTATUS-012, corregido por #26).
 
 ## Flujos de error
 
