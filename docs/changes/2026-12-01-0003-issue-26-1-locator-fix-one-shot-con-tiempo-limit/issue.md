@@ -31,3 +31,11 @@ Hago mía la descripción de esta issue (la creó el workflow de tickets como `g
 >
 
 
+### redjhawk at 2026-12-01T00:12:49Z
+
+1. c) Servicio de ubicación en el device (`am start-foreground-service -n com.jorge.locator/.LocationService`) que hace el one-shot y escribe `last.json`, con Google Play services (`FusedLocationProviderClient`) y la API de ubicación de la plataforma como alternativa si Play services no está. La dependencia ya está añadida: `play-services-location` 21.3.0 está en `apps/locator/gradle/libs.versions.toml` y en `apps/locator/app/build.gradle.kts` desde #61.
+2. 30 s, fijo.
+3. d) Primero la última posición conocida, si no tiene más de 2 minutos; si no hay o es más antigua, la ubicación por red. Un único tiempo límite total de 30 s para el one-shot, alternativa incluida.
+4. Ni a) ni b): el `ts` de un fix es siempre la hora de la propia lectura, para todas las fuentes (alta precisión, red y última posición conocida). Corregid FR-LOCSTATUS-012 en ese sentido. El reloj inyectado sigue midiendo el tiempo límite y la antigüedad de la última posición conocida, para que ningún test espere tiempo real.
+
+
