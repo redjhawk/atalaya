@@ -1,0 +1,34 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/foreground/LocationServiceCore.kt",
+    "line": 78,
+    "category": "bug",
+    "body": "FR-FGSERVICE-018 / SCOPE.md (the locator never runs hidden; TC-083: a late dismissal leaves the service stopped). The dismissal arrives through PendingIntent.getService, so Android starts LocationService with ACTION_DISMISSED. When the core is STOPPED (for example in a new process after the permission-missing stop), onDismissed does nothing: it does not call surface.stop(), and onStart returns RESTART (START_STICKY). The service is then left started, with no notification, until Android kills it. The JVM fake only records surface calls, so TC-083 passes even though Android is left with a started service that has no notification. Suggested fix: when state is STOPPED, call stop() (or stopSelf in the adapter) in onDismissed and return DO_NOT_RESTART for that start.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/foreground/NotificationSurface.kt",
+    "line": 12,
+    "category": "simplify",
+    "body": "Speculative generality (baseline smell): `ServiceNotification.actions` and `expandedText` are never set by production code, and `Importance.DEFAULT`/`HIGH` are never used. AGENTS.md/stage rules ask for the simplest design. Suggested fix: drop the unused fields and enum values until a spec needs them.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/LocationService.kt",
+    "line": 47,
+    "category": "readability",
+    "body": "The adapter ignores `LocationServiceCore.CHANNEL.importance` and hardcodes `NotificationManager.IMPORTANCE_LOW`, so the core's channel model and the real channel can drift (shotgun surgery if the importance changes). Suggested fix: map `channel.importance` to the Android constant, or remove `importance` from `Channel`.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/LocationService.kt",
+    "line": 119,
+    "category": "simplify",
+    "body": "Duplicated code: the try/startForeground/catch SecurityException/catch IllegalStateException pattern appears twice (Surface.startForeground and satisfyForegroundContract), each with two identical catch bodies. Suggested fix: extract one private helper `tryStartForeground(notification, type): Boolean` and call it from both places.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]
