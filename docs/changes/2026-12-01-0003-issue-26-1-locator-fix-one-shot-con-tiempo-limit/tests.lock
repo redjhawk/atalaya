@@ -1,0 +1,5 @@
+6d2bbd9182eef13b0c0a609bbcee1624783c10998685c9f0029fb374b46f236b  apps/locator/app/src/test/java/com/jorge/locator/Fakes.kt
+6eefbdc4daeb7540d06777d6b1769a0c175df29a392ad5b9d45ce18fde437653  apps/locator/app/src/test/java/com/jorge/locator/location/LastFixCacheTest.kt
+760501ecaf73865cdc12d13e5e3e103a49c322d5b085d303ae79dcd0c7fbf230  apps/locator/app/src/test/java/com/jorge/locator/location/OneShotHarness.kt
+be648253558868fc452bbdd197cac31cc05313616fbfcbdadb1c1d511b46494c  apps/locator/app/src/test/java/com/jorge/locator/location/OneShotTest.kt
+528d8e5634d49102f1609c7990e089946b703e4c425d8731a13765e130a07e92  server/rust-toolchain.toml
