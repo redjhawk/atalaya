@@ -1,0 +1,26 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/foreground/NotificationSurface.kt",
+    "line": 11,
+    "category": "simplify",
+    "body": "Speculative generality (baseline smell): `ServiceNotification.actions`, `expandedText` and `Importance.DEFAULT/HIGH` are never set or read by production code, and `LocationService.build` ignores them. Remove them until a spec needs them, or render them in `build`.",
+    "axis": "standards",
+    "id": "R2-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/LocationService.kt",
+    "line": 48,
+    "category": "readability",
+    "body": "Divergent source of truth: the channel is created with a hardcoded `NotificationManager.IMPORTANCE_LOW` and ignores `LocationServiceCore.CHANNEL.importance`. Map `channel.importance` to the Android constant so the core's channel description is the one that applies.",
+    "axis": "standards",
+    "id": "R2-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/LocationService.kt",
+    "line": 89,
+    "category": "simplify",
+    "body": "Duplicated code: `Surface.startForeground` and `satisfyForegroundContract` repeat the same `startForeground` call wrapped in identical SecurityException/IllegalStateException catches. Extract one helper `tryStartForeground(notification, type): Boolean` and use it in both places.",
+    "axis": "standards",
+    "id": "R2-03"
+  }
+]

@@ -104,6 +104,18 @@ Cola offline del locator (`docs/specifications/locator-offline-queue/functional.
 - [UC-OFFQUEUE-005](locator-offline-queue/UC-OFFQUEUE-005-ver-el-envio-y-la-cola-en-la-pantalla.md): ver el último envío y los elementos en cola en la pantalla de estado.
 - [UC-OFFQUEUE-006](locator-offline-queue/UC-OFFQUEUE-006-verificar-la-cola-offline.md): verificar la cola offline con tests de JVM y la lista manual.
 
+## locator-foreground-service
+
+Servicio en primer plano del locator (`docs/specifications/locator-foreground-service/functional.md`, `FR-FGSERVICE`).
+
+- [UC-FGSERVICE-001](locator-foreground-service/UC-FGSERVICE-001-arrancar-y-pedir-un-fix-desde-un-shell-root.md): arrancar el servicio y pedir un fix desde un shell root.
+- [UC-FGSERVICE-002](locator-foreground-service/UC-FGSERVICE-002-iniciar-el-servicio-al-arrancar-el-device.md): iniciar el servicio al arrancar el device.
+- [UC-FGSERVICE-003](locator-foreground-service/UC-FGSERVICE-003-ver-y-descartar-la-notificacion.md): ver y descartar la notificación del servicio.
+- [UC-FGSERVICE-004](locator-foreground-service/UC-FGSERVICE-004-reanudar-el-servicio-tras-matar-el-proceso.md): reanudar el servicio tras matar Android el proceso.
+- [UC-FGSERVICE-005](locator-foreground-service/UC-FGSERVICE-005-pedir-un-fix-sin-permisos.md): pedir un fix sin permiso de ubicación o de notificaciones.
+- [UC-FGSERVICE-006](locator-foreground-service/UC-FGSERVICE-006-conceder-y-fijar-los-permisos.md): conceder y fijar los permisos del locator en el despliegue.
+- [UC-FGSERVICE-007](locator-foreground-service/UC-FGSERVICE-007-verificar-el-servicio.md): verificar el servicio con tests de JVM y la lista de comprobación.
+
 ## retention
 
 - [UC-RETENTION-001 Purga periódica](retention/UC-RETENTION-001-purga-periodica.md)
