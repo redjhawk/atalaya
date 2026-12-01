@@ -6,6 +6,8 @@ import android.os.Bundle
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.jorge.locator.location.WallClock
+import com.jorge.locator.queue.OfflineQueue
 import com.jorge.locator.status.AndroidPermissionState
 import com.jorge.locator.status.StatusScreen
 import com.jorge.locator.status.readAppInfo
@@ -17,7 +19,7 @@ class StatusActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        screen = StatusScreen(readAppInfo(), AndroidPermissionState(this))
+        screen = StatusScreen(readAppInfo(), AndroidPermissionState(this), OfflineQueue(filesDir, WallClock))
         val padding = (16 * resources.displayMetrics.density).toInt()
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

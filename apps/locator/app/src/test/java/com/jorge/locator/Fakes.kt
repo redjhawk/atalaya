@@ -6,15 +6,52 @@ import com.jorge.locator.location.DeviceState
 import com.jorge.locator.location.LocationSource
 import com.jorge.locator.location.Network
 import com.jorge.locator.location.Reading
+import com.jorge.locator.queue.Connectivity
+import com.jorge.locator.queue.DeviceApiAddress
+import com.jorge.locator.queue.QueueStatus
 import com.jorge.locator.status.PermissionState
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import okhttp3.HttpUrl
+import java.util.concurrent.CopyOnWriteArrayList
 
 // Not automated (see testcases.md): TC-017, TC-018, TC-019, TC-020 and TC-021 are the manual device checklist of
 // apps/locator/README.md; TC-022 and TC-023 are a README check at review; TC-024 is the Gradle build command itself.
 // Issue #26: TC-052, TC-053, TC-054, TC-055, TC-056 and TC-057 are the manual device checklist, TC-058 and TC-059 a
 // README check at review, TC-060 the Gradle build command itself. TC-001 (app name and version) is unchanged by #26
 // and stays automated in StatusPresenterTest.
+// Issue #27: TC-102, TC-103, TC-104 and TC-105 are the manual device checklist, TC-106 and TC-107 a README check at
+// review, TC-108 the Gradle build command itself.
+
+/** Network state; [comeBack] sets it available and calls every registered listener, as Android does. */
+class FakeConnectivity(var available: Boolean = true, val wifiName: String? = null) : Connectivity {
+    private val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+    override fun isAvailable(): Boolean = available
+
+    override fun onAvailable(listener: () -> Unit) {
+        listeners += listener
+    }
+
+    fun lose() {
+        available = false
+    }
+
+    fun comeBack() {
+        available = true
+        listeners.forEach { it() }
+    }
+}
+
+class FakeDeviceApiAddress(var url: HttpUrl?) : DeviceApiAddress {
+    override fun current(): HttpUrl? = url
+}
+
+class FakeQueueStatus(private val lastConfirmed: Long?, private val elements: Int) : QueueStatus {
+    override fun lastConfirmedMs(): Long? = lastConfirmed
+
+    override fun count(): Int = elements
+}
 
 class FakePermissionState(vararg granted: String) : PermissionState {
     val granted: MutableSet<String> = granted.toMutableSet()

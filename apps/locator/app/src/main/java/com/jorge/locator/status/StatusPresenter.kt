@@ -3,6 +3,8 @@ package com.jorge.locator.status
 import android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
+import com.jorge.locator.queue.QueueStatus
+import java.time.ZoneId
 
 // Every screen text is fixed Spanish, independent of the device language.
 const val VERSION_PREFIX = "Versión "
@@ -26,7 +28,10 @@ data class StatusRow(val label: String, val value: String) {
     val text: String get() = "$label: $value"
 }
 
-fun presentStatus(app: AppInfo, permissions: PermissionState): StatusContent {
+const val QUEUED = "Elementos en cola"
+
+@Suppress("UNUSED_PARAMETER")
+fun presentStatus(app: AppInfo, permissions: PermissionState, queue: QueueStatus, zone: ZoneId): StatusContent {
     fun row(label: String, permission: String) =
         StatusRow(label, if (permissions.isGranted(permission)) GRANTED else NOT_GRANTED)
 

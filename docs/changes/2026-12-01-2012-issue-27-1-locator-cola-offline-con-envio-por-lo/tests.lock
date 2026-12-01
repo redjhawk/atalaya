@@ -1,0 +1,11 @@
+50733a85710fb39cc801fa76d6ffb47a9d3c354c252c14bff5bc038aa5dd18a1  apps/locator/app/src/test/java/com/jorge/locator/Fakes.kt
+c0ba8f66ae55ff3f6fb166a924b7c42a78d871e6aa48d5b35e3b0b2811972e79  apps/locator/app/src/test/java/com/jorge/locator/queue/BatchTest.kt
+16dc701b595f1eef7fdfcd53d9ca485be732aab23229b8d839b0bc51cd1168e3  apps/locator/app/src/test/java/com/jorge/locator/queue/ConfirmationTest.kt
+addb50508d897311d739e2d3a2a8f6d321e969c62569ef21a277146285903375  apps/locator/app/src/test/java/com/jorge/locator/queue/DeviceIdTest.kt
+c737b2077653f3a5076f9c0428db18ce048ba1eed3efe6fe1636e47e95a39713  apps/locator/app/src/test/java/com/jorge/locator/queue/DiscardTest.kt
+b6adc613bd9afb62f0c7bdce9642777e0a29e0e5f9498edeb2bd83d8e12c474e  apps/locator/app/src/test/java/com/jorge/locator/queue/QueueHarness.kt
+f6cb15e889375176f80ab84b9f2a568d41b1b5fea8b0754cdc58d57a1fefbc83  apps/locator/app/src/test/java/com/jorge/locator/queue/QueueSendTest.kt
+1be0e76097521556f5ffbf9a439fe083415c68adf75295d0b0b42d1a49933d61  apps/locator/app/src/test/java/com/jorge/locator/queue/RetryTest.kt
+9f8e3f08d98aaed8100d042240d463b4627e2240c19936ecfbea5b62c92b90b3  apps/locator/app/src/test/java/com/jorge/locator/status/StatusPresenterTest.kt
+8799d183a6ee5057658e0a351962bd811a9ece9f76ff3ec62e95faa6b726b758  apps/locator/app/src/test/java/com/jorge/locator/status/StatusScreenTest.kt
+528d8e5634d49102f1609c7990e089946b703e4c425d8731a13765e130a07e92  server/rust-toolchain.toml
