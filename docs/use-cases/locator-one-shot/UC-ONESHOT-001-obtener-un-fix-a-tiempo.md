@@ -29,7 +29,8 @@ Agente (o el operador con un shell root). La persona del device solo ve la notif
    FR-ONESHOT-007).
 7. El locator sustituye entera la caché del último fix por `last.json` con exactamente `lat`, `lon`, `acc`, `ts` y
    `prov` del fix (FR-ONESHOT-008, FR-ONESHOT-010).
-8. El servicio se detiene y la notificación desaparece (FR-ONESHOT-019).
+8. La notificación vuelve a «Atalaya activo» y el servicio sigue funcionando en reposo (FR-ONESHOT-019, corregido por
+   #30: FR-FGSERVICE-012, FR-FGSERVICE-016).
 
 ## Flujos alternativos
 
@@ -42,14 +43,15 @@ Agente (o el operador con un shell root). La persona del device solo ve la notif
 
 ## Flujos de error
 
-- **E1. La caché no se puede escribir**: el reporte se produce igual con su fix y el servicio se detiene igual; la
+- **E1. La caché no se puede escribir**: el reporte se produce igual con su fix y el servicio vuelve igual al reposo; la
   caché conserva su contenido anterior completo (FR-ONESHOT-010, FR-ONESHOT-012).
 
 ## Postcondiciones
 
 - Se ha producido exactamente un reporte, con un fix y una muestra, como mucho 30 s después de la petición.
 - `last.json` contiene ese fix (salvo E1).
-- No queda ningún servicio pidiendo fixes ni notificación visible; nada se ha enviado al server.
+- El servicio queda en reposo, sin pedir fixes, con su notificación «Atalaya activo» (corregido por #30); nada se ha
+  enviado al server.
 
 ## Requisitos cubiertos
 

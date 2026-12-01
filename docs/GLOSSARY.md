@@ -14,8 +14,13 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **lectura** (*reading*): lo que devuelve la fuente de ubicación (`lat`, `lon`, `acc`, `prov` y la hora en que se
   obtuvo); el locator la convierte en un fix con esa hora como `ts`. Evitar *muestra* (eso es batería y red),
   *posición*.
-- **servicio de ubicación** (*location service*): servicio en primer plano del locator (`LocationService`) que se
-  arranca desde un shell root, hace un fix one-shot y escribe la caché del último fix. Evitar *daemon*, *worker*.
+- **servicio de ubicación** (*location service*): servicio en primer plano del locator (`LocationService`), siempre
+  activo y siempre con su notificación; se inicia al arrancar el device y desde un shell root, y la orden del shell
+  pide además un fix one-shot que escribe la caché del último fix. Evitar *daemon*, *worker*.
+- **en reposo** (*idle*): el servicio de ubicación funciona sin ningún one-shot en curso; su notificación dice «Atalaya
+  activo». Evitar *inactivo*, *parado* (el servicio no está parado).
+- **notificación del servicio** (*service notification*): la única notificación del locator, silenciosa, visible
+  mientras el servicio de ubicación funciona y que vuelve si se descarta. Evitar *aviso*, *alerta*.
 - **fix one-shot** (*one-shot fix*): petición de un único fix al locator, con tiempo límite; produce un reporte.
   Evitar *fix puntual*, *locate*. No es el rastreo continuo.
 - **tiempo límite** (*time limit*): lo que dura como máximo un fix one-shot, alternativa incluida: 30 s, medidos con el

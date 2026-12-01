@@ -16,7 +16,8 @@ device, el one-shot se pide arrancando el **servicio de ubicación** del locator
 
 - **Locator**: pide el fix, produce el reporte y escribe la caché.
 - **Agente** (o el operador con un shell root): arranca el servicio de ubicación y lee la caché del último fix.
-- **Persona del device**: ve la notificación del servicio mientras dura el one-shot.
+- **Persona del device**: ve la notificación del servicio, que dice «Obteniendo la ubicación» mientras dura el
+  one-shot.
 
 ## Alcance
 
@@ -84,8 +85,8 @@ device, el one-shot se pide arrancando el **servicio de ubicación** del locator
 - **FR-ONESHOT-010**: Cada escritura sustituye entera a la anterior. Quien lee la caché en cualquier momento obtiene el
   contenido completo de la escritura anterior o el de la nueva, nunca un fichero a medias ni vacío.
 - **FR-ONESHOT-011**: La caché queda en el almacenamiento privado de la app: otras apps sin root no pueden leerla.
-- **FR-ONESHOT-012**: Si la caché no se puede escribir, el reporte se produce igual, con su fix o sin él, y el servicio
-  termina igual (FR-ONESHOT-019).
+- **FR-ONESHOT-012**: Si la caché no se puede escribir, el reporte se produce igual, con su fix o sin él, y el one-shot
+  termina igual (FR-ONESHOT-019). Corregido por #30: el servicio vuelve al reposo, no se detiene (FR-FGSERVICE-016).
 
 ## Servicio de ubicación
 
@@ -94,7 +95,9 @@ device, el one-shot se pide arrancando el **servicio de ubicación** del locator
   estar abierto ni haberse abierto antes.
 - **FR-ONESHOT-019**: Mientras dura el one-shot, Android muestra una notificación del locator, en español, que indica
   que está obteniendo la ubicación. Al terminar el one-shot (reporte producido y caché escrita o intentada), el
-  servicio se detiene y la notificación desaparece.
+  servicio vuelve al reposo y sigue funcionando con su notificación «Atalaya activo» (corregido por #30:
+  FR-FGSERVICE-012 y FR-FGSERVICE-016; sin permiso de ubicación o de notificaciones, FR-FGSERVICE-018 y
+  FR-FGSERVICE-019).
 - **FR-ONESHOT-020**: En el device, la fuente de alta precisión, la última posición conocida y la ubicación por red
   salen de Google Play services cuando está disponible en el device, y de la API de ubicación de la plataforma Android
   cuando no lo está. El comportamiento del one-shot (tiempo límite, alternativa, reporte y caché) es el mismo con las
@@ -121,13 +124,15 @@ device, el one-shot se pide arrancando el **servicio de ubicación** del locator
   tiempo límite de 30 s, orden de la alternativa, reporte sin ubicación) y la ruta y el formato de la caché del último
   fix, con y sin fix.
 - **FR-ONESHOT-023**: La lista de comprobación manual de `apps/locator/README.md` añade: arrancar el servicio desde un
-  shell root, ver la notificación mientras dura y cómo desaparece al terminar, y leer `last.json` con root (con un fix
-  al aire libre; con `{ "error": "no_fix" }` con la ubicación del device desactivada).
+  shell root, ver la notificación mientras dura y cómo vuelve a «Atalaya activo» al terminar (corregido por #30), y
+  leer `last.json` con root (con un fix al aire libre; con `{ "error": "no_fix" }` con la ubicación del device
+  desactivada).
 
 ## Flujos
 
 - **Fix a tiempo**: el agente arranca el servicio; aparece la notificación; la fuente de alta precisión responde dentro
-  de los 30 s; el reporte lleva ese fix y la muestra; `last.json` contiene ese fix; la notificación desaparece.
+  de los 30 s; el reporte lleva ese fix y la muestra; `last.json` contiene ese fix; la notificación vuelve a «Atalaya
+  activo» (FR-FGSERVICE-012).
 - **Alternativa**: la fuente de alta precisión no responde a tiempo; el reporte lleva la última posición conocida de
   hasta 2 minutos o, si no, la ubicación por red, con su `prov`, y la muestra; `last.json` contiene ese fix.
 - **Sin ubicación**: ni alta precisión a tiempo ni alternativa; a los 30 s como mucho, el reporte lleva solo la

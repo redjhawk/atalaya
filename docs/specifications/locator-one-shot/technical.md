@@ -44,7 +44,7 @@ None missing. #25 (status screen, `location` package, JVM test setup) is merged 
 | TS-ONESHOT-013 | FR-ONESHOT-013, FR-ONESHOT-014, FR-ONESHOT-016, FR-ONESHOT-022 | `OneShot` and everything it uses (`LocationSource`, `DeviceState`, `LastFixCache`, `Clock`, the scope) are plain Kotlin/JVM types with no `android.*` in their signatures. Waits use coroutine `withTimeoutOrNull`/`delay`, so under `runTest` they run on virtual time; tests use a clock that reads the test scheduler (`T0 + currentTime`), so clock and virtual time agree. No `Thread.sleep` and no `System.currentTimeMillis` in `OneShot` or its tests. |
 | TS-ONESHOT-014 | FR-ONESHOT-015 | The cache is a real file in a temporary directory in tests; no cache fake. |
 | TS-ONESHOT-015 | FR-ONESHOT-018 | `LocationService` (`com.jorge.locator.LocationService`, so `-n com.jorge.locator/.LocationService` resolves) is declared with `android:exported="false"` and `android:foregroundServiceType="location|shortService"`. A root shell (uid 0) may start a non-exported service; other apps may not. `onStartCommand` does not depend on any activity having run. |
-| TS-ONESHOT-016 | FR-ONESHOT-019 | Each `onStartCommand` calls `startForeground` first (every `startForegroundService` needs one) with a notification on channel `oneshot` (name `Ubicación`, `IMPORTANCE_LOW`), title `Atalaya Locator`, text `Obteniendo la ubicación`, small icon `android.R.drawable.ic_menu_mylocation`, `setOngoing(true)`. After the report and the cache write, `stopForeground(STOP_FOREGROUND_REMOVE)` and `stopSelfResult(startId)`. Texts are `const val`s in Spanish. |
+| TS-ONESHOT-016 | FR-ONESHOT-019 | Superseded by #30 (`../locator-foreground-service/technical.md`, TS-FGSERVICE-003, TS-FGSERVICE-004, TS-FGSERVICE-012): a fix start shows «Obteniendo la ubicación» on channel `location`; when the one-shot's `Deferred` completes (report produced, cache written or attempted) the same notification shows «Atalaya activo» and the service stays running; it stops only without location or notifications permission. |
 | TS-ONESHOT-017 | FR-ONESHOT-020 | `LocationService.onCreate` picks `PlayServicesLocationSource` when `GoogleApiAvailability.isGooglePlayServicesAvailable(this) == ConnectionResult.SUCCESS`, else `PlatformLocationSource`. Both implement the same `LocationSource`; `OneShot` is the same. |
 | TS-ONESHOT-018 | FR-ONESHOT-021 | `OneShot.request()` (`@Synchronized`) returns the in-flight `Deferred<Report>` while it is not completed, and starts a new one only when there is none or it has completed. The service owns one `OneShot` for its lifetime. |
 | TS-ONESHOT-019 | FR-ONESHOT-017, FR-ONESHOT-023 | `apps/locator/README.md` gains a "One-shot fix" section and the manual checklist steps (below). |
@@ -179,7 +179,8 @@ internal suspend fun <T> Task<T>.awaitResult(cancel: CancellationTokenSource? = 
 `LocationService.kt` lives in the root package so the manifest name `.LocationService` and the command of
 FR-ONESHOT-018 match.
 
-**`LocationService`**
+**`LocationService`** (as built by #26; #30 rewrites it as an adapter over `foreground/LocationServiceCore`, see
+`../locator-foreground-service/technical.md`)
 
 - `onCreate`: `scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)`; `oneShot = OneShot(source,
   AndroidDeviceState(this), LastFixCache(filesDir), WallClock, scope)`; create the notification channel.
@@ -257,8 +258,8 @@ install) and:
 | High-accuracy never answers | Fallback at the limit (TC-028). |
 | Last known or network throws | Treated as `null`. |
 | Location permission missing | Sources return `null` → report without fix, `no_fix` written. |
-| Cache unwritable | `write` returns `false`; report unchanged; service stops (TC-049, TC-050). |
-| Unexpected exception inside `OneShot` | The `Deferred` fails; the service's `finally` still stops the service. |
+| Cache unwritable | `write` returns `false`; report unchanged; the service returns to idle (TC-049, TC-050; TC-063 since #30). |
+| Unexpected exception inside `OneShot` | The `Deferred` fails; the service still ends the one-shot and returns to idle (#30). |
 | Out-of-range battery or signal from Android | Level clamped, signal dropped. |
 
 ## Persistence
@@ -269,7 +270,8 @@ schema, no migration; uninstalling the app deletes it. The previous content is l
 ## Concurrency
 
 - `OneShot.request()` is `@Synchronized`; the service calls it from the main thread.
-- The one-shot runs on the service's `Dispatchers.IO` scope (the cache write is blocking file I/O). `OneShot` does not
+- The one-shot runs on the service's scope: `Dispatchers.IO` in #26, `Dispatchers.Main.immediate` since #30 (see
+  `../locator-foreground-service/technical.md`, Concurrency). `OneShot` does not
   switch dispatchers itself, so tests run it on the test scheduler.
 - Only one one-shot at a time per service instance (TS-ONESHOT-018). Files are written only by the one-shot; the
   agent only reads.

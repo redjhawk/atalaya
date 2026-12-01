@@ -21,7 +21,8 @@ Agente (o el operador con un shell root). La persona del device solo ve la notif
    FR-ONESHOT-007).
 3. El locator sustituye entera la caché del último fix por exactamente `{ "error": "no_fix" }`; el fix anterior ya no
    está (FR-ONESHOT-009, FR-ONESHOT-010).
-4. El servicio se detiene y la notificación desaparece. El locator no reintenta ni avisa de otra forma a la persona
+4. La notificación vuelve a «Atalaya activo» y el servicio sigue funcionando en reposo (corregido por #30:
+   FR-FGSERVICE-012, FR-FGSERVICE-016; sin permiso de ubicación, UC-FGSERVICE-005). El locator no reintenta ni avisa de otra forma a la persona
    del device (FR-ONESHOT-005, FR-ONESHOT-019).
 
 ## Flujos alternativos
@@ -31,7 +32,7 @@ Agente (o el operador con un shell root). La persona del device solo ve la notif
 
 ## Flujos de error
 
-- **E1. La caché no se puede escribir**: el reporte sin fix se produce igual y el servicio se detiene igual; la caché
+- **E1. La caché no se puede escribir**: el reporte sin fix se produce igual y el servicio vuelve igual al reposo; la caché
   conserva su contenido anterior completo (FR-ONESHOT-010, FR-ONESHOT-012).
 
 ## Postcondiciones
