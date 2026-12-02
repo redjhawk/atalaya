@@ -147,7 +147,7 @@ class OfflineQueue(private val dir: File, private val clock: Clock) : QueueStatu
 
     companion object {
         const val MAX_ELEMENTS = 5000
-        const val MAX_AGE_MS = 86_400_000L
+        const val MAX_AGE_MS = 604_800_000L
         const val MAX_BATCH_ITEMS = 500
         private val FILE_NAME = Regex("""(\d{19})-([fs])\.json""")
     }
