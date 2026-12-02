@@ -74,6 +74,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **persona del panel**: quien usa el panel en un navegador. Evitar *usuario*, *admin*.
 - **mapa** (*map*): página del panel de un device con su última posición y su traza del día
   seleccionado. Evitar *vista*, *dashboard*.
+- **consulta periódica** (*periodic poll*): petición que el mapa hace sola cada 30 s, con hoy seleccionado y la
+  pestaña visible, de los fixes posteriores a la última posición mostrada. Evitar *refresco* (eso es forzar
+  actualización), *polling*, *auto-refresh*.
 - **listado de devices** (*device list*): página raíz del panel con los devices dados de alta; cada uno abre su
   mapa. Evitar *inicio*, *home*, *dashboard*.
 
