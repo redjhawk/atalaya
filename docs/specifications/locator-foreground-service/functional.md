@@ -68,6 +68,9 @@ arranca el servicio y se pide un fix one-shot sin el server. El manifiesto decla
 - **FR-FGSERVICE-012**: El texto de la notificación es «Atalaya activo» en reposo y «Obteniendo la ubicación» mientras
   dura un one-shot. Al terminar el one-shot (reporte producido y caché escrita o intentada) la misma notificación vuelve a
   «Atalaya activo» y el servicio sigue funcionando. Cambiar de texto no crea otra notificación.
+  > **Cambio (2026-12-02, #83):** el texto en reposo es «Rastreo activo» en lugar de «Atalaya activo»; durante un
+  > one-shot sigue «Obteniendo la ubicación» (FR-TRACKING-024). Donde este documento dice «Atalaya activo»
+  > (FR-FGSERVICE-004, FR-FGSERVICE-010, FR-FGSERVICE-011, flujos y criterios), léase «Rastreo activo».
 - **FR-FGSERVICE-013**: La notificación es mínima y silenciosa: va en un canal de importancia baja, de modo que no suena,
   no vibra y no aparece como aviso emergente sobre la pantalla, ni al aparecer ni al cambiar de texto. No muestra
   coordenadas, horas ni ningún otro dato aparte de su texto, no se despliega con contenido adicional y no tiene botones

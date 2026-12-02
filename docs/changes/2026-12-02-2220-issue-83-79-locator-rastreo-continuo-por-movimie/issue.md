@@ -43,3 +43,12 @@ Hoy el locator solo toma la ubicación bajo demanda. Decisiones Q1, Q2 y Q3 de #
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-02T22:25:22Z
+
+Respuesta a la pregunta 1 (texto de la notificación): **b)**.
+
+- En reposo, «Rastreo activo», que sustituye a «Atalaya activo».
+- Durante un fix one-shot («Actualizar ahora»), sigue «Obteniendo la ubicación».
+
+La comprobación manual del agente (`agent/README.md`, que busca «Atalaya activo») la actualizo yo fuera de la factoría.
+

@@ -3,8 +3,8 @@
 Origen: issue #83 (parte de #79; decisiones Q1, Q2 y Q3 de #79). Se apoya en el servicio de ubicación
 (`docs/specifications/locator-foreground-service/functional.md`), la cola offline
 (`docs/specifications/locator-offline-queue/functional.md`) y el permiso que concede el agente
-(`docs/specifications/agent-permissions/functional.md`, #82). Corrige FR-FGSERVICE-007 (permisos del manifiesto) y la
-exclusión de #30 «mientras el servicio está en reposo no pide ubicación». Decisiones: ADR 0005 y ADR 0006.
+(`docs/specifications/agent-permissions/functional.md`, #82). Corrige FR-FGSERVICE-007 (permisos del manifiesto), el texto en reposo de FR-FGSERVICE-012 (respuesta del owner en la
+issue, 2026-12-02) y la exclusión de #30 «mientras el servicio está en reposo no pide ubicación». Decisiones: ADR 0005 y ADR 0006.
 
 ## Propósito
 
@@ -47,8 +47,10 @@ server en como mucho 1 min si hay red.
 - Muestras de batería y red en el rastreo: un punto del rastreo es solo un fix; las muestras siguen saliendo de los
   reportes del one-shot.
 - La caché del último fix (`last.json`) sigue siendo el resultado del último one-shot: el rastreo no la cambia.
-- El texto de la notificación durante el rastreo: pendiente de la pregunta 1 de `questions.md` de este cambio. Hasta
-  que se responda, la notificación sigue como en FR-FGSERVICE-012.
+- Un texto de la notificación distinto según el device esté quieto o en movimiento: el texto en reposo es el mismo en
+  los dos estados (FR-TRACKING-024).
+- La comprobación manual del agente en `agent/README.md`, que busca «Atalaya activo»: la actualiza el owner fuera de
+  este cambio.
 - La geovalla de respaldo de #79 es una técnica que la implementación puede usar para detectar antes la vuelta al
   movimiento; no es un requisito observable de esta especificación.
 
@@ -77,6 +79,14 @@ server en como mucho 1 min si hay red.
   locator ni de ninguna otra orden. Tras reiniciar el device, el rastreo vuelve solo.
 - **FR-TRACKING-003**: Sin permiso de ubicación o de notificaciones el servicio no queda funcionando
   (FR-FGSERVICE-018, FR-FGSERVICE-019) y, por tanto, no hay rastreo ni ninguna petición de ubicación del rastreo.
+
+## Notificación
+
+- **FR-TRACKING-024**: Respuesta del owner a la pregunta 1 (opción b). En reposo, la notificación del servicio dice
+  «Rastreo activo», que sustituye a «Atalaya activo», tanto quieto como en movimiento. Mientras dura un fix one-shot
+  sigue diciendo «Obteniendo la ubicación» y, al terminar, vuelve a «Rastreo activo». Ninguna notificación del locator
+  dice ya «Atalaya activo». El resto de FR-FGSERVICE-012 a FR-FGSERVICE-015 no cambia: una sola notificación,
+  silenciosa, que vuelve si se descarta con el texto que corresponda.
 
 ## En movimiento
 
@@ -161,7 +171,9 @@ server en como mucho 1 min si hay red.
   7. sin red, los puntos esperan en la cola y se envían al volver la red (FR-TRACKING-015);
   8. un one-shot no se guarda como punto del rastreo y el rastreo sigue tras él; los puntos no cambian `last.json`
      (FR-TRACKING-001, FR-TRACKING-016, FR-TRACKING-017);
-  9. el manifiesto declara `ACTIVITY_RECOGNITION` y nada fuera de la lista (FR-TRACKING-019).
+  9. el manifiesto declara `ACTIVITY_RECOGNITION` y nada fuera de la lista (FR-TRACKING-019);
+  10. la notificación dice «Rastreo activo» en reposo (al arrancar, quieto y en movimiento), «Obteniendo la ubicación»
+      durante un one-shot y de nuevo «Rastreo activo» al terminarlo (FR-TRACKING-024).
 - **FR-TRACKING-021**: Las coordenadas de los tests y ejemplos son ficticias.
 
 ## Documentación
@@ -170,7 +182,7 @@ server en como mucho 1 min si hay red.
   estados quieto y en movimiento según el reconocimiento de actividad, la petición en movimiento (precisión
   equilibrada, 5 min, 50 m; por red sin Google Play services), el punto de parada, la ausencia de peticiones activas
   estando quieto, las lecturas pasivas, el envío por la cola offline y el permiso `ACTIVITY_RECOGNITION` que concede
-  el agente.
+  el agente. Donde el README nombra el texto de la notificación en reposo, dice «Rastreo activo» (FR-TRACKING-024).
 - **FR-TRACKING-023**: La lista de comprobación manual de `apps/locator/README.md` añade, en el device de referencia:
   - caminar 20 min con red y el mapa del día abierto en el panel: al recargar aparecen al menos 4 puntos nuevos, cada
     uno como mucho 1 min después de tomarse;
@@ -178,7 +190,10 @@ server en como mucho 1 min si hay red.
     del locator durante la hora;
   - caminar sin red y recuperarla: los puntos aparecen en el mapa, sin duplicados;
   - reiniciar el device sin abrir el locator y caminar: aparecen puntos nuevos;
-  - revisar `logcat` del locator durante el paseo: no aparece ninguna coordenada.
+  - revisar `logcat` del locator durante el paseo: no aparece ninguna coordenada;
+  - ver la notificación «Rastreo activo» con el device quieto y en movimiento, «Obteniendo la ubicación» durante un fix
+    pedido desde un shell root y de nuevo «Rastreo activo» al terminar. Los puntos de la lista de FR-FGSERVICE-011 que
+    nombran «Atalaya activo» pasan a decir «Rastreo activo».
 
 ## Flujos
 
@@ -192,7 +207,8 @@ server en como mucho 1 min si hay red.
 - **Otra app pide ubicación**: llega una lectura pasiva a 50 m o más del último punto; se guarda como punto.
 - **Reinicio del device**: el servicio arranca solo y el rastreo empieza en movimiento.
 
-No hay pantallas, estados de carga ni mensajes de error nuevos. La persona del panel ve los puntos en la traza del día
+No hay pantallas, estados de carga ni mensajes de error nuevos. La persona del device ve «Rastreo activo» en la
+notificación del servicio. La persona del panel ve los puntos en la traza del día
 del mapa que ya existe; en el device, la pantalla de estado cuenta los puntos pendientes en «Elementos en cola».
 
 ## Criterios de aceptación
@@ -211,3 +227,5 @@ del mapa que ya existe; en el device, la pantalla de estado cuenta los puntos pe
 8. El manifiesto declara `ACTIVITY_RECOGNITION` y ningún otro permiso nuevo (FR-TRACKING-019).
 9. Los tests de JVM de FR-TRACKING-020 pasan sin device ni emulador, y el README describe el rastreo y su
    comprobación manual (FR-TRACKING-022, FR-TRACKING-023).
+10. La notificación dice «Rastreo activo» en reposo y «Obteniendo la ubicación» durante un one-shot; ya no dice
+    «Atalaya activo» (FR-TRACKING-024).

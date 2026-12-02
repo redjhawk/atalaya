@@ -17,7 +17,7 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **servicio de ubicación** (*location service*): servicio en primer plano del locator (`LocationService`), siempre
   activo y siempre con su notificación; se inicia al arrancar el device y desde un shell root, y la orden del shell
   pide además un fix one-shot que escribe la caché del último fix. Evitar *daemon*, *worker*.
-- **en reposo** (*idle*): el servicio de ubicación funciona sin ningún one-shot en curso; su notificación dice «Atalaya
+- **en reposo** (*idle*): el servicio de ubicación funciona sin ningún one-shot en curso; su notificación dice «Rastreo
   activo». El rastreo continuo sigue funcionando en reposo. Evitar *inactivo*, *parado* (el servicio no está parado).
 - **rastreo continuo** (*tracking*): lo que hace el locator, siempre que funciona el servicio de ubicación, para
   guardar puntos del rastreo sin que nadie los pida; no se puede apagar (ADR 0006). Evitar *seguimiento*, *tracking
