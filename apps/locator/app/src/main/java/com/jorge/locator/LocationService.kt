@@ -23,6 +23,9 @@ import com.jorge.locator.foreground.StartIntent
 import com.jorge.locator.location.LastFixCache
 import com.jorge.locator.location.WallClock
 import com.jorge.locator.service.AndroidDeviceState
+import com.jorge.locator.service.AndroidTrackingLocation
+import com.jorge.locator.service.PlayServicesActivityRecognition
+import com.jorge.locator.service.UnavailableActivityRecognition
 import com.jorge.locator.service.PlatformLocationSource
 import com.jorge.locator.service.PlayServicesLocationSource
 import com.jorge.locator.status.AndroidPermissionState
@@ -51,11 +54,13 @@ class LocationService : Service() {
         notifications.deleteNotificationChannel(OLD_CHANNEL_ID)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         val playServices = GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(this)
-        val source = if (playServices == ConnectionResult.SUCCESS) {
+        val withPlayServices = playServices == ConnectionResult.SUCCESS
+        val source = if (withPlayServices) {
             PlayServicesLocationSource(this)
         } else {
             PlatformLocationSource(this)
         }
+        val sender = (application as LocatorApplication).sender
         core = LocationServiceCore(
             source,
             AndroidDeviceState(this),
@@ -64,7 +69,11 @@ class LocationService : Service() {
             ServicePermissions(this),
             Surface(),
             scope,
-            onReport = (application as LocatorApplication).sender::enqueue,
+            AndroidTrackingLocation(this, withPlayServices),
+            if (withPlayServices) PlayServicesActivityRecognition(this) else UnavailableActivityRecognition,
+            withPlayServices,
+            onReport = { sender.enqueue(it) },
+            onPoint = { sender.enqueue(it) },
         )
         // The command connection lives while the always-on service does.
         (application as LocatorApplication).commands.apply {

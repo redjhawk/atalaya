@@ -1,6 +1,7 @@
 package com.jorge.locator.queue
 
 import com.jorge.locator.location.Clock
+import com.jorge.locator.location.Fix
 import com.jorge.locator.location.Report
 import kotlinx.serialization.encodeToString
 import java.io.File
@@ -51,6 +52,13 @@ class OfflineQueue(private val dir: File, private val clock: Clock) : QueueStatu
             val oldest = (fixes + samples).filter { it.seq < firstNew }.minWithOrNull(order) ?: break
             drop(oldest)
         }
+    }
+
+    /** Queues a tracking point: a fix without sample. Not implemented yet (#83). */
+    @Suppress("UNUSED_PARAMETER")
+    @Synchronized
+    fun add(fix: Fix) {
+        // Not implemented yet.
     }
 
     @Synchronized

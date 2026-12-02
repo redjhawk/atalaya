@@ -88,19 +88,19 @@ class LocationServiceCoreTest {
     }
 
     @Test
-    fun `TC-064 idle requests no location and does not stop over ten minutes`() = runTest {
+    fun `TC-064 idle asks no further one-shot and keeps tracking open over ten minutes`() = runTest {
         val s = service()
         s.start(SHELL)
         s.at(40_000)
-        val requestsAtIdle = s.source.requests
 
         s.at(640_000)
 
         assertEquals(
-            listOf(1, requestsAtIdle, json(HI_FIX_JSON), listOf(IDLE), true),
+            listOf(1, 1, 1, json(HI_FIX_JSON), listOf(IDLE), true),
             listOf(
                 s.source.highAccuracyRequests,
                 s.source.requests,
+                s.tracking.activeRequests.size,
                 jsonOrNull(s.cache()),
                 s.surface.visibleTexts,
                 s.surface.running,

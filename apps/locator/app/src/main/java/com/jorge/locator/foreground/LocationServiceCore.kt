@@ -5,11 +5,15 @@ import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
 import com.jorge.locator.location.Clock
 import com.jorge.locator.location.DeviceState
+import com.jorge.locator.location.Fix
 import com.jorge.locator.location.LastFixCache
 import com.jorge.locator.location.LocationSource
 import com.jorge.locator.location.OneShot
 import com.jorge.locator.location.Report
 import com.jorge.locator.status.PermissionState
+import com.jorge.locator.tracking.ActivityRecognition
+import com.jorge.locator.tracking.Tracker
+import com.jorge.locator.tracking.TrackingLocation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
@@ -28,11 +32,18 @@ class LocationServiceCore(
     private val permissions: PermissionState,
     private val surface: NotificationSurface,
     private val scope: CoroutineScope,
+    tracking: TrackingLocation,
+    recognition: ActivityRecognition,
+    playServices: Boolean,
     onReport: (Report) -> Unit = {},
+    onPoint: (Fix) -> Unit = {},
 ) {
     private enum class State { STOPPED, IDLE, BUSY }
 
     private val oneShot = OneShot(source, device, cache, clock, scope, onReport)
+
+    @Suppress("unused")
+    private val tracker = Tracker(tracking, recognition, permissions, playServices, scope, onPoint)
     private var state = State.STOPPED
     private var watched: Deferred<Report>? = null
 

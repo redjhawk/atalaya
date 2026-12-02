@@ -1,6 +1,7 @@
 package com.jorge.locator.queue
 
 import com.jorge.locator.location.Clock
+import com.jorge.locator.location.Fix
 import com.jorge.locator.location.Report
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -38,6 +39,12 @@ class QueueSender(
             // The attempt retries creating it.
         }
         trigger()
+    }
+
+    /** Queues a tracking point and triggers an attempt. Not implemented yet (#83). */
+    @Suppress("UNUSED_PARAMETER")
+    fun enqueue(fix: Fix) {
+        // Not implemented yet.
     }
 
     /** Attempts a send now, as when the network comes back. */

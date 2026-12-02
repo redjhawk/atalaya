@@ -22,6 +22,7 @@ val ALLOWED_PERMISSIONS = listOf(
     "ACCESS_NETWORK_STATE",
     "RECEIVE_BOOT_COMPLETED",
     "POST_NOTIFICATIONS",
+    "ACTIVITY_RECOGNITION",
 ).map { "android.permission.$it" }
 
 val FORBIDDEN_PERMISSIONS = listOf(
@@ -100,8 +101,52 @@ class ManifestTest {
     }
 
     @Test
-    fun `TC-089 merged manifest declares exactly the nine allowed permissions`() {
+    fun `TC-089 merged manifest declares exactly the ten allowed permissions`() {
         assertEquals(ALLOWED_PERMISSIONS.toSet(), declaredPermissions(mergedXml()))
+    }
+
+    @Test
+    fun `TC-159 merged manifest declares the ten permissions including activity recognition`() {
+        val expected = listOf(
+            "ACCESS_FINE_LOCATION",
+            "ACCESS_COARSE_LOCATION",
+            "ACCESS_BACKGROUND_LOCATION",
+            "FOREGROUND_SERVICE",
+            "FOREGROUND_SERVICE_LOCATION",
+            "INTERNET",
+            "ACCESS_NETWORK_STATE",
+            "RECEIVE_BOOT_COMPLETED",
+            "POST_NOTIFICATIONS",
+            "ACTIVITY_RECOGNITION",
+        ).map { "android.permission.$it" }.toSet()
+
+        assertEquals(expected, declaredPermissions(mergedXml()))
+    }
+
+    @Test
+    fun `TC-160 fixtures with an extra look-alike or missing activity recognition are rejected naming it`() {
+        val violations = listOf(
+            checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.CAMERA")),
+            checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.READ_CONTACTS")),
+            checkManifest(fixture(ALLOWED_PERMISSIONS + "com.google.android.gms.permission.ACTIVITY_RECOGNITION")),
+            checkManifest(fixture(ALLOWED_PERMISSIONS - "android.permission.ACTIVITY_RECOGNITION")),
+        )
+        val named = listOf(
+            "CAMERA",
+            "READ_CONTACTS",
+            "com.google.android.gms.permission.ACTIVITY_RECOGNITION",
+            "missing android.permission.ACTIVITY_RECOGNITION",
+        )
+
+        assertEquals(
+            List(4) { true },
+            violations.zip(named).map { (found, name) -> found.isNotEmpty() && found.any { name in it } },
+        )
+    }
+
+    @Test
+    fun `TC-161 fixture with exactly the ten allowed permissions is accepted`() {
+        assertEquals(emptyList<String>(), checkManifest(fixture()))
     }
 
     @Test
