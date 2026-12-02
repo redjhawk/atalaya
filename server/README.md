@@ -331,7 +331,7 @@ Environment variables, all optional:
 | `ATALAYA_PANEL_PORT` | `8081` | Port of the panel listener. |
 | `ATALAYA_DATABASE_PATH` | `atalaya.db` | SQLite file. Created on startup when missing. |
 | `ATALAYA_FINGERPRINT_HEADER` | `x-client-cert-sha256` | Request header carrying the client certificate fingerprint, read on the device listener only. |
-| `ATALAYA_RETENTION_HOURS` | `24` | Hours a fix or sample is kept: a whole number from `1` to `87600`. Read by the server only; the device commands ignore it. |
+| `ATALAYA_RETENTION_HOURS` | `168` | Hours a fix or sample is kept (7 days by default): a whole number from `1` to `87600`. Read by the server only; the device commands ignore it. |
 
 The server exits with an error message when a value is invalid.
 
