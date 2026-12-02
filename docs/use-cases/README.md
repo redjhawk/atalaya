@@ -129,3 +129,7 @@ Servicio en primer plano del locator (`docs/specifications/locator-foreground-se
 - [UC-RETENTION-002 Purga al arrancar](retention/UC-RETENTION-002-purga-al-arrancar.md)
 - [UC-RETENTION-003 Configurar la retención](retention/UC-RETENTION-003-configurar-la-retencion.md)
 - [UC-RETENTION-004 Reenvío de datos antiguos](retention/UC-RETENTION-004-reenvio-de-datos-antiguos.md)
+
+## agent-permissions
+
+- [UC-AGENTPERM-001 Permisos del locator sin tocar el móvil](agent-permissions/UC-AGENTPERM-001-permisos-del-locator-sin-tocar-el-movil.md)

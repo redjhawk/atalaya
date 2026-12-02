@@ -18,7 +18,7 @@ After each boot, a watchdog runs a cycle every 5 minutes. Each cycle:
 
 1. If the locator is not installed, it logs that and does nothing else.
 2. If the locator was installed or updated since the last cycle (its APK path changed), or one of its permissions is
-   not granted, it grants all four permissions again.
+   not granted, it grants its permissions again.
 3. If the locator is not running, it starts the location service idle, as after a boot.
 
 A quiet cycle (everything granted and running) runs `pm path`, `dumpsys package` and `pidof`, and writes nothing.
@@ -28,9 +28,9 @@ A quiet cycle (everything granted and running) runs `pm path`, `dumpsys package`
 | | |
 | --- | --- |
 | Package | `com.jorge.locator` (`LOCATOR_PACKAGE` in `agent.conf`) |
-| Permissions it grants | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `POST_NOTIFICATIONS` |
+| Permissions it grants | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `POST_NOTIFICATIONS`, `ACTIVITY_RECOGNITION` (#82): only those the installed locator declares |
 | How it starts the service | `am start-foreground-service -n com.jorge.locator/.LocationService -a com.jorge.locator.action.BOOT`: idle, with no fix (ADR 0005) |
-| What it reads | `pm path`, and the permission state from `dumpsys package com.jorge.locator`; nothing in the locator's storage |
+| What it reads | `pm path`, and from `dumpsys package com.jorge.locator` the permissions the locator declares and which are granted; nothing in the locator's storage |
 | What it writes | Its own log, `/data/adb/atalaya/agent.log` (64 KiB, one rotated file): times and events, with no location, ids or keys |
 
 **What it never does:**
@@ -39,6 +39,10 @@ A quiet cycle (everything granted and running) runs `pm path`, `dumpsys package`
 - It never captures or reads private content: no camera, microphone, screen, messages or traffic (SCOPE.md). The tests
   check that the module contains no network or capture commands.
 - It never stops the locator.
+
+**Only declared permissions count.** A locator that does not declare one of them yet (before #83, activity recognition)
+gets the others. The missing one is neither granted nor counted as revoked, so a quiet cycle still writes nothing. If
+the permission state cannot be read, the agent grants all five. Specification: `docs/specifications/agent-permissions/`.
 
 **The permissions cannot be fixed by policy.** On the reference device, `pm set-permission-flags` refuses
 `policy-fixed`; only a device owner (`DevicePolicyManager`) can set it. Instead, the agent grants a revoked permission
@@ -78,8 +82,8 @@ agent/build.sh                    # → agent/dist/atalaya-agent-<version>.zip
 ## Install for development (not production)
 
 ```sh
-adb push agent/dist/atalaya-agent-0.1.0.zip /data/local/tmp/
-adb shell "su -c 'magisk --install-module /data/local/tmp/atalaya-agent-0.1.0.zip'"
+adb push agent/dist/atalaya-agent-0.2.0.zip /data/local/tmp/
+adb shell "su -c 'magisk --install-module /data/local/tmp/atalaya-agent-0.2.0.zip'"
 adb shell "su -c reboot"
 ```
 
@@ -103,6 +107,7 @@ adb shell "su -c 'ATALAYA_DIR=/data/local/tmp/atalaya-agent-state; export ATALAY
    locator's «Atalaya activo» notification is visible.
 3. `su -c am force-stop com.jorge.locator`: within one cycle the log shows "locator started" and the notification is
    back.
-4. Revoke background location in Android settings: within one cycle it is granted again (`dumpsys package`).
+4. Revoke background location in Android settings: within one cycle it is granted again (`dumpsys package`). With a
+   locator that declares it (#83), the same for physical activity (`ACTIVITY_RECOGNITION`).
 5. Reinstall the locator with `adb install -r`: the next cycle logs "permissions applied".
 6. `agent.log` contains no coordinates, device id, fingerprint or address.
