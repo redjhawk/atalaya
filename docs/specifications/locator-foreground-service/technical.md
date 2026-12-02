@@ -207,11 +207,10 @@ contains `camera`, `microphone` or `phoneCall` (named by the type). Fixtures (TC
   agent (#3):
   - `su -c pm grant com.jorge.locator android.permission.ACCESS_FINE_LOCATION` and the same for
     `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `POST_NOTIFICATIONS`;
-  - `su -c pm set-permission-flags com.jorge.locator <PERMISSION> policy-fixed` for each of the four;
-  - check: `su -c dumpsys package com.jorge.locator`, runtime permissions section shows `granted=true` and
-    `POLICY_FIXED` in the flags;
-  - to revoke for testing: `su -c pm clear-permission-flags com.jorge.locator <PERMISSION> policy-fixed` then
-    `pm revoke`.
+  - check: `su -c dumpsys package com.jorge.locator`, runtime permissions section shows `granted=true`;
+  - to revoke for testing: stop the agent's watchdog, then `pm revoke`.
+  - Changed by #3: `policy-fixed` was dropped, because the reference device refuses it from the shell and admits no
+    device owner. The agent grants a revoked permission again instead (`agent/README.md`).
 - One-shot section: the notification returns to «Atalaya activo» instead of disappearing.
 - Tests paragraph: adds the fake notification surface and the manifest check on the merged debug manifest.
 - Manual checklist: steps 8, 10 and 12 rewritten per TC-052, TC-054, TC-056 (no step says the notification

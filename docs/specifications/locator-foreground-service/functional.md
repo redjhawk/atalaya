@@ -147,11 +147,16 @@ arranca el servicio y se pide un fix one-shot sin el server. El manifiesto decla
   declarados.
 - **FR-FGSERVICE-021**: `apps/locator/README.md` documenta los comandos exactos, ejecutados con root, para conceder a la
   app cada permiso que se concede en tiempo de ejecución (ubicación precisa, aproximada y en segundo plano, y
-  notificaciones), para marcarlos fijados por política de modo que no se puedan revocar desde Ajustes, y para comprobar
-  su estado. Indica que aplicarlos en el device es tarea del despliegue y del agente (#3).
+  notificaciones), y para comprobar su estado. Indica que aplicarlos en el device es tarea del despliegue y del agente
+  (#3).
+  > **Cambio (2026-12-02, #3):** la versión anterior de este requisito pedía también fijarlos por política para que no
+  > se pudieran revocar desde Ajustes. En el device de referencia `pm set-permission-flags` no admite `policy-fixed`
+  > (solo un device owner puede fijarlo) y el device no admite device owner. En su lugar, el agente comprueba los
+  > permisos en cada ciclo de su vigilancia (cada 5 min por defecto) y vuelve a conceder el que se haya revocado
+  > (`agent/README.md`).
 - **FR-FGSERVICE-011**: La lista de comprobación manual de `apps/locator/README.md` añade, en un device real:
-  - aplicar los comandos de FR-FGSERVICE-021 y ver en Ajustes de Android que los permisos de la app no se pueden
-    revocar;
+  - aplicar los comandos de FR-FGSERVICE-021 y, con el agente instalado, ver que un permiso revocado en Ajustes de
+    Android vuelve a estar concedido en un ciclo de su vigilancia;
   - arrancar el servicio desde un shell root, ver «Obteniendo la ubicación» durante el one-shot, que pasa a «Atalaya
     activo» al terminar y que la notificación sigue ahí, sin sonido, vibración ni aviso emergente;
   - descartar la notificación y verla aparecer de nuevo;
