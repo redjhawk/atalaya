@@ -131,6 +131,10 @@ The actions are broadcasts to `.enrolment.EnrolmentReceiver`, which the manifest
 `android.permission.DUMP`: the `adb` shell and root hold it, installed apps cannot. Each one answers in the
 `am broadcast` output: `result=-1` (done) or `result=0` (refused), and a message in `data`.
 
+An uninstall destroys the key and the certificate, so a reinstalled locator must be enrolled again. The step-by-step
+runbook for the first enrolment and for re-enrolment (replace the key, then `set-fingerprint` for the same device) is
+`docs/OPERATIONS.md`, section 2.
+
 ```sh
 R=com.jorge.locator/.enrolment.EnrolmentReceiver
 
