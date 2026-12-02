@@ -82,6 +82,9 @@ class ServiceHarness(
         return result
     }
 
+    /** A command asks for a fix (#31). */
+    fun requestFix() = core.requestFix().also { test.runCurrent() }
+
     /** The person swipes the notification away; Android then delivers the dismissal start. */
     fun dismiss() {
         surface.dismissedByPerson()

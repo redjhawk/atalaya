@@ -3,6 +3,7 @@ package com.jorge.locator.status
 import android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
+import com.jorge.locator.commands.ChannelState
 import com.jorge.locator.enrolment.EnrolmentState
 import com.jorge.locator.queue.QueueStatus
 import java.time.Instant
@@ -23,6 +24,10 @@ const val COMMAND_CONNECTION = "Conexión de comandos"
 const val GRANTED = "concedido"
 const val NOT_GRANTED = "no concedido"
 const val NO_DATA = "sin datos"
+const val CHANNEL_CONNECTED = "conectada"
+const val CHANNEL_CONNECTING = "conectando"
+const val CHANNEL_DISCONNECTED = "desconectada, reconectando"
+const val CHANNEL_NOT_ENROLLED = "sin alta"
 
 data class StatusContent(val appName: String, val versionText: String, val sections: List<StatusSection>)
 
@@ -56,6 +61,7 @@ fun presentStatus(
     queue: QueueStatus,
     zone: ZoneId,
     enrolment: EnrolmentInfo? = null,
+    channel: ChannelState? = null,
 ): StatusContent {
     fun row(label: String, permission: String) =
         StatusRow(label, if (permissions.isGranted(permission)) GRANTED else NOT_GRANTED)
@@ -77,7 +83,7 @@ fun presentStatus(
                 listOf(
                     StatusRow(LAST_FIX, NO_DATA),
                     StatusRow(LAST_SEND, queue.lastConfirmedMs()?.let { formatTime(it, zone) } ?: NO_DATA),
-                    StatusRow(COMMAND_CONNECTION, NO_DATA),
+                    StatusRow(COMMAND_CONNECTION, channelText(channel)),
                     StatusRow(QUEUED, queue.count().toString()),
                 ),
             ),
@@ -102,6 +108,14 @@ private fun enrolmentSection(info: EnrolmentInfo, zone: ZoneId): StatusSection {
     )
     if (state is EnrolmentState.Complete) rows += StatusRow(FINGERPRINT, state.fingerprint)
     return StatusSection(ENROLMENT_TITLE, rows)
+}
+
+private fun channelText(channel: ChannelState?): String = when (channel) {
+    null -> NO_DATA
+    ChannelState.CONNECTED -> CHANNEL_CONNECTED
+    ChannelState.CONNECTING -> CHANNEL_CONNECTING
+    ChannelState.DISCONNECTED -> CHANNEL_DISCONNECTED
+    ChannelState.NOT_ENROLLED -> CHANNEL_NOT_ENROLLED
 }
 
 private val TIME_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.ROOT)

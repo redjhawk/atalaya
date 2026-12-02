@@ -1,6 +1,9 @@
 package com.jorge.locator
 
 import android.app.Application
+import com.jorge.locator.commands.AckSender
+import com.jorge.locator.commands.CommandChannel
+import com.jorge.locator.commands.MainLooperScheduler
 import com.jorge.locator.enrolment.AndroidKeyStoreDeviceKey
 import com.jorge.locator.enrolment.Enrolment
 import com.jorge.locator.enrolment.mutualTlsHttp
@@ -15,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /** Holds the single offline queue, sender and enrolment of the process. */
 class LocatorApplication : Application() {
@@ -23,6 +27,8 @@ class LocatorApplication : Application() {
     lateinit var sender: QueueSender
         private set
     lateinit var enrolment: Enrolment
+        private set
+    lateinit var commands: CommandChannel
         private set
     private lateinit var deviceIds: DeviceIdStore
 
@@ -39,15 +45,32 @@ class LocatorApplication : Application() {
         queue = OfflineQueue(filesDir, WallClock)
         deviceIds = DeviceIdStore(filesDir) { deviceName() }
         enrolment = Enrolment(File(filesDir, "enrolment"), AndroidKeyStoreDeviceKey(), deviceIds::id, WallClock)
+        val http = mutualTlsHttp(enrolment::tlsIdentity)
+        val connectivity = AndroidConnectivity(this)
         sender = QueueSender(
             queue,
-            TelemetryClient(mutualTlsHttp(enrolment::tlsIdentity)),
+            TelemetryClient(http),
             deviceIds,
             enrolment::sendingApi,
-            AndroidConnectivity(this),
+            connectivity,
             WallClock,
             scope,
         )
         sender.start()
+        commands = CommandChannel(
+            http.newBuilder().pingInterval(25, TimeUnit.SECONDS).build(),
+            enrolment::sendingApi,
+            ::deviceId,
+            connectivity,
+            MainLooperScheduler,
+            scope,
+            AckSender(http),
+        )
+    }
+
+    /** Enrolment changed (#28): send and connect now instead of waiting for the next trigger. */
+    fun enrolmentChanged() {
+        sender.wake()
+        commands.connectNow()
     }
 }

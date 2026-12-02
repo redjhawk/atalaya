@@ -40,6 +40,9 @@ class QueueSender(
         trigger()
     }
 
+    /** Attempts a send now, as when the network comes back. */
+    fun wake() = trigger()
+
     private fun trigger() {
         triggers.trySend(Unit)
     }

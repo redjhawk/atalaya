@@ -1,5 +1,6 @@
 package com.jorge.locator.status
 
+import com.jorge.locator.commands.ChannelState
 import com.jorge.locator.queue.QueueStatus
 import java.time.ZoneId
 
@@ -9,6 +10,7 @@ class StatusScreen(
     private val permissions: PermissionState,
     private val queue: QueueStatus,
     private val enrolment: () -> EnrolmentInfo? = { null },
+    private val channel: () -> ChannelState? = { null },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
     var content: StatusContent? = null
@@ -19,6 +21,6 @@ class StatusScreen(
     fun returnedToForeground() = refresh()
 
     private fun refresh() {
-        content = presentStatus(app, permissions, queue, zone(), enrolment())
+        content = presentStatus(app, permissions, queue, zone(), enrolment(), channel())
     }
 }

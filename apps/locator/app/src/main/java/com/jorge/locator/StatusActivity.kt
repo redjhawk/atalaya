@@ -24,6 +24,7 @@ class StatusActivity : Activity() {
             AndroidPermissionState(this),
             app.queue,
             enrolment = { EnrolmentInfo(app.enrolment.state(), app.deviceId(), app.enrolment.api()) },
+            channel = { app.commands.state },
         )
         val padding = (16 * resources.displayMetrics.density).toInt()
         list = LinearLayout(this).apply {

@@ -153,6 +153,30 @@ Sending starts only once enrolment is complete and a device API is provisioned. 
 is no longer presented, and sending stops until a new one is imported. The certificate is read at each handshake, so an
 import takes effect on the next connection, without restarting the app.
 
+## Command connection
+
+While the location service runs, the locator keeps a WebSocket open to `{device API}/ws/{device id}` (#31; server side:
+`server/src/command_connection.rs`). It uses the same mutual TLS client as sending, with no other credential. The
+server sends each command as JSON (`{"id":7,"type":"REQUEST_LOCATION","status":"sent","created_at":…}`).
+
+- `REQUEST_LOCATION` runs a one-shot fix, as the start command does («Obteniendo la ubicación»). The fix is queued and
+  sent at once. The command is then answered over the same connection with `{"id":7,"status":"ok"}`, or `"error"`
+  when no fix was obtained or the service cannot run in the foreground.
+- A command of another type is answered with `"error"` and nothing runs.
+- If the connection dropped while the fix was running, the ack goes to `POST {device API}/commands/{device id}/ack`.
+  If that fails too, the ack is kept in memory and sent again when the connection opens.
+- The server marks a command `sent` when it delivers it. There is no separate "received" ack: `sent` is that state,
+  and the device's ack is the final one.
+- **Reconnection:** after a drop, the locator opens the connection again after 2 s, then 4, 8, 16, 32, 64 and 128 s,
+  and then every 5 min. An open connection resets the waits. When the network comes back, or enrolment completes,
+  it connects at once.
+- It does not connect without network, nor until enrolment is complete.
+- The server pings every 30 s, and OkHttp answers. The locator also pings every 25 s, so a dead connection is
+  detected from both sides.
+
+The status screen's «Conexión de comandos» row shows `conectada`, `conectando`, `desconectada, reconectando` or
+`sin alta`.
+
 ## Commands
 
 From the repository root (no device or emulator needed):
@@ -183,7 +207,7 @@ service types, and the boot receiver. No test uses real time or waits.
 3. Each permission row shows "concedido" or "no concedido" as in Android settings; with approximate location only,
    "Ubicación precisa" shows "no concedido".
 4. Grant or revoke a permission in Android settings, return to the app: the row shows the new state.
-5. "Último fix" and "Conexión de comandos" show "sin datos". "Último envío al server" shows "sin datos" while the
+5. "Último fix" shows "sin datos" and, before enrolment, "Conexión de comandos" shows "sin alta". "Último envío al server" shows "sin datos" while the
    locator has sent nothing. "Elementos en cola" grows by 2 after a one-shot with fix (1 without fix).
 6. There are no buttons and no permission dialog appears.
 7. With the device language set to something other than Spanish, the screen is still in Spanish.
@@ -267,3 +291,13 @@ Sending (needs a real enrolment: a certificate from the zone's client CA and the
 38. On the server, `GET /locations/<device id>/latest` returns the last fix.
 39. Run `atalaya-server device revoke <device id>` (or enrol another fingerprint): later sends are refused, and
     reports stay queued.
+
+Command connection (real enrolment, network available):
+
+40. With the service running, the screen shows «Conexión de comandos: conectada» within a few seconds.
+41. Ask for a location from the panel: «Obteniendo la ubicación» appears at once, and within 30 s the command is `ok`
+    on the server and the panel shows the new fix.
+42. Turn on airplane mode for a minute: the row shows «desconectada, reconectando». Turn it off: «conectada» again
+    within a few seconds.
+43. With airplane mode on, ask for a location from the panel; the command stays `pending`. Turn airplane mode off:
+    the device reconnects, the server sends the pending command over the new connection, and the device runs it.
