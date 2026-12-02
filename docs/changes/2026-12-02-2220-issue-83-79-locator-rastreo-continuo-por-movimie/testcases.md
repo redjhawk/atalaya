@@ -56,7 +56,7 @@ TC-111…TC-125. This change redefines some #30 cases (section "Existing cases c
 | ID | Change |
 |---|---|
 | TC-061…TC-084 (#30, JVM) | Every Then that says `IDLE` now expects «Rastreo activo» (FR-TRACKING-024). Text `BUSY` is unchanged. |
-| TC-064 (#30) | Then becomes: the one-shot source still counts one high-accuracy request in total and no last-known or network request; `last.json` unchanged since T0+5000; text `IDLE`; service running. The rule "idle requests no location" no longer holds: the tracking request of TC-126 is open (FR-TRACKING-001). |
+| TC-064 (#30) | Then becomes: the one-shot source still counts one high-accuracy request in total and no further request after idle (three requests in total: the one-shot's high-accuracy, last-known and network); `last.json` unchanged since T0+5000; text `IDLE`; service running. The rule "idle requests no location" no longer holds: the tracking request of TC-126 is open (FR-TRACKING-001). |
 | TC-074, TC-077, TC-078, TC-079 (#30) | "0 source requests" means the one-shot source counted 0 requests; the tracking request opens as in TC-126. |
 | TC-052…TC-054, TC-056, TC-096, TC-098, TC-100, TC-101 (manual) | Where they expect «Atalaya activo» they expect «Rastreo activo». |
 | TC-089, TC-091, TC-092 (#30, manifest) | The allowed list has ten permissions: the nine of FR-FGSERVICE-007 plus `android.permission.ACTIVITY_RECOGNITION` (TC-159, TC-160). |

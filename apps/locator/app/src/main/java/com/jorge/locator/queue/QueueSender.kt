@@ -33,22 +33,18 @@ class QueueSender(
     /** Queues [report] (blocking file write, any thread, never throws) and triggers an attempt. */
     fun enqueue(report: Report) {
         queue.add(report)
-        attemptSoon()
-    }
-
-    /** Queues a tracking point (a fix without sample) and triggers an attempt, as [enqueue] of a report. */
-    fun enqueue(fix: Fix) {
-        queue.add(fix)
-        attemptSoon()
-    }
-
-    private fun attemptSoon() {
         try {
             deviceIds.id()
         } catch (e: IOException) {
             // The attempt retries creating it.
         }
         trigger()
+    }
+
+    /** Queues a tracking point and triggers an attempt. Not implemented yet (#83). */
+    @Suppress("UNUSED_PARAMETER")
+    fun enqueue(fix: Fix) {
+        // Not implemented yet.
     }
 
     /** Attempts a send now, as when the network comes back. */

@@ -47,30 +47,18 @@ class OfflineQueue(private val dir: File, private val clock: Clock) : QueueStatu
         } catch (e: SecurityException) {
             // Same as above.
         }
-        dropOld(firstNew)
-    }
-
-    /** Queues a tracking point: a fix without sample. */
-    @Synchronized
-    fun add(fix: Fix) {
-        val firstNew = nextSeq
-        try {
-            store(QueuedFix(newId(), fix.lat, fix.lon, fix.acc, fix.ts, fix.prov))
-        } catch (e: IOException) {
-            // A point not saved is not queued.
-        } catch (e: SecurityException) {
-            // Same as above.
-        }
-        dropOld(firstNew)
-    }
-
-    /** Drops expired elements, then the oldest ones queued before [firstNew] while over the size limit. */
-    private fun dropOld(firstNew: Long) {
         dropExpired()
         while (count() > MAX_ELEMENTS) {
             val oldest = (fixes + samples).filter { it.seq < firstNew }.minWithOrNull(order) ?: break
             drop(oldest)
         }
+    }
+
+    /** Queues a tracking point: a fix without sample. Not implemented yet (#83). */
+    @Suppress("UNUSED_PARAMETER")
+    @Synchronized
+    fun add(fix: Fix) {
+        // Not implemented yet.
     }
 
     @Synchronized

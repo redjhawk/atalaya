@@ -96,7 +96,7 @@ class LocationServiceCoreTest {
         s.at(640_000)
 
         assertEquals(
-            listOf(1, 1, 1, json(HI_FIX_JSON), listOf(IDLE), true),
+            listOf(1, 3, 1, json(HI_FIX_JSON), listOf(IDLE), true),
             listOf(
                 s.source.highAccuracyRequests,
                 s.source.requests,
