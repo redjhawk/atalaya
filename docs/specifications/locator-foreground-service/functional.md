@@ -34,7 +34,8 @@ arranca el servicio y se pide un fix one-shot sin el server. El manifiesto decla
 ## Exclusiones
 
 - Rastreo continuo, envío de reportes al server, cola offline y conexión de comandos: otras issues. Mientras el servicio
-  está en reposo no pide ubicación.
+  está en reposo no pide ubicación. Corregido por #83: en reposo funciona el rastreo continuo
+  (`docs/specifications/locator-tracking/functional.md`).
 - Conceder los permisos y fijarlos por política en el device, y volver a aplicarlos tras actualizaciones o reinicios: lo
   hacen el despliegue y el agente (#3), no el código del locator. El locator solo documenta los comandos
   (FR-FGSERVICE-021).
@@ -123,6 +124,8 @@ arranca el servicio y se pide un fix one-shot sin el server. El manifiesto decla
   `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `INTERNET`,
   `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED` y `POST_NOTIFICATIONS`. Se exceptúan solo los permisos propios que
   Android genera para la app (los que empiezan por `com.jorge.locator.`), que no dan acceso a nada del device.
+  > **Cambio (2026-12-02, #83):** la lista incluye además `ACTIVITY_RECOGNITION`, que usa el rastreo continuo
+  > (FR-TRACKING-019).
 - **FR-FGSERVICE-008**: En particular, el manifiesto final no declara `CAMERA`, `RECORD_AUDIO`, `SEND_SMS`,
   `RECEIVE_SMS`, `READ_SMS`, `CALL_PHONE`, `READ_PHONE_STATE`, `READ_CALL_LOG` ni ningún otro permiso de cámara,
   micrófono, SMS o llamadas, y ningún servicio declara los tipos de primer plano `camera`, `microphone` ni `phoneCall`.

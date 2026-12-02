@@ -1,0 +1,213 @@
+# Locator: rastreo continuo por movimiento
+
+Origen: issue #83 (parte de #79; decisiones Q1, Q2 y Q3 de #79). Se apoya en el servicio de ubicación
+(`docs/specifications/locator-foreground-service/functional.md`), la cola offline
+(`docs/specifications/locator-offline-queue/functional.md`) y el permiso que concede el agente
+(`docs/specifications/agent-permissions/functional.md`, #82). Corrige FR-FGSERVICE-007 (permisos del manifiesto) y la
+exclusión de #30 «mientras el servicio está en reposo no pide ubicación». Decisiones: ADR 0005 y ADR 0006.
+
+## Propósito
+
+Desde el panel se ve por dónde ha ido el device a lo largo del día sin que nadie pida ubicaciones, gastando la menor
+batería posible. El locator hace **rastreo continuo** siempre que el servicio de ubicación funciona: mientras el device
+está **en movimiento** pide ubicación con precisión equilibrada y guarda **puntos del rastreo**; cuando está **quieto**
+deja un punto y no pide ninguna ubicación hasta que vuelve a moverse. Los puntos van a la cola offline y llegan al
+server en como mucho 1 min si hay red.
+
+## Actores
+
+- **Locator**: decide si el device está quieto o en movimiento, pide ubicación, guarda los puntos y los envía.
+- **Android**: da el reconocimiento de actividad, las lecturas de la fuente de ubicación y las lecturas pasivas.
+- **Server**: recibe los puntos como fixes de un lote (contrato de #13, sin cambios).
+- **Persona del panel**: ve los puntos en la traza del día del mapa.
+- **Persona del device**: ve la notificación del servicio.
+
+## Alcance
+
+- Rastreo continuo siempre activo mientras funciona el servicio de ubicación, sin forma de apagarlo.
+- Estados quieto y en movimiento según el reconocimiento de actividad.
+- Petición de ubicación en movimiento; ninguna petición activa estando quieto; punto al quedarse quieto.
+- Lecturas pasivas guardadas como puntos.
+- Entrada de los puntos en la cola offline y envío en como mucho 1 min.
+- Rastreo tras reiniciar el device y tras morir el proceso.
+- Permiso `ACTIVITY_RECOGNITION` en el manifiesto.
+- Ninguna coordenada en los logs.
+- Tests de JVM y documentación en `apps/locator/README.md`.
+
+## Exclusiones
+
+- Cambios en el server, el panel o el contrato del lote: los puntos son fixes normales y la traza del día del mapa ya
+  los muestra (`FR-MAP`).
+- Estado del rastreo en el panel.
+- Usar la fuente de alta precisión cuando la precisión es mala (caso de uso siguiente de #79).
+- Modo reducido con batería baja.
+- Cambios en el fix one-shot, «Actualizar ahora» y la orden del shell root: siguen como en `FR-ONESHOT`,
+  `FR-FGSERVICE` y `FR-REFRESH`.
+- Conceder el permiso de reconocimiento de actividad en el device: lo hace el agente (#82, FR-AGENTPERM-001).
+- Muestras de batería y red en el rastreo: un punto del rastreo es solo un fix; las muestras siguen saliendo de los
+  reportes del one-shot.
+- La caché del último fix (`last.json`) sigue siendo el resultado del último one-shot: el rastreo no la cambia.
+- El texto de la notificación durante el rastreo: pendiente de la pregunta 1 de `questions.md` de este cambio. Hasta
+  que se responda, la notificación sigue como en FR-FGSERVICE-012.
+- La geovalla de respaldo de #79 es una técnica que la implementación puede usar para detectar antes la vuelta al
+  movimiento; no es un requisito observable de esta especificación.
+
+## Definiciones
+
+- **Reconocimiento de actividad**: lo que Android informa sobre la actividad física del device (quieto, a pie, en
+  vehículo…), con el permiso `ACTIVITY_RECOGNITION`.
+- **Quieto**: el último dato del reconocimiento de actividad es `STILL`.
+- **En movimiento**: cualquier otro caso: otra actividad, ningún dato todavía, o reconocimiento de actividad no
+  disponible (sin permiso o sin Google Play services).
+- **Punto del rastreo**: fix que guarda el rastreo continuo, con `lat`, `lon`, `acc`, `ts` y `prov` de la lectura de la
+  que sale; `ts` es la hora de la lectura (FR-LOCSTATUS-012).
+- **Lectura pasiva**: lectura de ubicación que Android obtiene para otra app y entrega también al locator, sin que el
+  locator la pida.
+- **Petición de ubicación activa**: petición del locator a un proveedor de ubicación que no es el pasivo. Escuchar
+  lecturas pasivas no es una petición activa.
+
+## Rastreo siempre activo
+
+- **FR-TRACKING-001**: Mientras el servicio de ubicación funciona con permiso de ubicación, el rastreo continuo está
+  activo. No hay orden (shell, intent, comando del server), ajuste, botón de la notificación ni acción de la pantalla de
+  estado que lo apague o lo pause (ADR 0006). Un fix one-shot no lo interrumpe: durante el one-shot y después, el
+  rastreo sigue en el estado que corresponda.
+- **FR-TRACKING-002**: Al arrancar el servicio de ubicación (orden del shell, arranque del device o reanudación tras
+  morir el proceso, FR-FGSERVICE-004 y FR-FGSERVICE-017) el rastreo empieza en movimiento, sin necesidad de abrir el
+  locator ni de ninguna otra orden. Tras reiniciar el device, el rastreo vuelve solo.
+- **FR-TRACKING-003**: Sin permiso de ubicación o de notificaciones el servicio no queda funcionando
+  (FR-FGSERVICE-018, FR-FGSERVICE-019) y, por tanto, no hay rastreo ni ninguna petición de ubicación del rastreo.
+
+## En movimiento
+
+- **FR-TRACKING-004**: En movimiento, el locator mantiene una petición de ubicación activa con precisión equilibrada
+  (`PRIORITY_BALANCED_POWER_ACCURACY` con Google Play services), nunca de alta precisión, con un intervalo de como
+  mucho 5 min y una distancia mínima de 50 m. Sin Google Play services, la petición va a la ubicación por red de la
+  plataforma (`LocationManager` con `NETWORK_PROVIDER`) con el mismo intervalo y la misma distancia mínima.
+- **FR-TRACKING-005**: Cada lectura que entrega esa petición se guarda como un punto del rastreo. Mientras el device se
+  desplaza, entre dos puntos seguidos no pasan más de 5 min (salvo que la fuente de ubicación no dé lecturas), y dos
+  puntos seguidos de esa petición están a 50 m o más uno del otro.
+- **FR-TRACKING-006**: Un paseo de 20 min en movimiento, con la fuente de ubicación dando lecturas, deja al menos 4
+  puntos del rastreo.
+
+## Quieto
+
+- **FR-TRACKING-007**: Al pasar de en movimiento a quieto, el locator guarda un punto del rastreo con la posición donde
+  se ha detenido: pide una lectura con precisión equilibrada (por red sin Google Play services) y la guarda como punto,
+  aunque esté a menos de 50 m del punto anterior. Si en 30 s, medidos con el reloj, no obtiene ninguna lectura, no
+  guarda punto de parada. En los dos casos, después termina esa petición.
+- **FR-TRACKING-008**: Mientras el device está quieto, el locator no tiene ninguna petición de ubicación activa: en el
+  device, `dumpsys location` no muestra peticiones activas de `com.jorge.locator`, durante todo el tiempo que siga
+  quieto (por ejemplo, 1 h sobre una mesa). Solo escucha lecturas pasivas.
+- **FR-TRACKING-009**: Cuando, estando quieto, el reconocimiento de actividad informa de una actividad que no es
+  `STILL`, el device pasa a en movimiento y el locator vuelve a la petición de FR-TRACKING-004.
+- **FR-TRACKING-010**: Sin permiso de reconocimiento de actividad, o sin Google Play services, el device nunca está
+  quieto: el rastreo funciona siempre en movimiento (FR-TRACKING-004). Si el permiso se concede después (lo hace el
+  agente, #82), el reconocimiento de actividad se usa a partir del siguiente arranque del servicio como muy tarde.
+
+## Lecturas pasivas
+
+- **FR-TRACKING-011**: En los dos estados, el locator escucha las lecturas pasivas y guarda como punto del rastreo cada
+  una que esté a 50 m o más del último punto del rastreo guardado (o la primera, si no hay ninguno). Una lectura pasiva
+  a menos de 50 m no se guarda.
+- **FR-TRACKING-012**: Una lectura (activa o pasiva) cuyo proveedor no es `gps`, `fused` ni `network`, o sin `lat`,
+  `lon` o `acc` válidos para el lote (`FR-TELEMETRY-BATCH`), no se guarda como punto.
+
+## Envío
+
+- **FR-TRACKING-013**: Cada punto del rastreo entra en la cola offline como un fix, con su propio ID de cliente y sin
+  muestra (amplía FR-OFFQUEUE-001). Desde ahí sigue las reglas de la cola: persistencia, descarte por 24 horas y por
+  5000 elementos, borrado solo tras la confirmación del lote y reenvío con el mismo ID de cliente
+  (FR-OFFQUEUE-002 a FR-OFFQUEUE-019).
+- **FR-TRACKING-014**: Al entrar un punto del rastreo en la cola con red, el locator intenta enviar la cola en ese
+  momento (amplía FR-OFFQUEUE-026). Con red y el server confirmando con `200`, cada punto llega al server como mucho
+  1 min después de obtener su lectura, según el reloj, y aparece en la traza del día del mapa al recargarlo.
+- **FR-TRACKING-015**: Sin red, los puntos del rastreo se acumulan en la cola y se envían al volver la red
+  (FR-OFFQUEUE-007), sin duplicados en el server (FR-OFFQUEUE-014).
+
+## One-shot y caché
+
+- **FR-TRACKING-016**: «Actualizar ahora», `REQUEST_LOCATION` y la orden del shell root siguen haciendo un fix one-shot
+  con la fuente de alta precisión, inmediato, con su tiempo límite, su reporte y su caché, también mientras el device
+  está quieto (`FR-ONESHOT`). El fix del one-shot entra en la cola como hasta ahora y no se guarda además como punto
+  del rastreo.
+- **FR-TRACKING-017**: Los puntos del rastreo no cambian `last.json`.
+
+## Privacidad de los logs
+
+- **FR-TRACKING-018**: Ningún log del locator (logcat, ficheros) contiene coordenadas (`lat`, `lon`) de un punto del
+  rastreo, de una lectura ni de un fix one-shot.
+
+## Permisos
+
+- **FR-TRACKING-019**: El manifiesto final de la app declara `ACTIVITY_RECOGNITION` además de los permisos de
+  FR-FGSERVICE-007, y ningún otro nuevo. El test de FR-FGSERVICE-009 acepta ese permiso y sigue fallando con cualquier
+  otro fuera de la lista.
+
+## Tests de JVM
+
+- **FR-TRACKING-020**: Con fakes del reconocimiento de actividad, de la fuente de ubicación (lecturas activas y
+  pasivas) y del reloj, y el servidor HTTP de prueba local, sin device ni emulador y sin esperar tiempo real, los
+  tests de JVM comprueban:
+  1. al arrancar, el rastreo está en movimiento y pide ubicación con precisión equilibrada, intervalo de como mucho
+     5 min y distancia mínima de 50 m (FR-TRACKING-002, FR-TRACKING-004);
+  2. cada lectura en movimiento entra en la cola como fix sin muestra y se envía en el momento con red
+     (FR-TRACKING-005, FR-TRACKING-013, FR-TRACKING-014);
+  3. al pasar a quieto queda un punto de parada y no queda ninguna petición activa; sin lectura en 30 s del reloj, no
+     queda punto y tampoco petición (FR-TRACKING-007, FR-TRACKING-008);
+  4. al volver una actividad que no es `STILL`, vuelve la petición (FR-TRACKING-009);
+  5. sin reconocimiento de actividad, nunca se pasa a quieto (FR-TRACKING-010);
+  6. una lectura pasiva a 50 m o más se guarda y una a menos no, en los dos estados (FR-TRACKING-011);
+  7. sin red, los puntos esperan en la cola y se envían al volver la red (FR-TRACKING-015);
+  8. un one-shot no se guarda como punto del rastreo y el rastreo sigue tras él; los puntos no cambian `last.json`
+     (FR-TRACKING-001, FR-TRACKING-016, FR-TRACKING-017);
+  9. el manifiesto declara `ACTIVITY_RECOGNITION` y nada fuera de la lista (FR-TRACKING-019).
+- **FR-TRACKING-021**: Las coordenadas de los tests y ejemplos son ficticias.
+
+## Documentación
+
+- **FR-TRACKING-022**: `apps/locator/README.md` describe el rastreo continuo: siempre activo y sin forma de apagarlo,
+  estados quieto y en movimiento según el reconocimiento de actividad, la petición en movimiento (precisión
+  equilibrada, 5 min, 50 m; por red sin Google Play services), el punto de parada, la ausencia de peticiones activas
+  estando quieto, las lecturas pasivas, el envío por la cola offline y el permiso `ACTIVITY_RECOGNITION` que concede
+  el agente.
+- **FR-TRACKING-023**: La lista de comprobación manual de `apps/locator/README.md` añade, en el device de referencia:
+  - caminar 20 min con red y el mapa del día abierto en el panel: al recargar aparecen al menos 4 puntos nuevos, cada
+    uno como mucho 1 min después de tomarse;
+  - dejar el device sobre la mesa 1 h: queda un punto al detenerse y `dumpsys location` no muestra peticiones activas
+    del locator durante la hora;
+  - caminar sin red y recuperarla: los puntos aparecen en el mapa, sin duplicados;
+  - reiniciar el device sin abrir el locator y caminar: aparecen puntos nuevos;
+  - revisar `logcat` del locator durante el paseo: no aparece ninguna coordenada.
+
+## Flujos
+
+- **Paseo con red**: el device está en movimiento; el locator pide ubicación con precisión equilibrada; cada lectura es
+  un punto que entra en la cola y se envía en el momento; la persona del panel recarga el mapa del día y ve los puntos.
+- **Parada**: el reconocimiento de actividad dice `STILL`; el locator guarda un punto de parada y deja de pedir
+  ubicación; solo escucha lecturas pasivas.
+- **Reanudación**: el reconocimiento de actividad informa de otra actividad; vuelve la petición en movimiento.
+- **Paseo sin red**: los puntos se acumulan en la cola; al volver la red se envían, lo más antiguo primero, sin
+  duplicados.
+- **Otra app pide ubicación**: llega una lectura pasiva a 50 m o más del último punto; se guarda como punto.
+- **Reinicio del device**: el servicio arranca solo y el rastreo empieza en movimiento.
+
+No hay pantallas, estados de carga ni mensajes de error nuevos. La persona del panel ve los puntos en la traza del día
+del mapa que ya existe; en el device, la pantalla de estado cuenta los puntos pendientes en «Elementos en cola».
+
+## Criterios de aceptación
+
+1. Un paseo de 20 min deja al menos 4 puntos en el mapa del día, cada uno visible como mucho 1 min después de tomarse
+   (FR-TRACKING-004 a FR-TRACKING-006, FR-TRACKING-014).
+2. Con el device 1 h sobre la mesa, queda un punto al detenerse y no hay ninguna petición de ubicación activa del
+   locator durante la hora (`dumpsys location`) (FR-TRACKING-007, FR-TRACKING-008).
+3. Sin red durante el paseo, los puntos aparecen al recuperar la red, sin duplicados (FR-TRACKING-015).
+4. No hay orden, ajuste ni botón que apague el rastreo, y vuelve solo tras reiniciar el device (FR-TRACKING-001,
+   FR-TRACKING-002).
+5. Las lecturas pasivas a 50 m o más del último punto se guardan (FR-TRACKING-011).
+6. «Actualizar ahora» sigue dando un fix one-shot de alta precisión inmediato, y el rastreo no cambia `last.json`
+   (FR-TRACKING-016, FR-TRACKING-017).
+7. Ningún log contiene coordenadas (FR-TRACKING-018).
+8. El manifiesto declara `ACTIVITY_RECOGNITION` y ningún otro permiso nuevo (FR-TRACKING-019).
+9. Los tests de JVM de FR-TRACKING-020 pasan sin device ni emulador, y el README describe el rastreo y su
+   comprobación manual (FR-TRACKING-022, FR-TRACKING-023).

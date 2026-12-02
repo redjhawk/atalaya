@@ -18,7 +18,19 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   activo y siempre con su notificación; se inicia al arrancar el device y desde un shell root, y la orden del shell
   pide además un fix one-shot que escribe la caché del último fix. Evitar *daemon*, *worker*.
 - **en reposo** (*idle*): el servicio de ubicación funciona sin ningún one-shot en curso; su notificación dice «Atalaya
-  activo». Evitar *inactivo*, *parado* (el servicio no está parado).
+  activo». El rastreo continuo sigue funcionando en reposo. Evitar *inactivo*, *parado* (el servicio no está parado).
+- **rastreo continuo** (*tracking*): lo que hace el locator, siempre que funciona el servicio de ubicación, para
+  guardar puntos del rastreo sin que nadie los pida; no se puede apagar (ADR 0006). Evitar *seguimiento*, *tracking
+  mode*. No es el fix one-shot.
+- **punto del rastreo** (*tracking point*): fix que guarda el rastreo continuo, sin muestra. Evitar *posición*,
+  *muestra*.
+- **reconocimiento de actividad** (*activity recognition*): lo que Android informa de la actividad física del device
+  (`STILL`, a pie, en vehículo…). Evitar *detector de movimiento*.
+- **quieto** (*still*): el device cuando el reconocimiento de actividad dice `STILL`; el locator no tiene ninguna
+  petición de ubicación activa. Evitar *parado* y *en reposo* (eso es del servicio).
+- **en movimiento** (*moving*): el device cuando no está quieto, también sin reconocimiento de actividad disponible.
+- **lectura pasiva** (*passive reading*): lectura de ubicación que Android obtiene para otra app y entrega también al
+  locator sin que la pida. Evitar *proveedor pasivo* en los textos.
 - **notificación del servicio** (*service notification*): la única notificación del locator, silenciosa, visible
   mientras el servicio de ubicación funciona y que vuelve si se descarta. Evitar *aviso*, *alerta*.
 - **fix one-shot** (*one-shot fix*): petición de un único fix al locator, con tiempo límite; produce un reporte.
