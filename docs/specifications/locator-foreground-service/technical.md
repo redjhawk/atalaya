@@ -6,6 +6,11 @@ Functional specification: `functional.md` (this folder). Origin: issue #30 (pare
 TC-059 redefined; TC-061 – TC-108). Decision: ADR 0005 (always on, never hidden). Corrects TS-ONESHOT-016 of
 `../locator-one-shot/technical.md`.
 
+> **Change (2026-12-02, #83):** `IDLE_TEXT` is «Rastreo activo» (TS-FGSERVICE-003); the manifest declares ten
+> permissions, adding `ACTIVITY_RECOGNITION` (TS-FGSERVICE-014, TS-FGSERVICE-015); idle is no longer "no location
+> request": the core owns the continuous-tracking `Tracker`, started whenever it runs with location and notifications
+> and stopped only on its stop path (`../locator-tracking/technical.md`, TS-TRACKING-002, TS-TRACKING-018).
+
 ## Prerequisites
 
 None missing. #26 (one-shot, `LocationService`, `OneShot`, `LastFixCache`, fakes) is merged on `main`. No new

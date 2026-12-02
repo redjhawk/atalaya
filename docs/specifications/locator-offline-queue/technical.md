@@ -7,6 +7,10 @@ TC-061 to TC-108). Batch contract: `server/README.md`, "Telemetry intake" (#13),
 also updates `../locator-status-screen/technical.md`; the one-shot gains a report callback, see
 `../locator-one-shot/technical.md`.
 
+> **Change (2026-12-02, #83):** TS-OFFQUEUE-004 gains a second entry: `OfflineQueue.add(fix: Fix)` and
+> `QueueSender.enqueue(fix: Fix)` queue a continuous-tracking point as a fix without sample and trigger an attempt,
+> with the same id, age and size rules (`../locator-tracking/technical.md`, TS-TRACKING-013).
+
 ## Prerequisites
 
 None missing. #26 (one-shot, `Report`, `LocationService`) is merged on `main`, and the server contract of #13 is on
