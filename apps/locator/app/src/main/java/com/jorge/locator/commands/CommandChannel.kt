@@ -58,8 +58,12 @@ class CommandChannel(
     private val connectivity: Connectivity,
     private val scheduler: Scheduler,
     private val scope: CoroutineScope,
-    private val acks: AckSender,
+    private val acks: CommandHttp,
+    private val done: DoneCommands,
 ) {
+    /** Commands being carried out now. */
+    private val inProgress = mutableSetOf<Long>()
+
     @Volatile
     var state: ChannelState = ChannelState.DISCONNECTED
         private set
@@ -144,13 +148,32 @@ class CommandChannel(
 
     private fun execute(command: WireCommand, mine: Int, base: HttpUrl, id: String) {
         scope.launch {
-            val done = when (command.type) {
+            val status = carryOut(command) ?: return@launch
+            val ack = WireAck(command.id, status)
+            val current = synchronized(this@CommandChannel) { socket.takeIf { mine == generation } }
+            if (current?.send(CommandJson.encodeToString(ack)) != true) acks.send(base, id, ack)
+        }
+    }
+
+    /**
+     * Runs [command] once (#32): a command already carried out is not run again and keeps its status, so it is only
+     * acked again; one already running is left to that run (`null`).
+     */
+    private suspend fun carryOut(command: WireCommand): String? {
+        done.status(command.id)?.let { return it }
+        synchronized(inProgress) {
+            if (!inProgress.add(command.id)) return null
+        }
+        try {
+            val carried = when (command.type) {
                 REQUEST_LOCATION -> executor?.requestLocation() ?: false
                 else -> false
             }
-            val ack = WireAck(command.id, if (done) OK else ERROR)
-            val current = synchronized(this@CommandChannel) { socket.takeIf { mine == generation } }
-            if (current?.send(CommandJson.encodeToString(ack)) != true) acks.send(base, id, ack)
+            val status = if (carried) OK else ERROR
+            done.record(command.id, status)
+            return status
+        } finally {
+            synchronized(inProgress) { inProgress.remove(command.id) }
         }
     }
 
@@ -173,7 +196,12 @@ class CommandChannel(
                 state = ChannelState.CONNECTED
                 failures = 0
             }
-            scope.launch { acks.flush(base, id) }
+            scope.launch {
+                acks.flush(base, id)
+                // Commands left pending while the connection was down (#32). The server also sends its pending
+                // commands over the new connection; each one is delivered once, by one of the two.
+                acks.pending(base, id)?.forEach { execute(it, mine, base, id) }
+            }
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
