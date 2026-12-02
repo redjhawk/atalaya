@@ -33,3 +33,12 @@ internal fun Location.toReading(): Reading = Reading(
     },
     timeMs = time,
 )
+
+/** An Android location as a tracking reading: the provider kept as is, accuracy -1 when missing. */
+internal fun Location.toRawReading(): Reading = Reading(
+    lat = latitude,
+    lon = longitude,
+    acc = if (hasAccuracy()) accuracy.toDouble() else -1.0,
+    prov = provider.orEmpty(),
+    timeMs = time,
+)

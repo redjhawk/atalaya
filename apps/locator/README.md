@@ -11,7 +11,7 @@ no permission and has no actions. Texts are always in Spanish.
 
 ## Location service
 
-The service is always on as a location foreground service with one silent notification: «Atalaya activo» while idle,
+The service is always on as a location foreground service with one silent notification: «Rastreo activo» while idle,
 «Obteniendo la ubicación» during a one-shot. It has no buttons, no expanded text, no time and no position. When the
 notification is swiped away it is shown again at once. The locator posts no other notification.
 
@@ -31,10 +31,27 @@ su -c am start-foreground-service -n com.jorge.locator/.LocationService
 su -c cat /data/data/com.jorge.locator/files/last.json
 ```
 
-The manifest declares exactly nine permissions: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`,
+The manifest declares exactly ten permissions: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`,
 `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `INTERNET`, `ACCESS_NETWORK_STATE`,
-`RECEIVE_BOOT_COMPLETED` and `POST_NOTIFICATIONS`. Reports reach the server only once enrolment is complete (see
-"Sending").
+`RECEIVE_BOOT_COMPLETED`, `POST_NOTIFICATIONS` and `ACTIVITY_RECOGNITION`. Reports reach the server only once
+enrolment is complete (see "Sending").
+
+## Continuous tracking
+
+While the service runs, tracking is always on; no command, setting or button switches it off (ADR 0006).
+
+- Still and moving come from activity recognition (Google Play services): `STILL` is still; any other activity, no
+  data yet or no recognition at all counts as moving.
+- Moving: one balanced location request, at most every 2 min and 50 m. Without Google Play services it is a request to
+  the platform network provider. Tracking never asks for high accuracy.
+- On `STILL`: one balanced reading within 30 s is stored as the stop point, whatever its distance; then no active
+  request stays open until movement resumes.
+- Passive readings (from other apps) are stored when they are 50 m or more from the last point.
+- Points enter the offline queue as fixes without sample and are sent at once when there is network. `last.json` stays
+  the last one-shot. No coordinate is written to logs.
+- `ACTIVITY_RECOGNITION` is granted by the agent (#82):
+  `su -c pm grant com.jorge.locator android.permission.ACTIVITY_RECOGNITION`. Without it, tracking runs as always
+  moving.
 
 ## Permissions (deployment)
 
@@ -61,7 +78,7 @@ revoke one for testing, stop the agent's watchdog first (see `agent/README.md`),
 ## One-shot fix
 
 Each start command runs one location attempt. The notification shows «Obteniendo la ubicación» while it runs and
-returns to «Atalaya activo» when done; the service keeps running. The one-shot has a 30 s time limit and tries, in
+returns to «Rastreo activo» when done; the service keeps running. The one-shot has a 30 s time limit and tries, in
 order: a high-accuracy position; if there is none in time, the last known position if it is at most 2 minutes old;
 else the network (WiFi/cell) location; else a report without location. The report holds at most one fix and a sample
 (battery level and charging, network type and signal; never a WiFi name). It uses Google Play services when
@@ -202,8 +219,9 @@ stops. The last-fix cache is tested on a real temporary directory. The enrolment
 with a software key standing in for Android Keystore and throwaway test certificates (`enrolment/Fixtures.kt`); the
 CSR is decoded and its signature checked against the key. The offline queue is tested on a temporary directory
 against a local `MockWebServer`, with fake connectivity, a fake device name and the virtual-time clock. A manifest test
-checks the merged debug manifest (`assembleDebug` builds it) for the nine allowed permissions, forbidden permissions and
-service types, and the boot receiver. No test uses real time or waits.
+checks the merged debug manifest (`assembleDebug` builds it) for the ten allowed permissions, forbidden permissions and
+service types, and the boot receiver. Continuous tracking is tested through a fake tracking provider (active requests,
+passive listener, delivered readings) and a fake activity recognition. No test uses real time or waits.
 
 ## Manual checklist on the device
 
@@ -220,9 +238,9 @@ service types, and the boot receiver. No test uses real time or waits.
 One-shot fix (permissions granted as in "Permissions (deployment)"):
 
 8. Outdoors, run `su -c am start-foreground-service -n com.jorge.locator/.LocationService`: the notification shows
-   «Obteniendo la ubicación» and within 30 s returns to «Atalaya activo» and stays. `su -c cat
+   «Obteniendo la ubicación» and within 30 s returns to «Rastreo activo» and stays. `su -c cat
    /data/data/com.jorge.locator/files/last.json` shows the five fields with a recent `ts`.
-9. Move indoors without GPS signal and start it again: within 30 s the notification returns to «Atalaya activo» and
+9. Move indoors without GPS signal and start it again: within 30 s the notification returns to «Rastreo activo» and
    `last.json` has `prov` `network`, or the earlier fix (same `ts`) if it is at most 2 minutes old.
 10. Switch device location off and start it again, timing it: within 30 s the notification returns to «Atalaya
     activo» and stays, `last.json` is exactly `{"error":"no_fix"}`, and no other notification or dialog appears.
@@ -249,15 +267,15 @@ Location service:
 18. On a fresh install, run the grant and check commands: the check shows the four permissions granted. With the agent
     installed, revoke one in Android settings: it is granted again within one watchdog cycle.
 19. Run the start command: the notification is silent, in the foreground, shows «Obteniendo la ubicación» then
-    «Atalaya activo», with no buttons, position or time.
+    «Rastreo activo», with no buttons, position or time.
 20. With the service idle, run the start command again: exactly one locator notification is visible; `su -c dumpsys
     activity services com.jorge.locator` lists one `.LocationService`.
-21. Swipe the notification away: within 2 s «Atalaya activo» is back, with no sound or vibration.
+21. Swipe the notification away: within 2 s «Rastreo activo» is back, with no sound or vibration.
 22. Expand the notification and open the status screen: no stop button or action. Run
     `su -c am start-foreground-service -n com.jorge.locator/.LocationService -a STOP`: the notification stays.
-23. Note `last.json`, run `su -c kill -9 $(pidof com.jorge.locator)` and wait up to 60 s: «Atalaya activo» returns
+23. Note `last.json`, run `su -c kill -9 $(pidof com.jorge.locator)` and wait up to 60 s: «Rastreo activo» returns
     without any command; `last.json` is unchanged.
-24. Note `last.json`, run `su -c reboot`, unlock and do not open the app: «Atalaya activo» is visible; `last.json` is
+24. Note `last.json`, run `su -c reboot`, unlock and do not open the app: «Rastreo activo» is visible; `last.json` is
     unchanged.
 25. With the agent's watchdog stopped, revoke fine and coarse location; run the start command: «Obteniendo la ubicación» while
     it runs, then no locator notification; `last.json` is exactly `{"error":"no_fix"}`; the status screen shows
@@ -307,3 +325,20 @@ Command connection (real enrolment, network available):
 43. With airplane mode on, ask for a location from the panel; the command stays `pending`. Turn airplane mode off:
     the device reconnects and runs the pending command once: one «Obteniendo la ubicación», the command `ok` on the
     server. `su -c cat /data/data/com.jorge.locator/files/commands-done` lists its id with `ok`.
+
+Continuous tracking (real enrolment, `ACTIVITY_RECOGNITION` granted):
+
+44. With network on, note the time and walk 20 min outdoors, reloading today's map every few minutes: at least 4 new
+    points appear on the trace, each within 1 min of the time shown for it.
+45. After a walk, leave the device on a table for 1 h and run `su -c dumpsys location` at about 2, 30 and 60 min: one
+    new point near the table appears, and no output lists an active request of `com.jorge.locator` (a passive one
+    may appear).
+46. Then pick the device up and walk 10 min: `su -c dumpsys location` lists an active request of `com.jorge.locator`
+    and new points appear on the map.
+47. With airplane mode on and Wi-Fi off, walk 15 min: «Elementos en cola» stays above 0. Switch airplane mode off and
+    reload the map: the points of the walk appear, each once.
+48. Run `su -c reboot`, unlock without opening the locator and walk 10 min: new points appear on the map.
+49. During step 44, save `adb logcat --pid=$(adb shell pidof com.jorge.locator)` to a file and search it for the
+    coordinate digits of a point on the map: none is found.
+50. The notification shows «Rastreo activo» while still and while walking; during a one-shot it shows «Obteniendo la
+    ubicación» and then «Rastreo activo» again. No button, action or setting pauses or stops tracking.

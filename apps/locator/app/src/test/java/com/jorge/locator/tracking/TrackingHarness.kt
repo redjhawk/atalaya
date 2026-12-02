@@ -1,0 +1,257 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
+package com.jorge.locator.tracking
+
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.Manifest.permission.ACCESS_FINE_LOCATION
+import android.Manifest.permission.ACTIVITY_RECOGNITION
+import android.Manifest.permission.POST_NOTIFICATIONS
+import com.jorge.locator.FakeActivityRecognition
+import com.jorge.locator.FakeConnectivity
+import com.jorge.locator.FakeDeviceApiAddress
+import com.jorge.locator.FakeDeviceState
+import com.jorge.locator.FakeLocationSource
+import com.jorge.locator.FakeNotificationSurface
+import com.jorge.locator.FakePermissionState
+import com.jorge.locator.FakeTrackingLocation
+import com.jorge.locator.foreground.DISMISSAL
+import com.jorge.locator.foreground.LocationServiceCore
+import com.jorge.locator.foreground.PREV_JSON
+import com.jorge.locator.foreground.StartIntent
+import com.jorge.locator.foreground.hiAfter5s
+import com.jorge.locator.location.LastFixCache
+import com.jorge.locator.location.Reading
+import com.jorge.locator.location.T0
+import com.jorge.locator.location.clockAtT0
+import com.jorge.locator.queue.DeviceIdStore
+import com.jorge.locator.queue.OfflineQueue
+import com.jorge.locator.queue.QueueSender
+import com.jorge.locator.queue.Recorded
+import com.jorge.locator.queue.ScriptedServer
+import com.jorge.locator.queue.TelemetryClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+// Example values of testcases.md (all fake): a grid of positions that is no real place, about 55.6 m per step.
+data class Pos(val lat: Double, val lon: Double)
+
+val P0 = Pos(10.0, 20.0)
+val P1 = Pos(10.0005, 20.0)
+val P2 = Pos(10.001, 20.0)
+val P3 = Pos(10.0015, 20.0)
+val P4 = Pos(10.002, 20.0)
+val P5 = Pos(10.0025, 20.0)
+
+/** About 44.5 m from P0. */
+val NEAR0 = Pos(10.0004, 20.0)
+
+/** About 44.5 m from P1 and about 100 m from P0. */
+val FAR1 = Pos(10.0009, 20.0)
+
+val WITH_PERMISSIONS = arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, POST_NOTIFICATIONS)
+val WITH_RECOGNITION = WITH_PERMISSIONS + ACTIVITY_RECOGNITION
+
+/** The moving request every case expects: balanced, at most 5 min, 50 m. */
+fun ActiveRequest.isMoving(kind: RequestKind = RequestKind.BALANCED): Boolean =
+    this.kind == kind && intervalMs <= 300_000L && minDistanceM == 50.0
+
+/**
+ * One device running the location service with tracking: the real core, offline queue, sender and device id store
+ * over [dir], sending to [server] through a real OkHttp client. Fakes: tracking provider, activity recognition,
+ * one-shot source, notification surface, permissions and connectivity. Times in [at] and in the readings are
+ * milliseconds after T0.
+ */
+class TrackingHarness(
+    private val test: TestScope,
+    val dir: File,
+    server: MockWebServer,
+    val permissions: FakePermissionState = FakePermissionState(*WITH_RECOGNITION),
+    private val playServices: Boolean = true,
+    var source: FakeLocationSource = hiAfter5s(),
+    prev: String? = PREV_JSON,
+) {
+    private val clock = test.clockAtT0()
+    val responses = ScriptedServer(clock).also { server.dispatcher = it }
+    val connectivity = FakeConnectivity()
+    private val address = FakeDeviceApiAddress(server.url("/"))
+    val surface = FakeNotificationSurface()
+
+    lateinit var tracking: FakeTrackingLocation
+        private set
+    lateinit var recognition: FakeActivityRecognition
+        private set
+    lateinit var queue: OfflineQueue
+        private set
+    private lateinit var core: LocationServiceCore
+    private var process = Job()
+
+    init {
+        dir.mkdirs()
+        if (prev != null) File(dir, "last.json").writeText(prev)
+        open()
+    }
+
+    private fun open() {
+        process = Job(test.backgroundScope.coroutineContext[Job])
+        val scope = CoroutineScope(test.backgroundScope.coroutineContext + process)
+        queue = OfflineQueue(dir, clock)
+        val sender = QueueSender(
+            queue,
+            TelemetryClient(OkHttpClient()),
+            DeviceIdStore(dir) { "Móvil de Prueba" },
+            address,
+            connectivity,
+            clock,
+            scope,
+        )
+        sender.start()
+        tracking = FakeTrackingLocation()
+        recognition = FakeActivityRecognition(available = playServices)
+        core = LocationServiceCore(
+            source,
+            FakeDeviceState(),
+            LastFixCache(dir),
+            clock,
+            permissions,
+            surface,
+            scope,
+            tracking,
+            recognition,
+            playServices,
+            onReport = { sender.enqueue(it) },
+            onPoint = { sender.enqueue(it) },
+        )
+        test.runCurrent()
+    }
+
+    fun start(intent: StartIntent?) {
+        core.onStart(intent)
+        test.runCurrent()
+    }
+
+    /** A command asks for a fix (#31). */
+    fun requestFix() {
+        core.requestFix()
+        test.runCurrent()
+    }
+
+    fun dismiss() {
+        surface.dismissedByPerson()
+        start(DISMISSAL)
+    }
+
+    /** Android kills the process and restarts the service in a new one over the same files directory. */
+    fun restartInNewProcess() {
+        close()
+        surface.processDied()
+        open()
+        start(null)
+    }
+
+    /** Drops this device's process, so a separate run in the same test starts clean. */
+    fun close() {
+        process.cancel()
+        test.runCurrent()
+    }
+
+    /** Moves virtual time to T0+[ms] and runs what is due. */
+    fun at(ms: Long) {
+        val delta = T0 + ms - clock.nowMs()
+        if (delta > 0) test.advanceTimeBy(delta)
+        test.runCurrent()
+    }
+
+    val nowMs: Long get() = clock.nowMs() - T0
+
+    fun report(activity: Activity) {
+        recognition.report(activity)
+        test.runCurrent()
+    }
+
+    /** An active reading at [p], read at T0+[readAt] (now by default). */
+    fun active(p: Pos, readAt: Long = nowMs, prov: String = "fused") = active(reading(p, readAt, prov))
+
+    fun active(reading: Reading) {
+        tracking.deliver(reading)
+        test.runCurrent()
+    }
+
+    /** A reading the provider delivers late, to the last active request even when it was closed. */
+    fun late(p: Pos, readAt: Long = nowMs) {
+        tracking.deliverLate(reading(p, readAt, "fused"))
+        test.runCurrent()
+    }
+
+    fun passive(p: Pos, readAt: Long = nowMs, prov: String = "gps") = passive(reading(p, readAt, prov))
+
+    fun passive(reading: Reading) {
+        tracking.deliverPassive(reading)
+        test.runCurrent()
+    }
+
+    fun reading(p: Pos, readAt: Long = nowMs, prov: String = "fused") =
+        Reading(lat = p.lat, lon = p.lon, acc = 25.0, prov = prov, timeMs = T0 + readAt)
+
+    fun loseNetwork() {
+        connectivity.lose()
+        test.runCurrent()
+    }
+
+    fun networkComesBack() {
+        connectivity.comeBack()
+        test.runCurrent()
+    }
+
+    val requests: List<Recorded> get() = responses.requests.toList()
+
+    /** The fixes of every request the server received, in order. */
+    fun serverFixes(): List<JsonObject> = requests.flatMap { it.fixes }
+
+    fun serverLats(): List<Double> = serverFixes().map { it.getValue("lat").jsonPrimitive.double }
+
+    fun serverTs(): List<Long> = serverFixes().map { it.getValue("ts").jsonPrimitive.long }
+
+    fun serverProvs(): List<String> = serverFixes().map { it.getValue("prov").jsonPrimitive.content }
+
+    fun count(): Int = queue.count()
+
+    /** `last.json` as text, or null when it does not exist. */
+    fun cache(): String? = File(dir, "last.json").takeIf { it.exists() }?.readText()
+}
+
+/** Rules shared by the tracking tests: a temporary folder for the files directory and the local test server. */
+abstract class TrackingTestBase {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    @get:Rule
+    val server = MockWebServer()
+
+    /** One device, started from T0. */
+    fun TestScope.device(
+        permissions: Array<String> = WITH_RECOGNITION,
+        playServices: Boolean = true,
+        source: FakeLocationSource = hiAfter5s(),
+    ) = TrackingHarness(this, tmp.newFolder(), server, FakePermissionState(*permissions), playServices, source)
+
+    /** One run in its own virtual time starting at T0, returning what [block] observed; a case may have several. */
+    fun <T> run(block: TestScope.() -> T): T {
+        var outcome: Result<T>? = null
+        runTest { outcome = Result.success(block()) }
+        return outcome!!.getOrThrow()
+    }
+}

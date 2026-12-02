@@ -91,6 +91,8 @@ conservaría (más de 7 días) y lo que exceda su tamaño máximo, empezando por
 - **FR-OFFQUEUE-026**: El locator intenta enviar la cola, sin que nadie lo pida: al entrar un reporte nuevo en la cola
   si hay red; al volver la red (FR-OFFQUEUE-007); y en los reintentos de FR-OFFQUEUE-027. Un intento envía lotes
   sucesivos hasta vaciar la cola o hasta el primer lote que falla (FR-OFFQUEUE-013).
+  > **Cambio (2026-12-02, #83):** también entran en la cola, como fixes sin muestra, los puntos del rastreo continuo,
+  > y entrar uno con red dispara un intento como un reporte nuevo (FR-TRACKING-013, FR-TRACKING-014).
 - **FR-OFFQUEUE-027**: Tras un intento que falla (FR-OFFQUEUE-013), el locator reintenta solo, con espera creciente
   medida con el reloj: 30 s tras el primer fallo seguido, 1 min tras el segundo, 2 min, 4 min, 8 min y, desde ahí, 15
   min tras cada fallo. Un `200` vuelve la espera a 30 s para el siguiente fallo. Si llega el momento de un reintento sin

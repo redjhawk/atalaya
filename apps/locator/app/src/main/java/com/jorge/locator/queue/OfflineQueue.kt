@@ -1,6 +1,7 @@
 package com.jorge.locator.queue
 
 import com.jorge.locator.location.Clock
+import com.jorge.locator.location.Fix
 import com.jorge.locator.location.Report
 import kotlinx.serialization.encodeToString
 import java.io.File
@@ -46,6 +47,25 @@ class OfflineQueue(private val dir: File, private val clock: Clock) : QueueStatu
         } catch (e: SecurityException) {
             // Same as above.
         }
+        dropOld(firstNew)
+    }
+
+    /** Queues a tracking point: a fix without sample. */
+    @Synchronized
+    fun add(fix: Fix) {
+        val firstNew = nextSeq
+        try {
+            store(QueuedFix(newId(), fix.lat, fix.lon, fix.acc, fix.ts, fix.prov))
+        } catch (e: IOException) {
+            // A point not saved is not queued.
+        } catch (e: SecurityException) {
+            // Same as above.
+        }
+        dropOld(firstNew)
+    }
+
+    /** Drops expired elements, then the oldest ones queued before [firstNew] while over the size limit. */
+    private fun dropOld(firstNew: Long) {
         dropExpired()
         while (count() > MAX_ELEMENTS) {
             val oldest = (fixes + samples).filter { it.seq < firstNew }.minWithOrNull(order) ?: break

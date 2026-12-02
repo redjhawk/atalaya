@@ -13,6 +13,11 @@ import com.jorge.locator.queue.Connectivity
 import com.jorge.locator.queue.DeviceApiAddress
 import com.jorge.locator.queue.QueueStatus
 import com.jorge.locator.status.PermissionState
+import com.jorge.locator.tracking.ActiveRequest
+import com.jorge.locator.tracking.Activity
+import com.jorge.locator.tracking.ActivityRecognition
+import com.jorge.locator.tracking.Subscription
+import com.jorge.locator.tracking.TrackingLocation
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import okhttp3.HttpUrl
@@ -31,6 +36,82 @@ import java.util.concurrent.CopyOnWriteArrayList
 // review, TC-108 the Gradle build command itself.
 // Issue #81: TC-106 and TC-126 are a README and docs/OPERATIONS.md check at review, TC-108 the Gradle build command
 // itself.
+// Issue #83: TC-052, TC-053, TC-054, TC-056, TC-096, TC-098, TC-100, TC-101, TC-104 (redefined) and TC-162, TC-163,
+// TC-164, TC-165, TC-166, TC-167, TC-168, TC-169 are the manual device checklist; TC-105, TC-107, TC-170, TC-171 and
+// TC-172 a README and test-source check at review; TC-173 the Gradle build command itself. The catalogue names TC-084
+// and TC-110 only as the end of the earlier locator ranges (TC-084 keeps its #30 test), and TC-111 and TC-125 only as
+// the bounds of the server and agent catalogues, which this locator change does not touch.
+
+/**
+ * The tracking location provider. Records every active request opened ([opened]) and every passive registration;
+ * [deliver] hands a reading to the open active request, [deliverPassive] to the registered passive listener, and
+ * [deliverLate] to the last active request opened even when it is already closed, as a slow provider can.
+ */
+class FakeTrackingLocation : TrackingLocation {
+    private inner class Sub(val request: ActiveRequest?, val onReading: (Reading) -> Unit) : Subscription {
+        var open = true
+
+        override fun close() {
+            open = false
+        }
+    }
+
+    private val subs = mutableListOf<Sub>()
+
+    /** Every active request ever opened, in order. */
+    val opened = mutableListOf<ActiveRequest>()
+
+    var passiveRegistrations = 0
+        private set
+
+    /** The open requests that are not the passive listener. */
+    val activeRequests: List<ActiveRequest>
+        get() = subs.filter { it.open }.mapNotNull { it.request }
+
+    val passiveRegistered: Boolean
+        get() = subs.any { it.open && it.request == null }
+
+    override fun request(request: ActiveRequest, onReading: (Reading) -> Unit): Subscription =
+        Sub(request, onReading).also {
+            subs += it
+            opened += request
+        }
+
+    override fun listenPassive(onReading: (Reading) -> Unit): Subscription = Sub(null, onReading).also {
+        subs += it
+        passiveRegistrations++
+    }
+
+    fun deliver(reading: Reading) {
+        subs.lastOrNull { it.open && it.request != null }?.onReading?.invoke(reading)
+    }
+
+    fun deliverLate(reading: Reading) {
+        subs.lastOrNull { it.request != null }?.onReading?.invoke(reading)
+    }
+
+    fun deliverPassive(reading: Reading) {
+        subs.lastOrNull { it.open && it.request == null }?.onReading?.invoke(reading)
+    }
+}
+
+/** Activity recognition: [start] returns [available] and keeps the callback; [report] calls it while started. */
+class FakeActivityRecognition(private val available: Boolean) : ActivityRecognition {
+    private var listener: ((Activity) -> Unit)? = null
+
+    override fun start(onActivity: (Activity) -> Unit): Boolean {
+        if (available) listener = onActivity
+        return available
+    }
+
+    override fun stop() {
+        listener = null
+    }
+
+    fun report(activity: Activity) {
+        listener?.invoke(activity)
+    }
+}
 
 /** Network state; [comeBack] sets it available and calls every registered listener, as Android does. */
 class FakeConnectivity(var available: Boolean = true, val wifiName: String? = null) : Connectivity {

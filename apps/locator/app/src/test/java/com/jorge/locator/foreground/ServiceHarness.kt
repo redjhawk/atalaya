@@ -5,7 +5,9 @@ package com.jorge.locator.foreground
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
+import com.jorge.locator.FakeActivityRecognition
 import com.jorge.locator.FakeDeviceState
+import com.jorge.locator.FakeTrackingLocation
 import com.jorge.locator.FakeLocationSource
 import com.jorge.locator.FakeNotificationSurface
 import com.jorge.locator.FakePermissionState
@@ -23,7 +25,8 @@ import kotlinx.coroutines.test.runCurrent
 import java.io.File
 
 // Example values of testcases.md (all fake).
-const val IDLE = "Atalaya activo"
+const val IDLE = "Rastreo activo"
+const val OLD = "Atalaya activo"
 const val BUSY = "Obteniendo la ubicación"
 const val PREV_JSON = """{"lat":-1.5,"lon":-2.5,"acc":20.0,"ts":999999910000,"prov":"fused"}"""
 
@@ -57,6 +60,8 @@ class ServiceHarness(
     prev: String? = PREV_JSON,
 ) {
     val surface = FakeNotificationSurface()
+    var tracking = FakeTrackingLocation()
+        private set
     val results = mutableListOf<AfterKill>()
     private val baseMs = test.testScheduler.currentTime
     private val clock = test.clockAtT0()
@@ -72,7 +77,19 @@ class ServiceHarness(
     private fun newCore(): LocationServiceCore {
         process = Job(test.backgroundScope.coroutineContext[Job])
         val scope = CoroutineScope(test.backgroundScope.coroutineContext + process)
-        return LocationServiceCore(source, FakeDeviceState(), LastFixCache(dir), clock, permissions, surface, scope)
+        tracking = FakeTrackingLocation()
+        return LocationServiceCore(
+            source,
+            FakeDeviceState(),
+            LastFixCache(dir),
+            clock,
+            permissions,
+            surface,
+            scope,
+            tracking,
+            FakeActivityRecognition(available = false),
+            playServices = true,
+        )
     }
 
     fun start(intent: StartIntent?): AfterKill {
