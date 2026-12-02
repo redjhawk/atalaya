@@ -1,11 +1,20 @@
 package com.jorge.locator.tracking
 
+import android.Manifest.permission.ACTIVITY_RECOGNITION
 import com.jorge.locator.location.Fix
+import com.jorge.locator.location.Reading
+import com.jorge.locator.location.toFix
 import com.jorge.locator.status.PermissionState
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-/** Continuous tracking by movement. Not implemented yet (#83). */
-@Suppress("UnusedPrivateProperty", "unused")
+/**
+ * Continuous tracking by movement. While moving, a balanced request stores a point every 50 m; on `STILL` one stop
+ * point is taken and no active request stays open until movement resumes. Passive readings are stored at 50 m or more
+ * from the last point. Points go only to [onPoint].
+ */
 class Tracker(
     private val location: TrackingLocation,
     private val recognition: ActivityRecognition,
@@ -14,12 +23,103 @@ class Tracker(
     private val scope: CoroutineScope,
     private val onPoint: (Fix) -> Unit,
 ) {
+    private enum class State { OFF, MOVING, STOPPING, STILL }
+
+    private val kind = if (playServices) RequestKind.BALANCED else RequestKind.NETWORK
+    private var state = State.OFF
+    private var active: Subscription? = null
+    private var passive: Subscription? = null
+    private var stopTimeout: Job? = null
+    private var last: Fix? = null
+
+    /** Starts tracking; does nothing when already started. */
     fun start() {
-        // Not implemented yet.
+        if (state != State.OFF) return
+        state = State.MOVING
+        openMoving()
+        passive = subscribe(location::listenPassive, { passive }, ::onFarReading)
+        if (playServices && permissions.isGranted(ACTIVITY_RECOGNITION)) recognition.start(::onActivity)
     }
 
     fun stop() {
-        // Not implemented yet.
+        recognition.stop()
+        stopTimeout?.cancel()
+        stopTimeout = null
+        active?.close()
+        active = null
+        passive?.close()
+        passive = null
+        state = State.OFF
+    }
+
+    private fun onActivity(activity: Activity) {
+        when {
+            activity == Activity.STILL && state == State.MOVING -> startStopping()
+            activity == Activity.STILL -> Unit
+            state == State.STOPPING -> {
+                stopTimeout?.cancel()
+                active?.close()
+                openMoving()
+                state = State.MOVING
+            }
+            state == State.STILL -> {
+                openMoving()
+                state = State.MOVING
+            }
+        }
+    }
+
+    private fun startStopping() {
+        active?.close()
+        val request = ActiveRequest(kind, STOP_INTERVAL_MS, 0.0)
+        active = subscribe({ location.request(request, it) }, { active }, ::onStopReading)
+        stopTimeout = scope.launch {
+            delay(STOP_TIMEOUT_MS)
+            settle()
+        }
+        state = State.STOPPING
+    }
+
+    private fun openMoving() {
+        val request = ActiveRequest(kind, MOVING_INTERVAL_MS, MIN_DISTANCE_M)
+        active = subscribe({ location.request(request, it) }, { active }, ::onFarReading)
+    }
+
+    /** Opens a subscription whose readings reach [handle] only while it is still [current]. */
+    private fun subscribe(
+        open: ((Reading) -> Unit) -> Subscription,
+        current: () -> Subscription?,
+        handle: (Reading) -> Unit,
+    ): Subscription {
+        lateinit var sub: Subscription
+        sub = open { reading -> if (current() === sub) handle(reading) }
+        return sub
+    }
+
+    private fun onFarReading(reading: Reading) {
+        if (state == State.OFF || !reading.isValidPoint()) return
+        val prev = last
+        if (prev == null || distanceM(prev.lat, prev.lon, reading.lat, reading.lon) >= MIN_DISTANCE_M) store(reading)
+    }
+
+    private fun onStopReading(reading: Reading) {
+        if (state != State.STOPPING || !reading.isValidPoint()) return
+        store(reading)
+        settle()
+    }
+
+    private fun settle() {
+        stopTimeout?.cancel()
+        stopTimeout = null
+        active?.close()
+        active = null
+        state = State.STILL
+    }
+
+    private fun store(reading: Reading) {
+        val fix = reading.toFix()
+        last = fix
+        onPoint(fix)
     }
 
     companion object {
