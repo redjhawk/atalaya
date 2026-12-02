@@ -1,0 +1,42 @@
+[
+  {
+    "file": "server/README.md",
+    "line": 334,
+    "category": "spec",
+    "body": "Issue #80 decision rule 2: 'La documentación (README del server, OPERATIONS, especificación de retención) dice 7 días.' The server README and the retention specification are updated, but docs/OPERATIONS.md is not in the diff and says nothing about retention (no match for 'retenci' or 'purga'). Suggested fix: add a line to docs/OPERATIONS.md (deployment/configuration section) saying fixes and samples are kept 7 days (168 h) by default, adjustable with ATALAYA_RETENTION_HOURS (1 to 87600). docs/ is outside the code stages' edit paths, so this needs the spec/doc stage or a human.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/config.rs",
+    "line": 119,
+    "category": "readability",
+    "body": "Mysterious name (baseline smell): the default is an inline literal `168 * 3600` while its sibling bound is the named `MAX_RETENTION_HOURS` two lines above. Suggest `const DEFAULT_RETENTION_HOURS: u64 = 168;` next to `MAX_RETENTION_HOURS` and `Duration::from_secs(DEFAULT_RETENTION_HOURS * 3600)`, so the default sits beside the bound.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/tests/retention.rs",
+    "line": 226,
+    "category": "readability",
+    "body": "The fixture uses the named `T_MINUS_144H`, but the assertion repeats its value as the raw literal `1_767_528_000_000` (and `1_767_528_000_000_i64` at line 238). Use `T_MINUS_144H` in both assertions so that the expected value visibly matches the fix sent.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/tests/retention.rs",
+    "line": 75,
+    "category": "simplify",
+    "body": "Duplicated code (baseline smell): the 'retention pinned to 24 hours' override is defined twice, as `pinned_24h()` here and as `PINNED_24H` in server/tests/retention_server.rs, and a third time inline in retention_binary.rs (`cli.env(\"ATALAYA_RETENTION_HOURS\", \"24\")`). Consider one shared `PINNED_24H: &[(&str, &str)]` in the common test support module, used by all three.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "server/tests/retention_readme.rs",
+    "line": 48,
+    "category": "test",
+    "body": "factory-testing-rules (a test should prove behaviour): `!readme().to_lowercase().contains(\"24 hours\")` checks for the absence of a phrase anywhere in the README. That is brittle: any unrelated future text containing '24 hours' (for example, describing a day-sized range) fails it. The new row assertion `tc_020_readme_gives_168_as_the_default_of_the_retention_variable` already proves the documented default. Suggest dropping this test, or limiting it to the retention row.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]
