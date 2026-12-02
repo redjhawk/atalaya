@@ -69,6 +69,13 @@ Conexión de comandos por WebSocket (`docs/specifications/command-websocket/func
 FR-WS-026 (documentación de la conexión en `server/README.md`) es el contrato que el locator sigue en
 UC-WS-001 a UC-WS-004.
 
+## device-list
+
+Listado de devices en el panel (`docs/specifications/device-list/functional.md`, `FR-DEVLIST`).
+
+- [UC-DEVLIST-001](device-list/UC-DEVLIST-001-elegir-device-del-listado.md): elegir un device del listado y abrir su mapa.
+- [UC-DEVLIST-002](device-list/UC-DEVLIST-002-volver-al-listado-desde-el-mapa.md): volver al listado desde el mapa.
+
 ## refresh-button
 
 Botón «Actualizar ahora» del mapa (`docs/specifications/refresh-button/functional.md`, `FR-REFRESH`).

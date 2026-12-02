@@ -6,6 +6,7 @@ use axum::http::{HeaderName, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 
 const MAP_PAGE: &[u8] = include_bytes!("../static/map.html");
+const DEVICES_PAGE: &[u8] = include_bytes!("../static/devices.html");
 
 const JS: &str = "text/javascript; charset=utf-8";
 const CSS: &str = "text/css; charset=utf-8";
@@ -15,6 +16,8 @@ const PNG: &str = "image/png";
 const ASSETS: &[(&str, &str, &[u8])] = &[
     ("map.js", JS, include_bytes!("../static/map.js")),
     ("map.css", CSS, include_bytes!("../static/map.css")),
+    ("devices.js", JS, include_bytes!("../static/devices.js")),
+    ("devices.css", CSS, include_bytes!("../static/devices.css")),
     (
         "leaflet/leaflet.js",
         JS,
@@ -61,6 +64,15 @@ const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; \
 
 /// The same page for every device: the script reads the id from the URL.
 pub async fn map_page(Path(_device): Path<String>) -> Response {
+    page(MAP_PAGE)
+}
+
+/// The panel's root: the list of devices (#65).
+pub async fn devices_page() -> Response {
+    page(DEVICES_PAGE)
+}
+
+fn page(body: &'static [u8]) -> Response {
     (
         [
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),
@@ -68,7 +80,7 @@ pub async fn map_page(Path(_device): Path<String>) -> Response {
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
             (header::CACHE_CONTROL, "no-cache"),
         ],
-        MAP_PAGE,
+        body,
     )
         .into_response()
 }

@@ -14,7 +14,7 @@ The release target is `x86_64-unknown-linux-musl` for the T310.
 
 ## Current state
 
-The server starts, creates and migrates its SQLite database, and answers a health check. The operator enrols a device from the command line, and the enrolled device stores batches of fixes and battery and network samples through `POST /telemetry/{device}`, without duplicates on a resend, authenticated by its certificate fingerprint (ADR 0003). The panel lists a device's fixes by time range and shows them on a map: the last position of a day, its accuracy and time, and the day's trace. From the panel, a fresh fix can be requested with the map's «Actualizar ahora» button: it becomes a command that reaches the device at once over its command connection (a WebSocket) when it is connected, or waits until the device connects or takes it with `GET /commands/{device}`; the device confirms it with an ack, and the map shows the new fix when it arrives.
+The server starts, creates and migrates its SQLite database, and answers a health check. The operator enrols a device from the command line, and the enrolled device stores batches of fixes and battery and network samples through `POST /telemetry/{device}`, without duplicates on a resend, authenticated by its certificate fingerprint (ADR 0003). The panel's root lists the enrolled devices, each opening its map. The panel lists a device's fixes by time range and shows them on a map: the last position of a day, its accuracy and time, and the day's trace. From the panel, a fresh fix can be requested with the map's «Actualizar ahora» button: it becomes a command that reaches the device at once over its command connection (a WebSocket) when it is connected, or waits until the device connects or takes it with `GET /commands/{device}`; the device confirms it with an ack, and the map shows the new fix when it arrives.
 
 It runs two listeners, both on the loopback interface only:
 
@@ -274,6 +274,26 @@ Panel listener only; the device API has no such route (`404`). The fix the serve
 | `200` | The device is enrolled (or revoked). `{"fix":{…}}`, or `{"fix":null}` when it has no fix. |
 | `404` | No device has that id. Body `unknown device`. |
 | `503` | The database fails. Body `database unavailable`. |
+
+## Device list: GET / and GET /devices
+
+Panel listener only (#65). `GET /devices` returns every enrolled device, ordered by name (case-insensitive), then id:
+
+```json
+{"devices": [
+  {"id": "phone-1", "name": "Móvil de ejemplo", "revoked": false, "last_contact": 1700000300000},
+  {"id": "phone-2", "name": "Otro", "revoked": true, "last_contact": null}
+]}
+```
+
+Exactly these four fields: `revoked` is `true` for a device whose fingerprint was revoked (its data is kept), and
+`last_contact` is the Unix ms of its last accepted fix, or `null`. No fingerprint is ever listed. The answer is
+`no-store`; `503` when the database does not answer.
+
+`GET /`, the panel's root, is the list page. Each device shows its name, id, «Revocado» when revoked and its last
+contact, and links to its map, `/map/{device}`. The map page links back to the list with «← Devices». Like the
+map, the page and its files are compiled into the binary, with the same content security policy. Neither route
+exists on the device API.
 
 ## Map page: GET /map/{device}
 
