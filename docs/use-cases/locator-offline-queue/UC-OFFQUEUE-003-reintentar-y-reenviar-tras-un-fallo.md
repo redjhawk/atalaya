@@ -34,7 +34,7 @@ Locator, sin intervención de nadie. El server recibe los reenvíos (contrato de
   que pase la espera en curso (FR-OFFQUEUE-026, FR-OFFQUEUE-027).
 - **A4. Llega el momento del reintento sin red**: no se envía nada; el locator espera a la vuelta de la red
   (UC-OFFQUEUE-002) (FR-OFFQUEUE-027).
-- **A5. Descarte durante la espera**: lo que supera 24 horas mientras espera el reintento se descarta y el reenvío ya
+- **A5. Descarte durante la espera**: lo que supera 7 días mientras espera el reintento se descarta y el reenvío ya
   no lo lleva (FR-OFFQUEUE-011, FR-OFFQUEUE-019).
 
 ## Flujos de error

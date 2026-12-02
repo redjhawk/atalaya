@@ -17,7 +17,7 @@ WATCH_INTERVAL=300
 
 LOCATOR_SERVICE=.LocationService
 LOCATOR_BOOT_ACTION=com.jorge.locator.action.BOOT
-LOCATOR_PERMISSIONS="android.permission.ACCESS_FINE_LOCATION android.permission.ACCESS_COARSE_LOCATION android.permission.ACCESS_BACKGROUND_LOCATION android.permission.POST_NOTIFICATIONS"
+LOCATOR_PERMISSIONS="android.permission.ACCESS_FINE_LOCATION android.permission.ACCESS_COARSE_LOCATION android.permission.ACCESS_BACKGROUND_LOCATION android.permission.POST_NOTIFICATIONS android.permission.ACTIVITY_RECOGNITION"
 LOG_LIMIT=65536
 
 # Appends a line to the log, keeping one previous file when it grows past LOG_LIMIT bytes.
@@ -59,21 +59,36 @@ locator_apk() {
     pm path "$LOCATOR_PACKAGE" 2>/dev/null | head -n 1
 }
 
-# Grants the permissions. They cannot be fixed by policy from the shell: on the reference device `pm
+# The permissions of LOCATOR_PERMISSIONS that the installed locator declares, read from `dumpsys package` ($1):
+# an older locator may not declare all of them, and an undeclared one can be neither granted nor missing. When
+# the state cannot be read (no "requested permissions:" section), all of them.
+wanted_permissions() {
+    requested=$(echo "$1" | sed -n '/^ *requested permissions:$/,/:/p' | sed -n 's/^ *\([A-Za-z0-9_.]*\)$/\1/p')
+    if ! echo "$1" | grep -q '^ *requested permissions:$'; then
+        echo "$LOCATOR_PERMISSIONS"
+        return 0
+    fi
+    wanted=""
+    for permission in $LOCATOR_PERMISSIONS; do
+        echo "$requested" | grep -qx "$permission" && wanted="$wanted $permission"
+    done
+    echo "$wanted"
+}
+
+# Grants the wanted permissions ($1). They cannot be fixed by policy from the shell: on the reference device `pm
 # set-permission-flags` refuses `policy-fixed` (only a device owner can set it), so the watchdog grants them again
 # whenever one is revoked (agent/README.md).
 apply_permissions() {
-    for permission in $LOCATOR_PERMISSIONS; do
+    for permission in $1; do
         pm grant "$LOCATOR_PACKAGE" "$permission" >/dev/null 2>&1 || log "grant failed: $permission"
     done
     log "permissions applied"
 }
 
-# True when one of the permissions is not granted now.
+# True when one of the wanted permissions ($2) is not granted in the package state ($1).
 permissions_missing() {
-    state=$(dumpsys package "$LOCATOR_PACKAGE" 2>/dev/null)
-    for permission in $LOCATOR_PERMISSIONS; do
-        echo "$state" | grep -q "$permission: granted=true" || return 0
+    for permission in $2; do
+        echo "$1" | grep -q "$permission: granted=true" || return 0
     done
     return 1
 }
@@ -101,8 +116,10 @@ check_once() {
         return 0
     fi
     # Installed, updated or reinstalled since the last cycle, or a permission revoked: grant them again.
-    if [ "$apk" != "$applied" ] || permissions_missing; then
-        apply_permissions
+    state=$(dumpsys package "$LOCATOR_PACKAGE" 2>/dev/null)
+    wanted=$(wanted_permissions "$state")
+    if [ "$apk" != "$applied" ] || permissions_missing "$state" "$wanted"; then
+        apply_permissions "$wanted"
     fi
     locator_running || start_locator
     echo "$apk"

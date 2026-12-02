@@ -94,14 +94,14 @@ The queue is sent as batches of `POST /telemetry/{device}` (contract in `server/
 most 500 fixes and 500 samples per batch, oldest first. Sending is tried on a new report, when the network comes back,
 and on retries after a failure: 30 s, 1, 2, 4 and 8 min, then every 15 min. An element is deleted only after a `200`
 whose body lists its client ID; resends carry the same client IDs, so the server keeps each element once. A `400`
-batch is deleted and not resent. Elements older than 24 h are discarded, and over 5000 elements the oldest are
+batch is deleted and not resent. Elements older than 7 days are discarded, and over 5000 elements the oldest are
 discarded first.
 
 The device id is `<uuid>-<normalized device name>` (lowercase, `a-z0-9-`, the name cut to 27 characters). It is created
 once, stored in `files/device-id` and never changes, even if the device name does; read it with root
 (`su -c cat /data/data/com.jorge.locator/files/device-id`) for `atalaya-server device add`.
 
-Until enrolment is complete, nothing is sent: reports wait in the queue and expire after 24 h (see "Sending").
+Until enrolment is complete, nothing is sent: reports wait in the queue and expire after 7 days (see "Sending").
 
 ## Enrolment
 

@@ -106,7 +106,7 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **confirmación del lote** (*batch confirmation*): respuesta `200` del server a un lote, con los ID de cliente
   recibidos; el locator borra de la cola solo lo que incluye. **Confirmación perdida**: el server guardó el lote pero
   la respuesta no llegó al locator. Evitar *ack* (eso es de los comandos).
-- **descarte** (*drop*): el locator quita de su cola offline, sin enviarlo, lo que supera 24 horas o el tamaño máximo,
+- **descarte** (*drop*): el locator quita de su cola offline, sin enviarlo, lo que supera 7 días o el tamaño máximo,
   lo más antiguo primero. Evitar *purga* (eso es del server).
 - **elemento** (de la cola offline): un fix o una muestra; el tamaño máximo de la cola se cuenta en elementos. Evitar
   *entrada*, *mensaje*.
