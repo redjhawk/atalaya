@@ -83,6 +83,14 @@ Botón «Actualizar ahora» del mapa (`docs/specifications/refresh-button/functi
 - [UC-REFRESH-001](refresh-button/UC-REFRESH-001-pedir-actualizacion-desde-el-mapa.md): pedir una actualización desde el mapa.
 - [UC-REFRESH-002](refresh-button/UC-REFRESH-002-ver-el-fix-nuevo.md): ver el fix nuevo en el mapa.
 
+## live-map
+
+Mapa de hoy en vivo (`docs/specifications/live-map/functional.md`, `FR-LIVEMAP`).
+
+- [UC-LIVEMAP-001](live-map/UC-LIVEMAP-001-ver-avanzar-el-recorrido-de-hoy.md): ver avanzar el recorrido de hoy sin recargar; sin fixes nuevos, hoy sin fixes y consulta fallida.
+- [UC-LIVEMAP-002](live-map/UC-LIVEMAP-002-ocultar-y-volver-a-la-pestana.md): sin consultas con la pestaña oculta y consulta al momento al volver.
+- [UC-LIVEMAP-003](live-map/UC-LIVEMAP-003-ver-otro-dia-sin-consulta-periodica.md): sin consultas periódicas con otro día seleccionado o un device que no existe.
+
 ## locator-status-screen
 
 Pantalla de estado del locator (`docs/specifications/locator-status-screen/functional.md`, `FR-LOCSTATUS`).
