@@ -79,10 +79,10 @@ fn the_device_api_and_the_panel_cannot_share_a_port() {
 
 /// TC-010
 #[test]
-fn tc_010_retention_defaults_to_24_hours() {
+fn tc_010_retention_defaults_to_168_hours() {
     let config = Config::from_lookup(lookup(&[])).unwrap();
 
-    assert_eq!(config.retention, Duration::from_secs(86_400));
+    assert_eq!(config.retention, Duration::from_secs(604_800));
 }
 
 /// TC-011

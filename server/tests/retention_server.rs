@@ -19,6 +19,10 @@ const T_MINUS_30H: i64 = 1_767_938_400_000;
 /// `T − 1h`.
 const T_MINUS_1H: i64 = 1_768_042_800_000;
 
+/// The retention pinned to the old 24-hour default: these cases use ages
+/// that only exceed it.
+const PINNED_24H: &[(&str, &str)] = &[("ATALAYA_RETENTION_HOURS", "24")];
+
 const NINETY_MINUTES: Duration = Duration::from_secs(5_400);
 const ONE_HOUR: Duration = Duration::from_secs(3_600);
 
@@ -62,7 +66,7 @@ async fn tc_006_the_periodic_purge_runs_without_any_request() {
     let db = Db::migrated().await;
     db.cli().enrol("dev-1", NAME, FP_A);
     let clock = Clock::manual(T);
-    let (server, mut purges) = RunningServer::start_with(&db.path, &[], clock.clone()).await;
+    let (server, mut purges) = RunningServer::start_with(&db.path, PINNED_24H, clock.clone()).await;
     until_purges(&mut purges, 1).await;
     // T − 23h30m.
     send_fix(&server, "f-1", 1_767_961_800_000).await;
@@ -84,7 +88,7 @@ async fn tc_007_the_periodic_purge_keeps_repeating() {
     let db = Db::migrated().await;
     db.cli().enrol("dev-1", NAME, FP_A);
     let clock = Clock::manual(T);
-    let (server, mut purges) = RunningServer::start_with(&db.path, &[], clock.clone()).await;
+    let (server, mut purges) = RunningServer::start_with(&db.path, PINNED_24H, clock.clone()).await;
     until_purges(&mut purges, 1).await;
     clock.advance(NINETY_MINUTES);
     until_purges(&mut purges, 2).await;
@@ -137,7 +141,7 @@ async fn left_by_an_earlier_run() -> (Db, Value, i64) {
 /// The server started again on `db` with the clock at `T`. The test does not
 /// wait for any purge: its first request must already see the result.
 async fn restarted(db: &Db) -> RunningServer {
-    RunningServer::start_with(&db.path, &[], Clock::manual(T))
+    RunningServer::start_with(&db.path, PINNED_24H, Clock::manual(T))
         .await
         .0
 }
@@ -213,7 +217,7 @@ async fn failing_server() -> (Db, RunningServer, Clock, tokio::sync::watch::Rece
     assert_eq!(reply.status.as_u16(), 200, "stored: {}", reply.text());
     db.execute(DELETE_FAULT).await;
     let clock = Clock::manual(T);
-    let (server, mut purges) = RunningServer::start_with(&db.path, &[], clock.clone()).await;
+    let (server, mut purges) = RunningServer::start_with(&db.path, PINNED_24H, clock.clone()).await;
     until_purges(&mut purges, 1).await;
     (db, server, clock, purges)
 }
