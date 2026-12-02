@@ -370,8 +370,17 @@ sudo -u atalaya env ATALAYA_DATABASE_PATH=/var/lib/atalaya/atalaya.db \
   bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 ```
 
+Without `sudo`, as root (for example after `su -`). The `atalaya` user has the `nologin` shell, so `su` needs
+`-s /bin/sh`:
+
+```sh
+su -s /bin/sh -c 'ATALAYA_DATABASE_PATH=/var/lib/atalaya/atalaya.db /opt/atalaya/bin/atalaya-server device add phone-1 "Móvil de prueba" aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' atalaya
+```
+
 The values above are fake. Use the certificate's lowercase SHA-256 fingerprint without separators and never
 store it or any private key in the repository.
+The device prints the exact `device add` line, with its id and fingerprint, when its certificate is imported
+(`apps/locator/README.md`, "Enrolment").
 
 The smoke test is complete when: a request without a certificate returns `403` at the edge; a request with
 the enrolled certificate returns `200` and stores a test fix; the panel redirects or challenges for login;
