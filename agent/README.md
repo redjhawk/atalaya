@@ -71,7 +71,7 @@ From the repository root:
 
 ```sh
 sh agent/tests/run.sh             # tests; also: busybox sh agent/tests/run.sh
-shellcheck -s sh agent/build.sh agent/tests/run.sh agent/module/*.sh agent/module/lib/*.sh
+shellcheck -x -s sh agent/build.sh agent/tests/run.sh agent/module/*.sh agent/module/lib/*.sh
 agent/build.sh                    # → agent/dist/atalaya-agent-<version>.zip
 ```
 

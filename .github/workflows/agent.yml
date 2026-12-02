@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Shellcheck
-        run: shellcheck -s sh agent/build.sh agent/tests/run.sh agent/module/*.sh agent/module/lib/*.sh agent/module/META-INF/com/google/android/update-binary
+        run: shellcheck -x -s sh agent/build.sh agent/tests/run.sh agent/module/*.sh agent/module/lib/*.sh agent/module/META-INF/com/google/android/update-binary
       - name: Tests (dash and busybox)
         run: |
           sudo apt-get install -y -qq busybox >/dev/null
