@@ -12,6 +12,7 @@ setup() {
     WORK=$(mktemp -d)
     mkdir -p "$WORK/bin" "$WORK/adb"
     export ATALAYA_DIR="$WORK/adb" ATALAYA_CONF="$WORK/adb/agent.conf" ATALAYA_LOG="$WORK/adb/agent.log" WORK
+    export LOCATOR_STASH_DIR="$WORK/adb/apk"
     : > "$WORK/calls"
     for cmd in pm am pidof getprop dumpsys; do
         cat > "$WORK/bin/$cmd" <<FAKE
@@ -19,6 +20,10 @@ setup() {
 echo "$cmd \$*" >> "\$WORK/calls"
 case "$cmd \$1" in
     "pm path") [ -f "\$WORK/apk" ] && echo "package:\$(cat "\$WORK/apk")" ;;
+    "pm install" | "pm install-multiple")
+        [ -f "\$WORK/pm-install-fails" ] && exit 1
+        reinstalled=\$(ls "\$ATALAYA_DIR"/apk/*.apk 2>/dev/null | head -n 1)
+        [ -n "\$reinstalled" ] && printf '%s\n' "\$reinstalled" > "\$WORK/apk" ;;
     "pidof "*) [ -f "\$WORK/running" ] && echo 1234 ;;
     "getprop "*) echo 1 ;;
     "dumpsys "*) [ -f "\$WORK/granted" ] && cat "\$WORK/granted" ;;
@@ -195,6 +200,64 @@ teardown
 setup
 check_once "package:/data/app/locator-1/base.apk" > /dev/null
 check "a locator that disappears is logged" "1" "$(grep -c 'locator not installed' "$ATALAYA_LOG")"
+teardown
+
+# ---- persistence: the locator comes back if it is removed (#94) ----
+
+# An installed locator, with its APK as a real file so the agent can copy it.
+install_fake_locator() {
+    mkdir -p "$WORK/app"
+    echo fake-apk-bytes > "$WORK/app/base.apk"
+    echo "$WORK/app/base.apk" > "$WORK/apk"
+}
+
+setup
+install_fake_locator
+out=$(check_once "")
+check "the locator is copied to the stash on first sight" "yes" \
+    "$([ -f "$ATALAYA_DIR/apk/0.apk" ] && echo yes || echo no)"
+teardown
+
+# A quiet cycle copies nothing: same APK, granted and running.
+setup
+install_fake_locator
+touch "$WORK/running"
+out=$(check_once "")
+rm -rf "$ATALAYA_DIR/apk"
+check_once "$out" > /dev/null
+check "a quiet cycle does not copy the locator again" "no" \
+    "$([ -d "$ATALAYA_DIR/apk" ] && echo yes || echo no)"
+teardown
+
+setup
+install_fake_locator
+touch "$WORK/running"
+out=$(check_once "")
+# The user uninstalls the locator.
+rm -f "$WORK/apk" "$WORK/app/base.apk"
+check_once "$out" > /dev/null
+check "an uninstalled locator is reinstalled from the stash" "1" "$(calls 'pm install')"
+check "the reinstall is logged" "1" "$(grep -c 'locator reinstalled' "$ATALAYA_LOG")"
+check "the locator is installed again after the cycle" "yes" \
+    "$([ -f "$WORK/apk" ] && echo yes || echo no)"
+teardown
+
+setup
+install_fake_locator
+touch "$WORK/running"
+out=$(check_once "")
+rm -f "$WORK/apk" "$WORK/app/base.apk"
+touch "$WORK/pm-install-fails"
+check_once "$out" > /dev/null
+check "a failed reinstall is logged as such" "1" "$(grep -c 'locator reinstall failed' "$ATALAYA_LOG")"
+check "a failed reinstall does not also log 'not installed'" "0" "$(grep -c 'locator not installed' "$ATALAYA_LOG")"
+teardown
+
+# No stash yet (never seen installed): the old behaviour stands.
+setup
+check_once "package:/data/app/locator-1/base.apk" > /dev/null
+check "without a stash, a missing locator is not reinstalled" "0" "$(calls 'pm install')"
+check "and it is still logged as not installed" "1" "$(grep -c 'locator not installed' "$ATALAYA_LOG")"
 teardown
 
 # ---- log ----
