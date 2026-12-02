@@ -1,0 +1,26 @@
+[
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/queue/QueueHarness.kt",
+    "line": 49,
+    "category": "readability",
+    "body": "Mysterious name (baseline smell): the shared top-level test constant `const val H = 3_600_000L` is a one-letter name in a file where siblings are spelled out (`DAY`, `WEEK`). It leaks into every test in the package. Suggest `HOUR`.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/queue/DiscardTest.kt",
+    "line": 47,
+    "category": "readability",
+    "body": "Inconsistent inputs: `at(1_000_604_800_000L)` here (and in TC-091 empty-queue, TC-125 cases at lines ~163/177/191) uses a raw epoch for the clock *input*, while TC-092/TC-093 in the same file write `at(T0 + WEEK + 1)`. Literal expected values are fine, but arrange-step inputs should read as offsets from T0 so the boundary being tested (167 h / 168 h / 169 h) is visible. Suggest `at(T0 + WEEK)`, `at(T0 + 167 * HOUR)`, `at(T0 + 169 * HOUR)`.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue.kt",
+    "line": 150,
+    "category": "nit",
+    "body": "`MAX_AGE_MS = 604_800_000L` is a magic number whose meaning (7 days) must be computed by the reader. Suggest `7 * 24 * 60 * 60 * 1000L` or `TimeUnit.DAYS.toMillis(7)` so the spec value is legible.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]
