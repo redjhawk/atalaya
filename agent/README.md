@@ -104,7 +104,7 @@ adb shell "su -c 'ATALAYA_DIR=/data/local/tmp/atalaya-agent-state; export ATALAY
 1. The ZIP installs with `magisk --install-module`, printing "Atalaya agent: keeps the locator's permissions and
    service", and `/data/adb/modules_update/atalaya-agent/service.sh` is executable.
 2. After a reboot, without opening anything, `su -c cat /data/adb/atalaya/agent.log` shows "agent started", and the
-   locator's «Atalaya activo» notification is visible.
+   locator's «Rastreo activo» notification is visible (before #83: «Atalaya activo»).
 3. `su -c am force-stop com.jorge.locator`: within one cycle the log shows "locator started" and the notification is
    back.
 4. Revoke background location in Android settings: within one cycle it is granted again (`dumpsys package`). With a
