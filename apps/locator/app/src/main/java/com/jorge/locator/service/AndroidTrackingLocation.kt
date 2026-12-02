@@ -1,15 +1,81 @@
 package com.jorge.locator.service
 
+import android.Manifest.permission.ACCESS_COARSE_LOCATION
+import android.Manifest.permission.ACCESS_FINE_LOCATION
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager.PERMISSION_GRANTED
+import android.location.LocationListener
+import android.location.LocationManager
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import com.jorge.locator.location.Reading
 import com.jorge.locator.tracking.ActiveRequest
+import com.jorge.locator.tracking.RequestKind
 import com.jorge.locator.tracking.Subscription
 import com.jorge.locator.tracking.TrackingLocation
+import android.location.LocationRequest as PlatformRequest
+import com.google.android.gms.location.LocationListener as FusedListener
+import com.google.android.gms.location.LocationRequest as FusedRequest
 
-/** Tracking readings from the fused client or `LocationManager`. Not implemented yet (#83): delivers nothing. */
-@Suppress("UnusedPrivateProperty", "unused")
+/** Tracking readings: balanced requests from the fused client, network and passive ones from `LocationManager`. */
+@SuppressLint("MissingPermission")
 class AndroidTrackingLocation(private val context: Context, private val playServices: Boolean) : TrackingLocation {
-    override fun request(request: ActiveRequest, onReading: (Reading) -> Unit): Subscription = Subscription { }
+    private val manager = context.getSystemService(LocationManager::class.java)
+    private val fused by lazy { LocationServices.getFusedLocationProviderClient(context) }
 
-    override fun listenPassive(onReading: (Reading) -> Unit): Subscription = Subscription { }
+    override fun request(request: ActiveRequest, onReading: (Reading) -> Unit): Subscription {
+        return guarded {
+            if (request.kind == RequestKind.BALANCED && playServices) {
+                val listener = FusedListener { onReading(it.toRawReading()) }
+                val fusedRequest = FusedRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, request.intervalMs)
+                    .setMinUpdateDistanceMeters(request.minDistanceM.toFloat())
+                    .build()
+                fused.requestLocationUpdates(fusedRequest, context.mainExecutor, listener)
+                Subscription { fused.removeLocationUpdates(listener) }
+            } else {
+                val listener = LocationListener { onReading(it.toRawReading()) }
+                val platformRequest = PlatformRequest.Builder(request.intervalMs)
+                    .setMinUpdateDistanceMeters(request.minDistanceM.toFloat())
+                    .setQuality(PlatformRequest.QUALITY_BALANCED_POWER_ACCURACY)
+                    .build()
+                manager.requestLocationUpdates(
+                    LocationManager.NETWORK_PROVIDER,
+                    platformRequest,
+                    context.mainExecutor,
+                    listener,
+                )
+                Subscription { manager.removeUpdates(listener) }
+            }
+        }
+    }
+
+    override fun listenPassive(onReading: (Reading) -> Unit): Subscription {
+        val listener = LocationListener { onReading(it.toRawReading()) }
+        return guarded {
+            manager.requestLocationUpdates(
+                LocationManager.PASSIVE_PROVIDER,
+                PlatformRequest.Builder(0).build(),
+                context.mainExecutor,
+                listener,
+            )
+            Subscription { manager.removeUpdates(listener) }
+        }
+    }
+
+    /** Runs [open] when location is granted; otherwise, or when Android refuses, a subscription that delivers nothing. */
+    private fun guarded(open: () -> Subscription): Subscription {
+        if (!hasLocation()) return Subscription { }
+        return try {
+            open()
+        } catch (e: SecurityException) {
+            Subscription { }
+        } catch (e: IllegalArgumentException) {
+            Subscription { }
+        }
+    }
+
+    private fun hasLocation(): Boolean =
+        context.checkSelfPermission(ACCESS_FINE_LOCATION) == PERMISSION_GRANTED ||
+            context.checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED
 }

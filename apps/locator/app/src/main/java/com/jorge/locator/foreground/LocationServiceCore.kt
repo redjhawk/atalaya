@@ -41,8 +41,6 @@ class LocationServiceCore(
     private enum class State { STOPPED, IDLE, BUSY }
 
     private val oneShot = OneShot(source, device, cache, clock, scope, onReport)
-
-    @Suppress("unused")
     private val tracker = Tracker(tracking, recognition, permissions, playServices, scope, onPoint)
     private var state = State.STOPPED
     private var watched: Deferred<Report>? = null
@@ -78,6 +76,7 @@ class LocationServiceCore(
         }
         state = State.BUSY
         foreground()
+        if (canRunIdle(permissions)) tracker.start()
         val request = oneShot.request()
         if (request !== watched) {
             watched = request
@@ -95,6 +94,7 @@ class LocationServiceCore(
             canRunIdle(permissions) -> {
                 state = State.IDLE
                 foreground()
+                tracker.start()
             }
             else -> stop()
         }
@@ -110,12 +110,14 @@ class LocationServiceCore(
         if (canRunIdle(permissions)) {
             state = State.IDLE
             surface.show(notification())
+            tracker.start()
         } else {
             stop()
         }
     }
 
     private fun stop() {
+        tracker.stop()
         state = State.STOPPED
         surface.stop()
     }
@@ -132,7 +134,7 @@ class LocationServiceCore(
         const val ACTION_BOOT = "com.jorge.locator.action.BOOT"
         const val ACTION_DISMISSED = "com.jorge.locator.action.NOTIFICATION_DISMISSED"
         const val NOTIFICATION_ID = 1
-        const val IDLE_TEXT = "Atalaya activo"
+        const val IDLE_TEXT = "Rastreo activo"
         const val BUSY_TEXT = "Obteniendo la ubicación"
         val CHANNEL = Channel("location", "Ubicación", Importance.LOW)
 
