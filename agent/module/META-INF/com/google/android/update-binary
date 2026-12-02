@@ -1,0 +1,13 @@
+#!/sbin/sh
+# The standard Magisk module installer (https://topjohnwu.github.io/Magisk/guides.html): it hands over to Magisk.
+# shellcheck disable=SC2034,SC1091  # OUTFD and ZIPFILE are read by util_functions.sh, which exists only on the device.
+umask 022
+ui_print() { echo "$1"; }
+OUTFD=$2
+ZIPFILE=$3
+mount /data 2>/dev/null
+[ -f /data/adb/magisk/util_functions.sh ] || { ui_print "! Please install Magisk v20.4+"; exit 1; }
+. /data/adb/magisk/util_functions.sh
+[ "$MAGISK_VER_CODE" -lt 20400 ] && { ui_print "! Please install Magisk v20.4+"; exit 1; }
+install_module
+exit 0

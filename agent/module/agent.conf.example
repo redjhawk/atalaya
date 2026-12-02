@@ -1,0 +1,5 @@
+# Copy to /data/adb/atalaya/agent.conf (root only) to change a default. Unknown keys and invalid values are ignored.
+# The locator's package name.
+LOCATOR_PACKAGE=com.jorge.locator
+# Seconds between two watchdog cycles; at least 30.
+WATCH_INTERVAL=300
