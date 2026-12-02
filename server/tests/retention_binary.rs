@@ -116,24 +116,66 @@ fn send_then_restart(cli: &Cli, device: SocketAddr, now: i64, ages_h: &[i64]) ->
     start(cli)
 }
 
-#[tokio::test]
-async fn tc_009_a_restart_with_the_default_retention_purges_the_fix_taken_30_hours_ago() {
-    let db = database().await;
-    let (cli, device, panel) = on_free_ports(&db);
-    let now = now_ms();
-    let _server = send_then_restart(&cli, device, now, &[30, 1]);
-
-    assert_eq!(range_over_tcp(panel, now), vec![now - H]);
+/// The range body of `dev-1` over `[from, to)`, through the panel listener.
+fn range_body_over_tcp(panel: SocketAddr, from: i64, to: i64) -> Value {
+    let (status, body) =
+        exchange_over_tcp_blocking(panel, "GET", &range_path("dev-1", from, to), &[], "");
+    assert!(
+        status.contains(" 200 "),
+        "the range query answers: {status}"
+    );
+    serde_json::from_slice(&body).unwrap_or(Value::Null)
 }
 
 #[tokio::test]
-async fn tc_009_a_restart_with_the_default_retention_keeps_the_sample_taken_1_hour_ago() {
+async fn tc_009_a_restart_with_the_default_retention_keeps_only_the_fix_taken_3_days_ago() {
     let db = database().await;
     let (cli, device, panel) = on_free_ports(&db);
     let now = now_ms();
-    let _server = send_then_restart(&cli, device, now, &[30, 1]);
+    let _server = send_then_restart(&cli, device, now, &[169, 72]);
 
-    assert_eq!(status_over_tcp(panel)["sample"]["ts"], Value::from(now - H));
+    let body = range_body_over_tcp(panel, now - 240 * H, now + H);
+
+    assert_eq!(fix_ts(&body), vec![now - 72 * H]);
+}
+
+#[tokio::test]
+async fn tc_009_the_fix_taken_3_days_ago_is_in_the_range_of_its_day_as_sent() {
+    let db = database().await;
+    let (cli, device, panel) = on_free_ports(&db);
+    let now = now_ms();
+    let _server = send_then_restart(&cli, device, now, &[169, 72]);
+    let ts = now - 72 * H;
+    let day_start = ts - ts.rem_euclid(24 * H);
+
+    let body = range_body_over_tcp(panel, day_start, day_start + 24 * H);
+    let fixes: Vec<(Value, Value, Value)> = body["fixes"]
+        .as_array()
+        .map(|fixes| {
+            fixes
+                .iter()
+                .map(|fix| (fix["lat"].clone(), fix["lon"].clone(), fix["ts"].clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    assert_eq!(
+        fixes,
+        vec![(Value::from(40.0), Value::from(-3.0), Value::from(ts))]
+    );
+}
+
+#[tokio::test]
+async fn tc_009_a_restart_with_the_default_retention_keeps_the_sample_taken_3_days_ago() {
+    let db = database().await;
+    let (cli, device, panel) = on_free_ports(&db);
+    let now = now_ms();
+    let _server = send_then_restart(&cli, device, now, &[169, 72]);
+
+    assert_eq!(
+        status_over_tcp(panel)["sample"]["ts"],
+        Value::from(now - 72 * H)
+    );
 }
 
 #[tokio::test]
@@ -270,7 +312,8 @@ async fn started_with_failing_purge() -> (Db, ServerProcess, SocketAddr, SocketA
     with_old_fix(&db, now).await;
     db.execute(DELETE_FAULT).await;
     let (cli, device, panel) = on_free_ports(&db);
-    let server = start(&cli);
+    // Pinned to 24 hours, so the fix would be purged if the purge worked.
+    let server = start(&cli.env("ATALAYA_RETENTION_HOURS", "24"));
     (db, server, device, panel, now)
 }
 

@@ -1,0 +1,4 @@
+{"steps": [
+{"step": "El device envía un lote con un fix tomado hace 3 días. Observa una respuesta de éxito con el ID del fix.", "status": "pass", "observed": "POST /telemetry/verify-phone with fix id fix-verify-3d, ts 1795979192000 (now minus 3 days) -> 200 {\"fixes\":[\"fix-verify-3d\"],\"samples\":[]}"},
+{"step": "La persona del panel consulta los fixes del device en el rango del día de hace 3 días. La respuesta incluye ese fix, con su ts y su posición.", "status": "pass", "observed": "GET :8081/locations/verify-phone?from=1795935992000&to=1796022392000 -> 200 {\"fixes\":[{\"lat\":40.1,\"lon\":-3.2,\"acc\":10.0,\"ts\":1795979192000,\"prov\":\"fused\"}]}"}
+], "findings": []}
