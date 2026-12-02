@@ -784,10 +784,19 @@ pub fn fix_request(device: &str, fingerprint: Option<&str>, body: &str) -> Reque
 pub struct Reply {
     pub status: StatusCode,
     pub content_type: Option<String>,
+    pub headers: axum::http::HeaderMap,
     pub body: Vec<u8>,
 }
 
 impl Reply {
+    /// The value of the response header `name`, when it is text.
+    pub fn header(&self, name: &str) -> Option<String> {
+        self.headers
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string)
+    }
+
     pub fn text(&self) -> String {
         String::from_utf8_lossy(&self.body).into_owned()
     }
@@ -827,12 +836,14 @@ pub async fn reply(router: &Router, request: Request<Body>) -> Reply {
         .headers()
         .get(header::CONTENT_TYPE)
         .map(|value| value.to_str().unwrap_or_default().to_string());
+    let headers = response.headers().clone();
     let body = axum::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
     Reply {
         status,
         content_type,
+        headers,
         body: body.to_vec(),
     }
 }

@@ -74,6 +74,8 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **persona del panel**: quien usa el panel en un navegador. Evitar *usuario*, *admin*.
 - **mapa** (*map*): página del panel de un device con su última posición y su traza del día
   seleccionado. Evitar *vista*, *dashboard*.
+- **listado de devices** (*device list*): página raíz del panel con los devices dados de alta; cada uno abre su
+  mapa. Evitar *inicio*, *home*, *dashboard*.
 
 ## Identidad y acceso
 - **operador** (*operator*): la persona que administra el server y despliega el device. Evitar
