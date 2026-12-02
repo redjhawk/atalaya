@@ -95,12 +95,16 @@ stash_present() {
 }
 
 # Puts the locator back from the stash after it was removed. A local reinstall of the device's own copy; it reaches
-# no network and installs no new artifact.
+# no network and installs no new artifact. The locator was gone, so its key and certificate were destroyed with its
+# data: the reinstalled locator is not enrolled and will not report until it is enrolled again on site (ADR 0003).
+# The agent cannot do that (it holds no key or certificate), so it only notes it; it reads nothing in the locator's
+# storage to decide this (the reinstall itself implies a wiped identity).
 reinstall_locator() {
     set -- "$LOCATOR_STASH_DIR"/*.apk
     if { [ "$#" -eq 1 ] && pm install -r "$1" >/dev/null 2>&1; } ||
        { [ "$#" -gt 1 ] && pm install-multiple -r "$@" >/dev/null 2>&1; }; then
         log "locator reinstalled"
+        log "enrolment needed: the reinstalled locator has no key or certificate"
     else
         log "locator reinstall failed"
     fi

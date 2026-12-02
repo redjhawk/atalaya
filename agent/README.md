@@ -62,7 +62,14 @@ install or update), the agent copies its APK files to `/data/adb/atalaya/apk/`. 
 gone, it reinstalls it from that copy within one cycle. This defeats the ordinary "Uninstall" path, not root: anyone
 with root and Magisk can still remove the module (`touch /data/adb/modules/atalaya-agent/remove` and reboot) or the
 copy. That matches the project's own boundary (`SCOPE.md`): a tool to keep a consented device managed, not one that
-hides from its owner. Specification: `docs/specifications/locator-persistence/`.
+hides from its owner.
+
+An uninstall destroys the locator's key and certificate with its data, so a reinstalled locator is **not enrolled**
+and does not report until it is enrolled again on site (`apps/locator/README.md`, ADR 0003). The agent cannot
+re-enrol it — it holds no key or certificate — so after a reinstall it logs `enrolment needed`; it decides this from
+the reinstall itself, not by reading anything in the locator's storage. Systemizing the locator so an uninstall is no
+longer reachable, which also keeps the identity alive, is the follow-up #96. Specification:
+`docs/specifications/locator-persistence/`.
 
 ## Configuration
 

@@ -37,7 +37,9 @@ En un device rooteado no existe "imposible de desinstalar": quien tenga root y c
 - **FR-PERSIST-001**: Cuando el locator está instalado y su ruta de APK cambia (primera vez que se ve, instalación o
   actualización), el agente guarda una copia local de sus APK (base y splits) en `/data/adb/atalaya/apk/`.
 - **FR-PERSIST-002**: Cuando el locator no está instalado y existe una copia guardada, el agente lo reinstala desde
-  ella en el ciclo siguiente y lo registra (`locator reinstalled`).
+  ella en el ciclo siguiente y lo registra (`locator reinstalled`). Como una desinstalación destruye la clave y el
+  certificado del locator, el reinstalado queda **sin enrolar** y no reporta hasta un alta presencial (ADR 0003); el
+  agente lo señala con `enrolment needed`, sin leer el almacenamiento del locator y sin poder re-enrolarlo.
 - **FR-PERSIST-003**: Si la reinstalación falla, el agente lo registra (`locator reinstall failed`) y no escribe
   además `locator not installed`. Si **no** hay copia guardada, se mantiene el comportamiento actual: registra
   `locator not installed`.

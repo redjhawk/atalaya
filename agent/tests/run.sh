@@ -238,6 +238,7 @@ rm -f "$WORK/apk" "$WORK/app/base.apk"
 check_once "$out" > /dev/null
 check "an uninstalled locator is reinstalled from the stash" "1" "$(calls 'pm install')"
 check "the reinstall is logged" "1" "$(grep -c 'locator reinstalled' "$ATALAYA_LOG")"
+check "the reinstall warns that enrolment is needed" "1" "$(grep -c 'enrolment needed' "$ATALAYA_LOG")"
 check "the locator is installed again after the cycle" "yes" \
     "$([ -f "$WORK/apk" ] && echo yes || echo no)"
 teardown

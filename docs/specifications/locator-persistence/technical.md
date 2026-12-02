@@ -17,7 +17,10 @@ No new ADR: this is the *root persistence* the agent's README already named, wit
   `locator stashed`.
 - `stash_present` is true when a copy exists.
 - `reinstall_locator` runs `pm install -r` (one file) or `pm install-multiple -r` (splits) against the copy, and logs
-  `locator reinstalled` or `locator reinstall failed`.
+  `locator reinstalled` or `locator reinstall failed`. On success it also logs `enrolment needed`: an uninstall
+  destroyed the locator's key and certificate, so the reinstalled locator is unenrolled and reports nothing until it
+  is enrolled again on site (ADR 0003). The agent infers this from the reinstall, not from reading the locator's
+  storage, and cannot re-enrol it (it holds no key or certificate).
 - `check_once`:
   - When the locator is not installed and `stash_present`, it calls `reinstall_locator`, re-reads `pm path`, and on
     success treats it as freshly installed (`applied` reset, so permissions are granted and the copy refreshed). On
