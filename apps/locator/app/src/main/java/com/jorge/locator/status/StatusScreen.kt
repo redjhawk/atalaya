@@ -1,7 +1,15 @@
 package com.jorge.locator.status
 
-/** Holds the status snapshot; permissions are re-read only when the screen is shown or returns to foreground. */
-class StatusScreen(private val app: AppInfo, private val permissions: PermissionState) {
+import com.jorge.locator.queue.QueueStatus
+import java.time.ZoneId
+
+/** Holds the status snapshot; values are re-read only when the screen is shown or returns to foreground. */
+class StatusScreen(
+    private val app: AppInfo,
+    private val permissions: PermissionState,
+    private val queue: QueueStatus,
+    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+) {
     var content: StatusContent? = null
         private set
 
@@ -10,6 +18,6 @@ class StatusScreen(private val app: AppInfo, private val permissions: Permission
     fun returnedToForeground() = refresh()
 
     private fun refresh() {
-        content = presentStatus(app, permissions)
+        content = presentStatus(app, permissions, queue, zone())
     }
 }

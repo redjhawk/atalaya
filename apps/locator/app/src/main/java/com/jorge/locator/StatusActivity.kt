@@ -17,7 +17,7 @@ class StatusActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        screen = StatusScreen(readAppInfo(), AndroidPermissionState(this))
+        screen = StatusScreen(readAppInfo(), AndroidPermissionState(this), (application as LocatorApplication).queue)
         val padding = (16 * resources.displayMetrics.density).toInt()
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

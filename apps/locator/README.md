@@ -4,8 +4,9 @@ Kotlin Android application (package `com.jorge.locator`, minSdk 31, reference de
 
 The app runs an always-on location service besides a read-only status screen. The status screen shows the app name
 and version, the state of the precise location, background location and notification permissions (`concedido` /
-`no concedido`), and "sin datos" for último fix, último envío al server and conexión de comandos. It requests no
-permission and has no actions. Texts are always in Spanish.
+`no concedido`), the time of the last confirmed batch ("Último envío al server", `dd/MM/yyyy HH:mm` or "sin datos"),
+the number of elements in the offline queue ("Elementos en cola"), and "sin datos" for último fix and conexión de
+comandos. It requests no permission and has no actions. Texts are always in Spanish.
 
 ## Location service
 
@@ -83,6 +84,27 @@ atomically on each one-shot. With a fix (fake values):
 A position while the app is in the background needs location allowed "all the time"; otherwise the result is
 `no_fix`.
 
+## Offline queue
+
+Each one-shot report enters the offline queue: its fix and its sample, or the sample only when there is no fix. The
+queue is persistent and private, one file per element under `/data/data/com.jorge.locator/files/queue/`, and survives
+the process being killed and reboots. Each element gets a random client ID when it enters the queue; its ID and values
+never change.
+
+The queue is sent as batches of `POST /telemetry/{device}` (contract in `server/README.md`, "Telemetry intake"), at
+most 500 fixes and 500 samples per batch, oldest first. Sending is tried on a new report, when the network comes back,
+and on retries after a failure: 30 s, 1, 2, 4 and 8 min, then every 15 min. An element is deleted only after a `200`
+whose body lists its client ID; resends carry the same client IDs, so the server keeps each element once. A `400`
+batch is deleted and not resent. Elements older than 24 h are discarded, and over 5000 elements the oldest are
+discarded first.
+
+The device id is `<uuid>-<normalized device name>` (lowercase, `a-z0-9-`, the name cut to 27 characters). It is created
+once, stored in `files/device-id` and never changes, even if the device name does; read it with root
+(`su -c cat /data/data/com.jorge.locator/files/device-id`) for `atalaya-server device add`.
+
+On the device nothing is sent yet: that needs the client certificate (#28) and the device API address (#29). Until
+then reports wait in the queue and expire after 24 h.
+
 ## Commands
 
 From the repository root (no device or emulator needed):
@@ -99,9 +121,10 @@ Each task also runs alone: `assembleDebug` (build the APK), `lintDebug` (Android
 JVM unit tests live in `app/src/test/`. They drive public behaviour through fakes (`Fakes.kt`): a fake permission
 state, a fake location source (high-accuracy, last known and network operations), fake battery/network state, a
 fixed clock, a virtual-time clock and a fake notification surface that records what the service shows, runs and
-stops. The last-fix cache is tested on a real temporary directory. A manifest test checks the merged debug manifest
-(`assembleDebug` builds it) for the nine allowed permissions, forbidden permissions and service types, and the boot
-receiver. No test uses real time or waits.
+stops. The last-fix cache is tested on a real temporary directory. The offline queue is tested on a temporary directory
+against a local `MockWebServer`, with fake connectivity, a fake device name and the virtual-time clock. A manifest test
+checks the merged debug manifest (`assembleDebug` builds it) for the nine allowed permissions, forbidden permissions and
+service types, and the boot receiver. No test uses real time or waits.
 
 ## Manual checklist on the device
 
@@ -110,7 +133,8 @@ receiver. No test uses real time or waits.
 3. Each permission row shows "concedido" or "no concedido" as in Android settings; with approximate location only,
    "Ubicación precisa" shows "no concedido".
 4. Grant or revoke a permission in Android settings, return to the app: the row shows the new state.
-5. "Último fix", "Último envío al server" and "Conexión de comandos" show "sin datos".
+5. "Último fix" and "Conexión de comandos" show "sin datos". "Último envío al server" shows "sin datos" while the
+   locator has sent nothing. "Elementos en cola" grows by 2 after a one-shot with fix (1 without fix).
 6. There are no buttons and no permission dialog appears.
 7. With the device language set to something other than Spanish, the screen is still in Spanish.
 
@@ -130,27 +154,38 @@ One-shot fix (permissions granted as in "Permissions (deployment)"):
 13. `cat /data/data/com.jorge.locator/files/last.json` without `su` fails with "Permission denied"; `su -c ls -l` on it
     shows the app user as owner and no permission for others.
 
+Offline queue:
+
+14. Fresh install, location granted, outdoors. Open the locator: "Último envío al server: sin datos" and "Elementos en
+    cola: 0". Leave it, run the one-shot command, wait for the notification to go and open it: "Elementos en cola: 2".
+    Switch device location off and repeat: "Elementos en cola: 3". "Último envío al server" stays "sin datos".
+15. With the screen visible, run the one-shot from `adb shell`: "Elementos en cola" keeps its value N while visible;
+    leave and return: N+2 (N+1 without fix). The screen has no control to send or empty the queue.
+16. With N > 0, `am force-stop com.jorge.locator` and open: "Elementos en cola: N". Reboot and open: still N.
+17. `ls -lR /data/data/com.jorge.locator/files` without `su` fails with "Permission denied"; with `su -c` the queue and
+    `device-id` files belong to the app user and grant nothing to others.
+
 Location service:
 
-14. On a fresh install, run the grant, policy-fix and check commands: the check shows the four permissions granted and
+18. On a fresh install, run the grant, policy-fix and check commands: the check shows the four permissions granted and
     `POLICY_FIXED`; their toggles in Android settings cannot be changed.
-15. Run the start command: the notification is silent, in the foreground, shows «Obteniendo la ubicación» then
+19. Run the start command: the notification is silent, in the foreground, shows «Obteniendo la ubicación» then
     «Atalaya activo», with no buttons, position or time.
-16. With the service idle, run the start command again: exactly one locator notification is visible; `su -c dumpsys
+20. With the service idle, run the start command again: exactly one locator notification is visible; `su -c dumpsys
     activity services com.jorge.locator` lists one `.LocationService`.
-17. Swipe the notification away: within 2 s «Atalaya activo» is back, with no sound or vibration.
-18. Expand the notification and open the status screen: no stop button or action. Run
+21. Swipe the notification away: within 2 s «Atalaya activo» is back, with no sound or vibration.
+22. Expand the notification and open the status screen: no stop button or action. Run
     `su -c am start-foreground-service -n com.jorge.locator/.LocationService -a STOP`: the notification stays.
-19. Note `last.json`, run `su -c kill -9 $(pidof com.jorge.locator)` and wait up to 60 s: «Atalaya activo» returns
+23. Note `last.json`, run `su -c kill -9 $(pidof com.jorge.locator)` and wait up to 60 s: «Atalaya activo» returns
     without any command; `last.json` is unchanged.
-20. Note `last.json`, run `su -c reboot`, unlock and do not open the app: «Atalaya activo» is visible; `last.json` is
+24. Note `last.json`, run `su -c reboot`, unlock and do not open the app: «Atalaya activo» is visible; `last.json` is
     unchanged.
-21. Clear the policy flag and revoke fine and coarse location; run the start command: «Obteniendo la ubicación» while
+25. Clear the policy flag and revoke fine and coarse location; run the start command: «Obteniendo la ubicación» while
     it runs, then no locator notification; `last.json` is exactly `{"error":"no_fix"}`; the status screen shows
     «Ubicación precisa: no concedido».
-22. With location granted, clear the policy flag and revoke `POST_NOTIFICATIONS`; run the start command: `last.json` is
+26. With location granted, clear the policy flag and revoke `POST_NOTIFICATIONS`; run the start command: `last.json` is
     exactly `{"error":"no_fix"}`; `dumpsys activity services com.jorge.locator` shows no running `.LocationService`;
     the status screen shows «Notificaciones: no concedido».
-23. Open Android settings › Apps › the locator › Permissions and run `su -c dumpsys package com.jorge.locator`: no
+27. Open Android settings › Apps › the locator › Permissions and run `su -c dumpsys package com.jorge.locator`: no
     camera, microphone, SMS or phone permission; the requested permissions are the nine listed above (plus
     `com.jorge.locator.` ones).

@@ -82,6 +82,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   minúsculas; identifica al device (ADR 0003). No es un secreto. Evitar *token*, *clave*, *hash*.
 - **alta** (*enrolment*): registro manual de un device en el server con id, nombre y huella, por línea
   de comandos. Evitar *registro*, *signup*, *provisioning*.
+- **id del device** (*device id*): identificador del device en el alta y en las rutas del device API (`{device}`); el
+  locator lo genera una vez como `<uuid>-<nombre del aparato normalizado>`. No es la huella ni el nombre del alta.
+  Evitar *device name*, *serial*.
 - **revocar** (*revoke*): dejar un device sin huella; sus peticiones se rechazan hasta asignarle otra.
 - **device API**: listener del server para el device, tras mTLS en el edge; el único donde se confía
   en la cabecera de huella.
@@ -96,8 +99,15 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   *done*, *failed*.
 - **forzar actualización** (*refresh*): petición desde el panel de un fix fresco; crea un comando
   `REQUEST_LOCATION` pendiente, o devuelve el que ya lo está. Evitar *refresco*, *ping*, *locate*.
-- **cola offline**: reportes guardados en el device cuando no hay red, reenviados al reconectar
-  (store-and-forward, con IDs de cliente para no duplicar).
+- **cola offline**: fixes y muestras de los reportes, guardados de forma persistente en el locator hasta que el server
+  confirma el lote que los lleva (store-and-forward, con IDs de cliente para no duplicar). Evitar *buffer*, *outbox*.
+- **confirmación del lote** (*batch confirmation*): respuesta `200` del server a un lote, con los ID de cliente
+  recibidos; el locator borra de la cola solo lo que incluye. **Confirmación perdida**: el server guardó el lote pero
+  la respuesta no llegó al locator. Evitar *ack* (eso es de los comandos).
+- **descarte** (*drop*): el locator quita de su cola offline, sin enviarlo, lo que supera 24 horas o el tamaño máximo,
+  lo más antiguo primero. Evitar *purga* (eso es del server).
+- **elemento** (de la cola offline): un fix o una muestra; el tamaño máximo de la cola se cuenta en elementos. Evitar
+  *entrada*, *mensaje*.
 - **heartbeat**: señal ligera periódica para saber que el device sigue vivo.
 - **conexión de comandos** (*command connection*): WebSocket que el device abre en `/ws/{device}` del
   device API; por él recibe sus comandos y puede enviar acks. Un device conectado es uno con esta

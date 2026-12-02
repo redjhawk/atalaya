@@ -1,0 +1,26 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue.kt",
+    "line": 98,
+    "category": "simplify",
+    "body": "Duplicated code (baseline smell): the two `store` overloads (fix at line 91, sample at line 98) are identical apart from the file suffix and the payload type, and `read` repeats the same split. Suggested fix: one private `store(seq-suffix, ts, id, json, fix, sample)` helper, or a small sealed `Queued` type, so the file naming and the insert live in one place.",
+    "axis": "standards",
+    "id": "R2-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue.kt",
+    "line": 13,
+    "category": "readability",
+    "body": "Repeated switch / primitive obsession (baseline smell): `Entry` carries two nullable payloads (`fix`, `sample`), and its kind is worked out again with `if (entry.fix != null) fixes else samples` in `insert` and `drop` and with `takeIf { e.fix != null }` / `e.sample != null` in `remove`. Suggested fix: give `Entry` an explicit kind (enum or sealed subclass) that holds its payload and knows its target set, so the null checks go away.",
+    "axis": "standards",
+    "id": "R2-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/queue/Connectivity.kt",
+    "line": 12,
+    "category": "nit",
+    "body": "Mysterious placement: `DeviceApiAddress` has nothing to do with connectivity but is declared in `Connectivity.kt`, so a reader looking for it by file name will not find it. Suggested fix: move it to its own `DeviceApiAddress.kt`, like `QueueStatus.kt`.",
+    "axis": "standards",
+    "id": "R2-03"
+  }
+]

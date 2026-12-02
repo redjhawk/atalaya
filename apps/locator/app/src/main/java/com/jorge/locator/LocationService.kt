@@ -62,6 +62,7 @@ class LocationService : Service() {
             ServicePermissions(this),
             Surface(),
             scope,
+            onReport = (application as LocatorApplication).sender::enqueue,
         )
     }
 

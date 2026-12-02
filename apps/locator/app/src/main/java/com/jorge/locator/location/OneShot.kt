@@ -17,6 +17,7 @@ class OneShot(
     private val cache: LastFixCache,
     private val clock: Clock,
     private val scope: CoroutineScope,
+    private val onReport: (Report) -> Unit = {},
 ) {
     private var inFlight: Deferred<Report>? = null
 
@@ -32,6 +33,7 @@ class OneShot(
         val fix = locate(deadline)
         val report = Report(fix, sampleNow())
         cache.write(fix)
+        onReport(report)
         return report
     }
 

@@ -23,7 +23,8 @@ Persona del device (o el operador al desplegarlo), en el device.
    - "Ubicación en segundo plano: no concedido";
    - "Notificaciones: concedido";
    - bajo los apartados de alta y conexión: último fix, último envío al server y conexión de comandos, los tres con
-     "sin datos".
+     "sin datos". Desde #27, último envío al server muestra el último lote confirmado y la pantalla añade "Elementos
+     en cola" (UC-OFFQUEUE-005).
 4. La persona deja la pantalla abierta. Mientras está en primer plano, nada de lo mostrado cambia.
 
 ## Flujos alternativos

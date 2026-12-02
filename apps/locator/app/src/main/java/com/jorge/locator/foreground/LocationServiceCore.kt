@@ -28,10 +28,11 @@ class LocationServiceCore(
     private val permissions: PermissionState,
     private val surface: NotificationSurface,
     private val scope: CoroutineScope,
+    onReport: (Report) -> Unit = {},
 ) {
     private enum class State { STOPPED, IDLE, BUSY }
 
-    private val oneShot = OneShot(source, device, cache, clock, scope)
+    private val oneShot = OneShot(source, device, cache, clock, scope, onReport)
     private var state = State.STOPPED
     private var watched: Deferred<Report>? = null
 

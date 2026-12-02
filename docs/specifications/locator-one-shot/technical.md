@@ -99,6 +99,7 @@ class OneShot(
     private val cache: LastFixCache,
     private val clock: Clock,
     private val scope: CoroutineScope,
+    private val onReport: (Report) -> Unit = {},   // added by #27: called once per one-shot, after the cache write
 ) {
     @Synchronized fun request(): Deferred<Report>
     companion object {
@@ -132,6 +133,7 @@ scope.async {
   }
   report = Report(fix, sampleNow())        // sample ts = clock.nowMs()
   cache.write(fix)
+  onReport(report)                         // #27: LocationService enqueues it in the offline queue
   report
 }
 ```
