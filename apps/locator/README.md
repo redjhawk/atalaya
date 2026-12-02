@@ -33,7 +33,8 @@ su -c cat /data/data/com.jorge.locator/files/last.json
 
 The manifest declares exactly nine permissions: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`,
 `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `INTERNET`, `ACCESS_NETWORK_STATE`,
-`RECEIVE_BOOT_COMPLETED` and `POST_NOTIFICATIONS`. Nothing is sent over the network yet.
+`RECEIVE_BOOT_COMPLETED` and `POST_NOTIFICATIONS`. Reports reach the server only once enrolment is complete (see
+"Sending").
 
 ## Permissions (deployment)
 
@@ -103,8 +104,7 @@ The device id is `<uuid>-<normalized device name>` (lowercase, `a-z0-9-`, the na
 once, stored in `files/device-id` and never changes, even if the device name does; read it with root
 (`su -c cat /data/data/com.jorge.locator/files/device-id`) for `atalaya-server device add`.
 
-On the device nothing is sent yet: the enrolment below stores the client certificate and the device API address, but
-sending with them over mTLS is #29. Until then reports wait in the queue and expire after 24 h.
+Until enrolment is complete, nothing is sent: reports wait in the queue and expire after 24 h (see "Sending").
 
 ## Enrolment
 
@@ -141,6 +141,17 @@ adb shell am broadcast -n $R -a com.jorge.locator.action.IMPORT_CERTIFICATE --es
 The answer to step 4 is the server command to run on the server host, with the device id and the certificate's
 SHA-256 fingerprint: `atalaya-server device add <device id> "<name>" <fingerprint>` (`server/README.md`, "Device
 enrolment"). The status screen then shows «Alta: completa, válida hasta …» and the same fingerprint.
+
+## Sending
+
+The queue is sent to `POST {device API}/telemetry/{device id}` over HTTPS with mutual TLS (ADR 0003, #29). In each
+handshake the client presents the certificate imported at enrolment, signed by its Keystore key. No other credential is
+sent: no `Authorization` header, no Bearer and no cookie. The server is trusted through the system's CAs.
+
+Sending starts only once enrolment is complete and a device API is provisioned. Until then the status screen shows
+«Envío al server: detenido hasta completar el alta», and reports stay queued. If the key is replaced, the old certificate
+is no longer presented, and sending stops until a new one is imported. The certificate is read at each handshake, so an
+import takes effect on the next connection, without restarting the app.
 
 ## Commands
 
@@ -246,3 +257,13 @@ real):
 34. Run step 4 with a certificate for another key: `result=0`, the state does not change.
 35. Run step 2 with `--ez replace true`: the screen goes back to «Alta: falta el certificado»; the old certificate is
     no longer accepted by step 4.
+
+Sending (needs a real enrolment: a certificate from the zone's client CA and the device enrolled on the server):
+
+36. Before step 4, the screen shows «Envío al server: detenido hasta completar el alta», and «Elementos en cola» grows
+    with each one-shot.
+37. After step 4 and `device add` on the server: the screen shows «Envío al server: activo, con el certificado de
+    cliente». Within a minute «Elementos en cola» drops to 0 and «Último envío al server» shows the time.
+38. On the server, `GET /locations/<device id>/latest` returns the last fix.
+39. Run `atalaya-server device revoke <device id>` (or enrol another fingerprint): later sends are refused, and
+    reports stay queued.

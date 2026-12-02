@@ -43,6 +43,9 @@ const val NOT_ENROLLED = "sin alta"
 const val AWAITING_CERTIFICATE = "falta el certificado"
 const val ENROLLED_UNTIL = "completa, válida hasta "
 const val NOT_CONFIGURED = "sin configurar"
+const val SENDING = "Envío al server"
+const val SENDING_ACTIVE = "activo, con el certificado de cliente"
+const val SENDING_STOPPED = "detenido hasta completar el alta"
 
 /** What the enrolment section shows: its state, the device id and the provisioned device API address. */
 data class EnrolmentInfo(val state: EnrolmentState, val deviceId: String?, val api: String?)
@@ -95,6 +98,7 @@ private fun enrolmentSection(info: EnrolmentInfo, zone: ZoneId): StatusSection {
         ),
         StatusRow(DEVICE_ID, info.deviceId ?: NO_DATA),
         StatusRow(DEVICE_API, info.api ?: NOT_CONFIGURED),
+        StatusRow(SENDING, if (state is EnrolmentState.Complete && info.api != null) SENDING_ACTIVE else SENDING_STOPPED),
     )
     if (state is EnrolmentState.Complete) rows += StatusRow(FINGERPRINT, state.fingerprint)
     return StatusSection(ENROLMENT_TITLE, rows)

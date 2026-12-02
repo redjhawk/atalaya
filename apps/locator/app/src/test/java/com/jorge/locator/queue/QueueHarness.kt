@@ -180,7 +180,7 @@ class QueueHarness(private val test: TestScope, val dir: File, val server: MockW
         queue = OfflineQueue(dir, clock)
         sender = QueueSender(
             queue,
-            TelemetryClient(TelemetryClient.defaultHttp()),
+            TelemetryClient(okhttp3.OkHttpClient()),
             DeviceIdStore(dir) { deviceName },
             address,
             connectivity,

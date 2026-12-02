@@ -10,7 +10,6 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 sealed interface SendResult {
     data class Confirmed(val confirmation: Confirmation) : SendResult
@@ -67,12 +66,5 @@ class TelemetryClient(private val http: OkHttpClient) {
 
     companion object {
         private val JSON = "application/json".toMediaType()
-
-        fun defaultHttp(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .callTimeout(60, TimeUnit.SECONDS)
-            .build()
     }
 }

@@ -1,5 +1,6 @@
 package com.jorge.locator.enrolment
 
+import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.cert.X509Certificate
 
@@ -17,6 +18,9 @@ interface DeviceKey {
 
     /** Attaches the signed client certificate to the key, for the TLS client authentication (#29). */
     fun attach(certificate: X509Certificate)
+
+    /** A handle to the private key for the TLS stack to sign with; it is not the key material. */
+    fun privateKey(): PrivateKey
 
     fun delete()
 }
