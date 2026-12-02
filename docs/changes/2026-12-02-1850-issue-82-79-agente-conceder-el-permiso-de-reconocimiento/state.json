@@ -1,0 +1,1 @@
+{"issue":82,"stage":"pr","round":1,"note":"agent/ is outside the factory code paths (docs/agents/factory-tasks.md): stages followed by hand, tests first (commit d6176ea, red). Privileged Magisk change: the owner reviews and merges."}

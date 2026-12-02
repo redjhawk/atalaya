@@ -36,15 +36,39 @@ echo "am $*" >> "$WORK/calls"
 FAKE
     chmod +x "$WORK/bin/am"
     PATH="$WORK/bin:$PATH"
-    # By default the four permissions are granted, as dumpsys prints them.
-    for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS; do
-        echo "      android.permission.$p: granted=true, flags=[ USER_SENSITIVE_WHEN_GRANTED ]"
-    done > "$WORK/granted"
+    # By default the locator declares the five permissions and all are granted.
+    fake_permissions "$ALL" "$ALL"
     # shellcheck source=agent/module/lib/agent.sh
     . "$module/lib/agent.sh"
 }
 
 teardown() { rm -rf "$WORK"; }
+
+ALL="ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS ACTIVITY_RECOGNITION"
+FOUR="ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS"
+
+# What `dumpsys package` prints for the locator, as on the reference device: $1 the permissions it declares
+# (requested), $2 those granted now. Other declared permissions and sections are there as well.
+fake_permissions() {
+    {
+        echo "    declared permissions:"
+        echo "      com.jorge.locator.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION: prot=signature"
+        echo "    requested permissions:"
+        for p in $1; do echo "      android.permission.$p"; done
+        echo "      android.permission.FOREGROUND_SERVICE"
+        echo "      android.permission.INTERNET"
+        echo "    install permissions:"
+        echo "      android.permission.INTERNET: granted=true"
+        echo "    User 0: ceDataInode=1 installed=true hidden=false"
+        echo "      runtime permissions:"
+        for p in $1; do
+            case " $2 " in
+                *" $p "*) echo "        android.permission.$p: granted=true, flags=[ USER_SENSITIVE_WHEN_GRANTED ]" ;;
+                *) echo "        android.permission.$p: granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED ]" ;;
+            esac
+        done
+    } > "$WORK/granted"
+}
 
 check() {
     tests=$((tests + 1))
@@ -92,9 +116,11 @@ teardown
 setup
 echo /data/app/locator-1/base.apk > "$WORK/apk"
 out=$(check_once "")
-check "first cycle grants the four permissions" "4" "$(calls 'pm grant com.jorge.locator')"
+check "first cycle grants the five permissions" "5" "$(calls 'pm grant com.jorge.locator')"
 check "the background permission is one of them" "1" \
     "$(calls 'pm grant com.jorge.locator android.permission.ACCESS_BACKGROUND_LOCATION')"
+check "activity recognition is one of them (#82)" "1" \
+    "$(calls 'pm grant com.jorge.locator android.permission.ACTIVITY_RECOGNITION')"
 check "a stopped locator is started idle, as after a boot" \
     "am start-foreground-service -n com.jorge.locator/.LocationService -a com.jorge.locator.action.BOOT" \
     "$(grep '^am' "$WORK/calls")"
@@ -112,15 +138,43 @@ setup
 echo /data/app/locator-2/base.apk > "$WORK/apk"
 touch "$WORK/running"
 check_once "package:/data/app/locator-1/base.apk" > /dev/null
-check "an updated locator gets its permissions again" "4" "$(calls 'pm grant')"
+check "an updated locator gets its permissions again" "5" "$(calls 'pm grant')"
 teardown
 
 setup
 echo /data/app/locator-1/base.apk > "$WORK/apk"
 touch "$WORK/running"
-sed -i 's/ACCESS_BACKGROUND_LOCATION: granted=true/ACCESS_BACKGROUND_LOCATION: granted=false/' "$WORK/granted"
+fake_permissions "$ALL" "ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS ACTIVITY_RECOGNITION"
 check_once "package:/data/app/locator-1/base.apk" > /dev/null
-check "a revoked permission is granted again on the next cycle" "4" "$(calls 'pm grant')"
+check "a revoked permission is granted again on the next cycle" "5" "$(calls 'pm grant')"
+teardown
+
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+touch "$WORK/running"
+fake_permissions "$ALL" "$FOUR"
+check_once "package:/data/app/locator-1/base.apk" > /dev/null
+check "a revoked activity recognition is granted again (#82)" "1" \
+    "$(calls 'pm grant com.jorge.locator android.permission.ACTIVITY_RECOGNITION')"
+teardown
+
+# A locator that does not declare activity recognition yet (before #83): the agent grants the other four and
+# neither grants nor misses the fifth, so a quiet cycle stays quiet.
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+fake_permissions "$FOUR" "$FOUR"
+check_once "" > /dev/null
+check "a permission the locator does not declare is not granted" "4 0" \
+    "$(calls 'pm grant') $(calls 'pm grant com.jorge.locator android.permission.ACTIVITY_RECOGNITION')"
+check "and no grant fails" "0" "$(grep -c 'grant failed' "$ATALAYA_LOG")"
+teardown
+
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+touch "$WORK/running"
+fake_permissions "$FOUR" "$FOUR"
+check_once "package:/data/app/locator-1/base.apk" > /dev/null
+check "an undeclared permission does not count as missing" "0 0" "$(calls 'pm grant') $(grep -c . "$ATALAYA_LOG" 2>/dev/null || echo 0)"
 teardown
 
 setup
@@ -128,7 +182,7 @@ echo /data/app/locator-1/base.apk > "$WORK/apk"
 touch "$WORK/running"
 : > "$WORK/granted"
 check_once "package:/data/app/locator-1/base.apk" > /dev/null
-check "unreadable permission state counts as missing" "4" "$(calls 'pm grant')"
+check "unreadable permission state counts as missing: every permission is granted" "5" "$(calls 'pm grant')"
 teardown
 
 setup

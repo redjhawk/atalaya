@@ -45,9 +45,9 @@ certificado deja de valer y hay que repetir el alta completa (sección 2).
 
 ```sh
 agent/build.sh
-adb push agent/dist/atalaya-agent-0.1.0.zip /data/local/tmp/
-adb shell "su -c 'magisk --install-module /data/local/tmp/atalaya-agent-0.1.0.zip'"
-adb shell "su -c 'rm /data/local/tmp/atalaya-agent-0.1.0.zip'"
+adb push agent/dist/atalaya-agent-0.2.0.zip /data/local/tmp/
+adb shell "su -c 'magisk --install-module /data/local/tmp/atalaya-agent-0.2.0.zip'"
+adb shell "su -c 'rm /data/local/tmp/atalaya-agent-0.2.0.zip'"
 adb reboot
 ```
 
