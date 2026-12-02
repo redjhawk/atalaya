@@ -19,15 +19,17 @@ Operador que despliega el device, con un shell root (más adelante, el agente: #
    FR-FGSERVICE-010).
 2. Ejecuta con root los comandos exactos del README para conceder la ubicación precisa, aproximada y en segundo plano,
    y las notificaciones (FR-FGSERVICE-021).
-3. Ejecuta con root los comandos del README que marcan esos permisos fijados por política (FR-FGSERVICE-021).
-4. Comprueba su estado con el comando del README: todos concedidos y fijados (FR-FGSERVICE-021).
-5. En Ajustes de Android ve que los permisos de la app no se pueden revocar y que no incluyen cámara, micrófono, SMS
-   ni llamadas (FR-FGSERVICE-008, FR-FGSERVICE-021).
+3. Comprueba su estado con el comando del README: todos concedidos (FR-FGSERVICE-021).
+4. En Ajustes de Android ve que los permisos de la app no incluyen cámara, micrófono, SMS ni llamadas
+   (FR-FGSERVICE-008).
+
+No se fijan por política: el device de referencia no lo permite desde el shell ni admite device owner (#3). Si alguien
+revoca un permiso en Ajustes, el agente lo vuelve a conceder en el siguiente ciclo de su vigilancia.
 
 ## Flujos alternativos
 
-- **A1. Tras una actualización o un reinicio**: el agente vuelve a aplicar los mismos comandos (#3, fuera de esta
-  especificación).
+- **A1. Tras una actualización, un reinicio o una revocación**: el agente vuelve a conceder los permisos (#3,
+  `agent/README.md`).
 
 ## Flujos de error
 
@@ -36,7 +38,7 @@ Operador que despliega el device, con un shell root (más adelante, el agente: #
 
 ## Postcondiciones
 
-- La app tiene concedidos y fijados por política los permisos de ubicación y de notificaciones.
+- La app tiene concedidos los permisos de ubicación y de notificaciones, y el agente los mantiene concedidos.
 - La app no declara ningún permiso fuera de la lista de FR-FGSERVICE-007.
 
 ## Requisitos cubiertos
