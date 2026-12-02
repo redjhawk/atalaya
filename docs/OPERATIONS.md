@@ -156,8 +156,8 @@ certificado.
 
 ### En el panel
 
-El mapa está en `https://<host-panel>/map/<device-id>`. La raíz `/` aún no tiene página (lista de devices: #65) y
-responde «not found».
+La raíz `https://<host-panel>/` es el listado de devices: cada uno abre su mapa, `/map/<device-id>`, y el mapa vuelve
+al listado con «← Devices». Desde el T310: `curl -s http://127.0.0.1:8081/devices`.
 
 ## 4. Cuándo envía el móvil
 
@@ -199,7 +199,7 @@ acto, junto con lo que quedara en la cola. Al terminar, `last.json`, «Último e
 | Hay elementos en cola y no bajan | Si falló un envío, el siguiente reintento espera 30 s, 1, 2, 4, 8 y hasta 15 min. Forzar una ubicación (sección 5) lo envía ya. Comprueba antes «Conexión de comandos». |
 | «Conexión de comandos: desconectada, reconectando» con red | El servidor rechaza el certificado: falta el `device add`, o la huella no coincide. Mira `curl …/status/<device-id>` en el T310. |
 | «sin alta» o «detenido hasta completar el alta» | Falta algún paso de la sección 2 en el móvil. |
-| El panel dice «not found» | Estás en la raíz `/`: usa `/map/<device-id>`. Si es la URL del mapa, el device no está dado de alta. |
+| El mapa dice «El device no existe.» | El id de la URL no está dado de alta: elígelo desde el listado, en `/`. |
 | `403` en `<host-api>` | Correcto sin certificado. El móvil lo presenta él solo. |
 | Un permiso aparece «no concedido» | El agente lo vuelve a conceder en ≤ 5 min. Si no, mira `agent.log` y que el módulo esté instalado. |
 | Tras reinstalar el locator con `uninstall` | La clave se perdió: repite la sección 2 y `device set-fingerprint` con la huella nueva. |

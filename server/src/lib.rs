@@ -4,6 +4,7 @@ pub mod cli;
 pub mod command_connection;
 pub mod commands;
 pub mod config;
+pub mod device_list;
 pub mod devices;
 pub mod identity;
 pub mod locations;
@@ -82,6 +83,8 @@ fn device_routes(state: DeviceState) -> Router {
 fn panel_routes(state: PanelState) -> Router {
     Router::new()
         .route("/healthz", get(health))
+        .route("/", get(panel_assets::devices_page))
+        .route("/devices", get(device_list::list))
         .route("/locations/{device}", get(locations::list))
         .route("/locations/{device}/latest", get(locations::latest))
         .route("/locations/{device}/refresh", post(commands::refresh))
