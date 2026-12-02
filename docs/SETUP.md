@@ -6,6 +6,9 @@ apartado corresponde a una issue `ready-for-human`.
 No se guarda nada sensible en el repo: certificados, claves, hostnames reales y tokens se quedan
 fuera. Los ejemplos usan `api-test.tudominio`.
 
+
+El manejo diario (ver qué ha enviado el móvil, forzar una ubicación, diagnosticar) está en `docs/OPERATIONS.md`.
+
 ## 1. Comprobar el mTLS en Cloudflare (issue #9)
 
 Confirma que el plan actual de Cloudflare permite lo que exige
