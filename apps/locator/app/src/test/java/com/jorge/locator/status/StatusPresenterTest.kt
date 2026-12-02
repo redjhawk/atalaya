@@ -227,3 +227,47 @@ class StatusPresenterTest {
         assertEquals("Último envío al server: 01/01/2027 00:30", lastSendIn("Europe/Madrid", 1_798_759_800_000L))
     }
 }
+
+class StatusPresenterEnrolmentTest {
+    private val app = AppInfo("Atalaya Locator", "0.1.0")
+    private val utc: ZoneId = ZoneId.of("UTC")
+
+    private fun enrolmentRows(info: EnrolmentInfo?): List<String>? =
+        presentStatus(app, com.jorge.locator.FakePermissionState(), com.jorge.locator.FakeQueueStatus(null, 0), utc, info)
+            .sections.firstOrNull { it.title == "Alta del device" }?.rows?.map { it.text }
+
+    @Test
+    fun `the enrolment section shows each state, the device id and the API`() {
+        val id = "3f2a5c1e-9b7d-4e2f-8a6c-1d0e9f8b7a65-xcover5"
+        assertEquals(
+            listOf("Alta: sin alta", "Id del device: $id", "Device API: sin configurar"),
+            enrolmentRows(EnrolmentInfo(com.jorge.locator.enrolment.EnrolmentState.NotStarted, id, null)),
+        )
+        assertEquals(
+            listOf("Alta: falta el certificado", "Id del device: sin datos", "Device API: https://api.example.invalid"),
+            enrolmentRows(
+                EnrolmentInfo(com.jorge.locator.enrolment.EnrolmentState.AwaitingCertificate, null, "https://api.example.invalid"),
+            ),
+        )
+        assertEquals(
+            listOf(
+                "Alta: completa, válida hasta 01/01/2030 00:00",
+                "Id del device: $id",
+                "Device API: https://api.example.invalid",
+                "Huella del certificado: ab12",
+            ),
+            enrolmentRows(
+                EnrolmentInfo(
+                    com.jorge.locator.enrolment.EnrolmentState.Complete("ab12", 1_893_456_000_000L),
+                    id,
+                    "https://api.example.invalid",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun `without enrolment info there is no enrolment section`() {
+        assertEquals(null, enrolmentRows(null))
+    }
+}

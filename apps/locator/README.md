@@ -5,8 +5,9 @@ Kotlin Android application (package `com.jorge.locator`, minSdk 31, reference de
 The app runs an always-on location service besides a read-only status screen. The status screen shows the app name
 and version, the state of the precise location, background location and notification permissions (`concedido` /
 `no concedido`), the time of the last confirmed batch ("Último envío al server", `dd/MM/yyyy HH:mm` or "sin datos"),
-the number of elements in the offline queue ("Elementos en cola"), and "sin datos" for último fix and conexión de
-comandos. It requests no permission and has no actions. Texts are always in Spanish.
+the number of elements in the offline queue ("Elementos en cola"), "sin datos" for último fix and conexión de
+comandos, and the enrolment ("Alta del device": state, device id, device API and certificate fingerprint). It requests
+no permission and has no actions. Texts are always in Spanish.
 
 ## Location service
 
@@ -102,8 +103,44 @@ The device id is `<uuid>-<normalized device name>` (lowercase, `a-z0-9-`, the na
 once, stored in `files/device-id` and never changes, even if the device name does; read it with root
 (`su -c cat /data/data/com.jorge.locator/files/device-id`) for `atalaya-server device add`.
 
-On the device nothing is sent yet: that needs the client certificate (#28) and the device API address (#29). Until
-then reports wait in the queue and expire after 24 h.
+On the device nothing is sent yet: the enrolment below stores the client certificate and the device API address, but
+sending with them over mTLS is #29. Until then reports wait in the queue and expire after 24 h.
+
+## Enrolment
+
+Enrolment is manual and on site, over `adb` (ADR 0003, #28). The key is an EC P-256 key generated inside Android
+Keystore: it cannot be exported and never leaves the device; on the reference device it lives in the TEE (#10). Nothing
+real (address, certificate, fingerprint, key) is ever written in the code or the repository: everything is provisioned
+on the device and kept in its private storage, `/data/data/com.jorge.locator/files/enrolment/`.
+
+The actions are broadcasts to `.enrolment.EnrolmentReceiver`, which the manifest protects with
+`android.permission.DUMP`: the `adb` shell and root hold it, installed apps cannot. Each one answers in the
+`am broadcast` output: `result=-1` (done) or `result=0` (refused), and a message in `data`.
+
+```sh
+R=com.jorge.locator/.enrolment.EnrolmentReceiver
+
+# 1. Device API address: https://<host>[:port], no path. Stored in files/enrolment/device-api.
+adb shell am broadcast -n $R -a com.jorge.locator.action.PROVISION_API --es url https://api.example.invalid
+
+# 2. Generate the key and write the CSR (subject CN=<device id>) to files/enrolment/device.csr; the message also
+#    prints it. Repeating it keeps the key; add `--ez replace true` to replace it (the certificate is then dropped).
+adb shell am broadcast -n $R -a com.jorge.locator.action.GENERATE_KEY
+adb shell su -c cat /data/data/com.jorge.locator/files/enrolment/device.csr > device.csr
+```
+
+3. Have the CSR signed by the zone's Cloudflare client CA (SSL/TLS › Client Certificates › Create certificate › "Use
+   my private key and CSR"), and save the certificate as `device.pem`. See `docs/SETUP.md`, section 1.
+
+```sh
+# 4. Import it. The value may be the PEM, base64 of the PEM or base64 of the DER; base64 keeps it on one line.
+#    It must certify this device's key and be valid now. Stored in files/enrolment/device.crt.
+adb shell am broadcast -n $R -a com.jorge.locator.action.IMPORT_CERTIFICATE --es certificate "$(base64 -w0 device.pem)"
+```
+
+The answer to step 4 is the server command to run on the server host, with the device id and the certificate's
+SHA-256 fingerprint: `atalaya-server device add <device id> "<name>" <fingerprint>` (`server/README.md`, "Device
+enrolment"). The status screen then shows «Alta: completa, válida hasta …» and the same fingerprint.
 
 ## Commands
 
@@ -121,7 +158,9 @@ Each task also runs alone: `assembleDebug` (build the APK), `lintDebug` (Android
 JVM unit tests live in `app/src/test/`. They drive public behaviour through fakes (`Fakes.kt`): a fake permission
 state, a fake location source (high-accuracy, last known and network operations), fake battery/network state, a
 fixed clock, a virtual-time clock and a fake notification surface that records what the service shows, runs and
-stops. The last-fix cache is tested on a real temporary directory. The offline queue is tested on a temporary directory
+stops. The last-fix cache is tested on a real temporary directory. The enrolment is tested on a temporary directory
+with a software key standing in for Android Keystore and throwaway test certificates (`enrolment/Fixtures.kt`); the
+CSR is decoded and its signature checked against the key. The offline queue is tested on a temporary directory
 against a local `MockWebServer`, with fake connectivity, a fake device name and the virtual-time clock. A manifest test
 checks the merged debug manifest (`assembleDebug` builds it) for the nine allowed permissions, forbidden permissions and
 service types, and the boot receiver. No test uses real time or waits.
@@ -189,3 +228,21 @@ Location service:
 27. Open Android settings › Apps › the locator › Permissions and run `su -c dumpsys package com.jorge.locator`: no
     camera, microphone, SMS or phone permission; the requested permissions are the nine listed above (plus
     `com.jorge.locator.` ones).
+
+Enrolment (use a placeholder address and a certificate from a test CA, never the real ones, unless enrolling for
+real):
+
+28. Fresh install, open the locator: «Alta: sin alta», «Device API: sin configurar», and the device id.
+29. `adb shell dumpsys package com.jorge.locator` lists `.enrolment.EnrolmentReceiver` with the permission
+    `android.permission.DUMP`, so no installed app can send the enrolment actions.
+30. Run step 1 with `http://…` and with a path: `result=0`. Run it with `https://api.example.invalid`: `result=-1`;
+    the screen shows that address.
+31. Run step 2: `result=-1`, the message shows the CSR; `openssl req -in device.csr -noout -verify -subject` says the
+    signature is OK and the subject is `CN=<device id>`. The screen shows «Alta: falta el certificado».
+32. Run step 2 again: the message says the key is kept, and the new CSR has the same public key
+    (`openssl req -in device.csr -noout -pubkey`).
+33. Sign the CSR, run step 4: `result=-1` with the `device add` command; its fingerprint matches
+    `openssl x509 -in device.pem -noout -fingerprint -sha256` (lowercase, no colons). The screen shows «Alta: completa».
+34. Run step 4 with a certificate for another key: `result=0`, the state does not change.
+35. Run step 2 with `--ez replace true`: the screen goes back to «Alta: falta el certificado»; the old certificate is
+    no longer accepted by step 4.

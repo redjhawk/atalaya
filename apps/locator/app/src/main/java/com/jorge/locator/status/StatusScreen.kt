@@ -8,6 +8,7 @@ class StatusScreen(
     private val app: AppInfo,
     private val permissions: PermissionState,
     private val queue: QueueStatus,
+    private val enrolment: () -> EnrolmentInfo? = { null },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
     var content: StatusContent? = null
@@ -18,6 +19,6 @@ class StatusScreen(
     fun returnedToForeground() = refresh()
 
     private fun refresh() {
-        content = presentStatus(app, permissions, queue, zone())
+        content = presentStatus(app, permissions, queue, zone(), enrolment())
     }
 }

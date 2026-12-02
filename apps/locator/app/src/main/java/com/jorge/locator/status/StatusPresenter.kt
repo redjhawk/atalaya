@@ -3,6 +3,7 @@ package com.jorge.locator.status
 import android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
+import com.jorge.locator.enrolment.EnrolmentState
 import com.jorge.locator.queue.QueueStatus
 import java.time.Instant
 import java.time.ZoneId
@@ -33,7 +34,26 @@ data class StatusRow(val label: String, val value: String) {
 
 const val QUEUED = "Elementos en cola"
 
-fun presentStatus(app: AppInfo, permissions: PermissionState, queue: QueueStatus, zone: ZoneId): StatusContent {
+const val ENROLMENT_TITLE = "Alta del device"
+const val ENROLMENT = "Alta"
+const val DEVICE_ID = "Id del device"
+const val DEVICE_API = "Device API"
+const val FINGERPRINT = "Huella del certificado"
+const val NOT_ENROLLED = "sin alta"
+const val AWAITING_CERTIFICATE = "falta el certificado"
+const val ENROLLED_UNTIL = "completa, válida hasta "
+const val NOT_CONFIGURED = "sin configurar"
+
+/** What the enrolment section shows: its state, the device id and the provisioned device API address. */
+data class EnrolmentInfo(val state: EnrolmentState, val deviceId: String?, val api: String?)
+
+fun presentStatus(
+    app: AppInfo,
+    permissions: PermissionState,
+    queue: QueueStatus,
+    zone: ZoneId,
+    enrolment: EnrolmentInfo? = null,
+): StatusContent {
     fun row(label: String, permission: String) =
         StatusRow(label, if (permissions.isGranted(permission)) GRANTED else NOT_GRANTED)
 
@@ -58,8 +78,26 @@ fun presentStatus(app: AppInfo, permissions: PermissionState, queue: QueueStatus
                     StatusRow(QUEUED, queue.count().toString()),
                 ),
             ),
-        ),
+        ) + listOfNotNull(enrolment?.let { enrolmentSection(it, zone) }),
     )
+}
+
+private fun enrolmentSection(info: EnrolmentInfo, zone: ZoneId): StatusSection {
+    val state = info.state
+    val rows = mutableListOf(
+        StatusRow(
+            ENROLMENT,
+            when (state) {
+                EnrolmentState.NotStarted -> NOT_ENROLLED
+                EnrolmentState.AwaitingCertificate -> AWAITING_CERTIFICATE
+                is EnrolmentState.Complete -> ENROLLED_UNTIL + formatTime(state.notAfterMs, zone)
+            },
+        ),
+        StatusRow(DEVICE_ID, info.deviceId ?: NO_DATA),
+        StatusRow(DEVICE_API, info.api ?: NOT_CONFIGURED),
+    )
+    if (state is EnrolmentState.Complete) rows += StatusRow(FINGERPRINT, state.fingerprint)
+    return StatusSection(ENROLMENT_TITLE, rows)
 }
 
 private val TIME_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.ROOT)

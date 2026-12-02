@@ -7,17 +7,24 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.jorge.locator.status.AndroidPermissionState
+import com.jorge.locator.status.EnrolmentInfo
 import com.jorge.locator.status.StatusScreen
 import com.jorge.locator.status.readAppInfo
 
-/** Read-only status screen: app identity, permission state and connection placeholders. No actions. */
+/** Read-only status screen: app identity, permission state, connection and enrolment. No actions. */
 class StatusActivity : Activity() {
     private lateinit var screen: StatusScreen
     private lateinit var list: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        screen = StatusScreen(readAppInfo(), AndroidPermissionState(this), (application as LocatorApplication).queue)
+        val app = application as LocatorApplication
+        screen = StatusScreen(
+            readAppInfo(),
+            AndroidPermissionState(this),
+            app.queue,
+            enrolment = { EnrolmentInfo(app.enrolment.state(), app.deviceId(), app.enrolment.api()) },
+        )
         val padding = (16 * resources.displayMetrics.density).toInt()
         list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
