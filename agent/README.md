@@ -16,12 +16,17 @@ yet: today the module is installed by hand, for development only.
 
 After each boot, a watchdog runs a cycle every 5 minutes. Each cycle:
 
-1. If the locator is not installed, it logs that and does nothing else.
-2. If the locator was installed or updated since the last cycle (its APK path changed), or one of its permissions is
-   not granted, it grants its permissions again.
-3. If the locator is not running, it starts the location service idle, as after a boot.
+1. If the locator is not installed but the agent has a local copy of its APK, it reinstalls it from that copy (#94),
+   and then treats it as freshly installed. If there is no copy, it logs that the locator is gone and does nothing
+   else.
+2. If the locator was installed or updated since the last cycle (its APK path changed), it keeps a fresh local copy
+   of its APK (#94), so it can put the locator back if it is removed.
+3. If the locator was installed or updated since the last cycle, or one of its permissions is not granted, it grants
+   its permissions again.
+4. If the locator is not running, it starts the location service idle, as after a boot.
 
-A quiet cycle (everything granted and running) runs `pm path`, `dumpsys package` and `pidof`, and writes nothing.
+A quiet cycle (installed, everything granted and running) runs `pm path`, `dumpsys package` and `pidof`, and writes
+nothing and copies nothing.
 
 ## Contract with the locator
 
@@ -30,8 +35,9 @@ A quiet cycle (everything granted and running) runs `pm path`, `dumpsys package`
 | Package | `com.jorge.locator` (`LOCATOR_PACKAGE` in `agent.conf`) |
 | Permissions it grants | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `POST_NOTIFICATIONS`, `ACTIVITY_RECOGNITION` (#82): only those the installed locator declares |
 | How it starts the service | `am start-foreground-service -n com.jorge.locator/.LocationService -a com.jorge.locator.action.BOOT`: idle, with no fix (ADR 0005) |
+| How it reinstalls it | `pm install`/`pm install-multiple -r` from the local copy, when the locator is gone (#94) |
 | What it reads | `pm path`, and from `dumpsys package com.jorge.locator` the permissions the locator declares and which are granted; nothing in the locator's storage |
-| What it writes | Its own log, `/data/adb/atalaya/agent.log` (64 KiB, one rotated file): times and events, with no location, ids or keys |
+| What it writes | Its own log, `/data/adb/atalaya/agent.log` (64 KiB, one rotated file): times and events, with no location, ids or keys. A local copy of the locator's APK under `/data/adb/atalaya/apk/` (#94) |
 
 **What it never does:**
 - It never talks to the server, and holds no device key or certificate: anything to send goes through the locator
@@ -39,6 +45,9 @@ A quiet cycle (everything granted and running) runs `pm path`, `dumpsys package`
 - It never captures or reads private content: no camera, microphone, screen, messages or traffic (SCOPE.md). The tests
   check that the module contains no network or capture commands.
 - It never stops the locator.
+- When it reinstalls the locator it reaches no network and installs no new artifact: the copy under
+  `/data/adb/atalaya/apk/` is the bytes already on the device. The signed update channel for new builds is a separate,
+  unbuilt pipeline (ADR 0002).
 
 **Only declared permissions count.** A locator that does not declare one of them yet (before #83, activity recognition)
 gets the others. The missing one is neither granted nor counted as revoked, so a quiet cycle still writes nothing. If
@@ -47,6 +56,13 @@ the permission state cannot be read, the agent grants all five. Specification: `
 **The permissions cannot be fixed by policy.** On the reference device, `pm set-permission-flags` refuses
 `policy-fixed`; only a device owner (`DevicePolicyManager`) can set it. Instead, the agent grants a revoked permission
 again within one cycle.
+
+**Keeping the locator installed (#94).** When the locator is installed and its APK path changes (first sight,
+install or update), the agent copies its APK files to `/data/adb/atalaya/apk/`. If a later cycle finds the locator
+gone, it reinstalls it from that copy within one cycle. This defeats the ordinary "Uninstall" path, not root: anyone
+with root and Magisk can still remove the module (`touch /data/adb/modules/atalaya-agent/remove` and reboot) or the
+copy. That matches the project's own boundary (`SCOPE.md`): a tool to keep a consented device managed, not one that
+hides from its owner. Specification: `docs/specifications/locator-persistence/`.
 
 ## Configuration
 

@@ -3,13 +3,17 @@
 #
 # What it does, and only this (agent/README.md, "Contract with the locator"):
 #   - grants the locator its permissions, and grants them again if they are revoked;
-#   - keeps the locator's location service running.
+#   - keeps the locator's location service running;
+#   - keeps a local copy of the locator's APK and reinstalls it if it is removed (#94).
 # It never talks to the server, never holds the device key (ADR 0003) and never captures or reads private content
 # (SCOPE.md). POSIX sh: on the device it runs under /system/bin/sh (mksh), as root.
 
 ATALAYA_DIR=${ATALAYA_DIR:-/data/adb/atalaya}
 ATALAYA_CONF=${ATALAYA_CONF:-$ATALAYA_DIR/agent.conf}
 ATALAYA_LOG=${ATALAYA_LOG:-$ATALAYA_DIR/agent.log}
+# A local copy of the installed locator's APKs, so the agent can put it back if it is removed. The bytes are the
+# ones already on the device: no download, no server (ADR 0003), and no new trust (ADR 0002 is about new artifacts).
+LOCATOR_STASH_DIR=${LOCATOR_STASH_DIR:-$ATALAYA_DIR/apk}
 
 # Defaults; agent.conf may override them.
 LOCATOR_PACKAGE=com.jorge.locator
@@ -57,6 +61,49 @@ wait_for_boot() {
 # The installed APK path of the locator; empty when it is not installed. It changes with every update.
 locator_apk() {
     pm path "$LOCATOR_PACKAGE" 2>/dev/null | head -n 1
+}
+
+# Every installed APK file of the locator (base and splits), the `package:` prefix stripped; empty when it is not
+# installed.
+locator_apk_files() {
+    pm path "$LOCATOR_PACKAGE" 2>/dev/null | sed -n 's/^package://p'
+}
+
+# Keeps a local copy of the installed APKs under LOCATOR_STASH_DIR, replacing any older copy atomically. Called
+# only when the APK path changes (install or update), never on a quiet cycle, so it adds no work to a quiet device.
+# Silent when the source files are not there (nothing to copy).
+stash_locator() {
+    files=$(locator_apk_files)
+    [ -n "$files" ] || return 0
+    tmp="$LOCATOR_STASH_DIR.tmp"
+    rm -rf "$tmp"
+    mkdir -p "$tmp" || return 0
+    n=0
+    for file in $files; do
+        [ -f "$file" ] || { rm -rf "$tmp"; return 0; }
+        cp "$file" "$tmp/$n.apk" || { log "stash failed"; rm -rf "$tmp"; return 0; }
+        n=$((n + 1))
+    done
+    rm -rf "$LOCATOR_STASH_DIR"
+    mv -f "$tmp" "$LOCATOR_STASH_DIR"
+    log "locator stashed"
+}
+
+# True when a stashed copy of the locator exists.
+stash_present() {
+    [ -d "$LOCATOR_STASH_DIR" ] && [ -n "$(ls -A "$LOCATOR_STASH_DIR" 2>/dev/null)" ]
+}
+
+# Puts the locator back from the stash after it was removed. A local reinstall of the device's own copy; it reaches
+# no network and installs no new artifact.
+reinstall_locator() {
+    set -- "$LOCATOR_STASH_DIR"/*.apk
+    if { [ "$#" -eq 1 ] && pm install -r "$1" >/dev/null 2>&1; } ||
+       { [ "$#" -gt 1 ] && pm install-multiple -r "$@" >/dev/null 2>&1; }; then
+        log "locator reinstalled"
+    else
+        log "locator reinstall failed"
+    fi
 }
 
 # The permissions of LOCATOR_PERMISSIONS that the installed locator declares, read from `dumpsys package` ($1):
@@ -111,13 +158,22 @@ check_once() {
     applied=$1
     apk=$(locator_apk)
     if [ -z "$apk" ]; then
-        [ -n "$applied" ] && log "locator not installed"
-        echo ""
-        return 0
+        # Removed. If there is a local copy, put it back; otherwise keep the old behaviour and just note it.
+        if stash_present; then
+            reinstall_locator
+            apk=$(locator_apk)
+            [ -z "$apk" ] && { echo ""; return 0; }
+            applied=""  # back as if freshly installed: grant and stash again below.
+        else
+            [ -n "$applied" ] && log "locator not installed"
+            echo ""
+            return 0
+        fi
     fi
     # Installed, updated or reinstalled since the last cycle, or a permission revoked: grant them again.
     state=$(dumpsys package "$LOCATOR_PACKAGE" 2>/dev/null)
     wanted=$(wanted_permissions "$state")
+    [ "$apk" != "$applied" ] && stash_locator
     if [ "$apk" != "$applied" ] || permissions_missing "$state" "$wanted"; then
         apply_permissions "$wanted"
     fi
