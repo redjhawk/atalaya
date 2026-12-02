@@ -2,6 +2,7 @@ package com.jorge.locator.enrolment
 
 import java.security.KeyPair
 import java.security.KeyPairGenerator
+import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.Signature
 import java.security.cert.X509Certificate
@@ -59,6 +60,8 @@ class FakeDeviceKey(vararg upcoming: KeyPair) : DeviceKey {
         check(pair != null)
         attached = certificate
     }
+
+    override fun privateKey(): PrivateKey = pair!!.private
 
     override fun delete() {
         pair = null

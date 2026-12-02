@@ -3,13 +3,13 @@ package com.jorge.locator
 import android.app.Application
 import com.jorge.locator.enrolment.AndroidKeyStoreDeviceKey
 import com.jorge.locator.enrolment.Enrolment
+import com.jorge.locator.enrolment.mutualTlsHttp
 import com.jorge.locator.location.WallClock
 import com.jorge.locator.queue.DeviceIdStore
 import com.jorge.locator.queue.OfflineQueue
 import com.jorge.locator.queue.QueueSender
 import com.jorge.locator.queue.TelemetryClient
 import com.jorge.locator.service.AndroidConnectivity
-import com.jorge.locator.service.UnprovisionedDeviceApi
 import com.jorge.locator.service.deviceName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,9 +41,9 @@ class LocatorApplication : Application() {
         enrolment = Enrolment(File(filesDir, "enrolment"), AndroidKeyStoreDeviceKey(), deviceIds::id, WallClock)
         sender = QueueSender(
             queue,
-            TelemetryClient(TelemetryClient.defaultHttp()),
+            TelemetryClient(mutualTlsHttp(enrolment::tlsIdentity)),
             deviceIds,
-            UnprovisionedDeviceApi,
+            enrolment::sendingApi,
             AndroidConnectivity(this),
             WallClock,
             scope,

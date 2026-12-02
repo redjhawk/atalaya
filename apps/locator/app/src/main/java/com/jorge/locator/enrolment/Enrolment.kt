@@ -2,6 +2,8 @@ package com.jorge.locator.enrolment
 
 import com.jorge.locator.location.Clock
 import com.jorge.locator.queue.writeAtomically
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.URI
@@ -112,6 +114,23 @@ class Enrolment(
         val certificate = certificateFile.takeIf { it.exists() }?.readText()?.let(::parseCertificate)
             ?: return EnrolmentState.AwaitingCertificate
         return EnrolmentState.Complete(fingerprint(certificate), certificate.notAfter.time)
+    }
+
+    /**
+     * The key and certificate the TLS client presents, or null until enrolment is complete. The certificate must still
+     * certify the current key, so a replaced key never presents the old certificate.
+     */
+    fun tlsIdentity(): TlsIdentity? {
+        if (!key.exists()) return null
+        val certificate = certificateFile.takeIf { it.exists() }?.readText()?.let(::parseCertificate) ?: return null
+        if (!certificate.publicKey.encoded.contentEquals(key.publicKey().encoded)) return null
+        return TlsIdentity(key.privateKey(), listOf(certificate))
+    }
+
+    /** The device API to send to: only once enrolment is complete and an address is provisioned. */
+    fun sendingApi(): HttpUrl? {
+        if (state() !is EnrolmentState.Complete) return null
+        return api()?.toHttpUrlOrNull()
     }
 
     companion object {

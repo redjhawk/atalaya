@@ -240,11 +240,14 @@ class StatusPresenterEnrolmentTest {
     fun `the enrolment section shows each state, the device id and the API`() {
         val id = "3f2a5c1e-9b7d-4e2f-8a6c-1d0e9f8b7a65-xcover5"
         assertEquals(
-            listOf("Alta: sin alta", "Id del device: $id", "Device API: sin configurar"),
+            listOf("Alta: sin alta", "Id del device: $id", "Device API: sin configurar", "Envío al server: detenido hasta completar el alta"),
             enrolmentRows(EnrolmentInfo(com.jorge.locator.enrolment.EnrolmentState.NotStarted, id, null)),
         )
         assertEquals(
-            listOf("Alta: falta el certificado", "Id del device: sin datos", "Device API: https://api.example.invalid"),
+            listOf(
+                "Alta: falta el certificado", "Id del device: sin datos", "Device API: https://api.example.invalid",
+                "Envío al server: detenido hasta completar el alta",
+            ),
             enrolmentRows(
                 EnrolmentInfo(com.jorge.locator.enrolment.EnrolmentState.AwaitingCertificate, null, "https://api.example.invalid"),
             ),
@@ -254,6 +257,7 @@ class StatusPresenterEnrolmentTest {
                 "Alta: completa, válida hasta 01/01/2030 00:00",
                 "Id del device: $id",
                 "Device API: https://api.example.invalid",
+                "Envío al server: activo, con el certificado de cliente",
                 "Huella del certificado: ab12",
             ),
             enrolmentRows(
@@ -264,6 +268,14 @@ class StatusPresenterEnrolmentTest {
                 ),
             ),
         )
+    }
+
+    @Test
+    fun `a complete enrolment without a device API does not send`() {
+        val rows = enrolmentRows(
+            EnrolmentInfo(com.jorge.locator.enrolment.EnrolmentState.Complete("ab12", 1_893_456_000_000L), "id", null),
+        )
+        assertEquals(true, rows?.contains("Envío al server: detenido hasta completar el alta"))
     }
 
     @Test

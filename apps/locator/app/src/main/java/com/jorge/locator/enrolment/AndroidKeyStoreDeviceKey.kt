@@ -52,7 +52,7 @@ class AndroidKeyStoreDeviceKey(private val alias: String = ALIAS) : DeviceKey {
         if (store.containsAlias(alias)) store.deleteEntry(alias)
     }
 
-    private fun privateKey(): PrivateKey = store.getKey(alias, null) as? PrivateKey ?: error("no device key")
+    override fun privateKey(): PrivateKey = store.getKey(alias, null) as? PrivateKey ?: error("no device key")
 
     companion object {
         const val PROVIDER = "AndroidKeyStore"
