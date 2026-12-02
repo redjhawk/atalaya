@@ -165,16 +165,32 @@ antes de bajarla: lo purgado no se recupera.
 
 ## 4. Cuándo envía el móvil
 
-Hoy **solo bajo demanda**: no hay envío periódico ni rastreo continuo (fase 1, #1). El servicio queda en reposo
-(«Atalaya activo») sin pedir ubicación. El móvil envía cuando:
+Desde #83 el **rastreo continuo está siempre activo** (#79, ADR 0006): no hay interruptor, y la notificación permanente
+dice «Rastreo activo». Detalle en `apps/locator/README.md`, «Continuous tracking».
 
-- se pide una ubicación (panel, servidor o shell: sección 5): un fix y una muestra de batería y red;
-- vuelve la red y hay elementos en cola;
-- toca un reintento tras un envío fallido (30 s, 1, 2, 4, 8 y hasta 15 min).
+- **En movimiento:** un punto como mucho cada 2 min y 50 m, con Wi-Fi y celdas (nunca GPS en el rastreo). Se envía en
+  el acto si hay red.
+- **Al detenerse** (reconocimiento de actividad, `STILL`): un último punto y ninguna petición de ubicación activa
+  hasta que vuelve a moverse.
+- **Ubicaciones de otras apps:** se guardan gratis si están a 50 m o más del último punto.
+- **Bajo demanda** (panel, servidor o shell: sección 5): un fix de alta precisión y una muestra de batería y red, como
+  antes.
 
-La conexión de comandos sí está siempre abierta, pero solo intercambia pings (cada 25-30 s) hasta que llega un
-comando. Lo que no se envía en 7 días caduca en la cola. El rastreo continuo está en el alcance (`SCOPE.md`) para una
-fase posterior.
+Además, el móvil envía cuando vuelve la red y hay elementos en cola, y en cada reintento tras un envío fallido (30 s,
+1, 2, 4, 8 y hasta 15 min). Lo que no se envía en 7 días caduca en la cola.
+
+El reconocimiento de actividad necesita el permiso `ACTIVITY_RECOGNITION`, que concede el agente 0.2.0 (#82). Sin él, el
+rastreo funciona como si el móvil estuviera siempre en movimiento: más consumo. Comprobarlo:
+
+```sh
+adb shell dumpsys package $P | grep ACTIVITY_RECOGNITION    # granted=true
+adb shell dumpsys location | grep -A2 $P                     # parado: sin peticiones activas del locator
+```
+
+Si el permiso se concedió con el servicio ya en marcha, el reconocimiento no arranca hasta reiniciarlo (#98):
+`adb shell "su -c 'am force-stop $P'"`, y el agente lo vuelve a arrancar en ≤ 5 min.
+
+La conexión de comandos sigue siempre abierta e intercambia pings cada 25-30 s; su consumo se mide en #89.
 
 ## 5. Forzar una ubicación
 

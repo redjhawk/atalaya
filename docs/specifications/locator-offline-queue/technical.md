@@ -7,6 +7,10 @@ TC-061 to TC-108). Batch contract: `server/README.md`, "Telemetry intake" (#13),
 also updates `../locator-status-screen/technical.md`; the one-shot gains a report callback, see
 `../locator-one-shot/technical.md`.
 
+> **Change (2026-12-02, #83):** TS-OFFQUEUE-004 gains a second entry: `OfflineQueue.add(fix: Fix)` and
+> `QueueSender.enqueue(fix: Fix)` queue a continuous-tracking point as a fix without sample and trigger an attempt,
+> with the same id, age and size rules (`../locator-tracking/technical.md`, TS-TRACKING-013).
+
 Issue #81 (part of #79, decision Q11) raises the queue expiry from 24 hours to 7 days (168 h); see "Change #81" at the
 end. Its test cases: `docs/changes/2026-12-02-1909-issue-81-79-locator-cola-offline-de-7-dias/testcases.md` (TC-090 –
 TC-093, TC-106, TC-108 redefined; TC-124 – TC-126 new).

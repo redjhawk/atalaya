@@ -131,6 +131,18 @@ Servicio en primer plano del locator (`docs/specifications/locator-foreground-se
 - [UC-FGSERVICE-006](locator-foreground-service/UC-FGSERVICE-006-conceder-y-fijar-los-permisos.md): conceder y fijar los permisos del locator en el despliegue.
 - [UC-FGSERVICE-007](locator-foreground-service/UC-FGSERVICE-007-verificar-el-servicio.md): verificar el servicio con tests de JVM y la lista de comprobación.
 
+## locator-tracking
+
+Rastreo continuo del locator (`docs/specifications/locator-tracking/functional.md`, `FR-TRACKING`).
+
+- [UC-TRACKING-001](locator-tracking/UC-TRACKING-001-registrar-el-recorrido-en-movimiento.md): registrar el recorrido en movimiento con red.
+- [UC-TRACKING-002](locator-tracking/UC-TRACKING-002-detenerse-y-reanudar-la-marcha.md): dejar un punto al detenerse, no pedir ubicación quieto y reanudar la marcha.
+- [UC-TRACKING-003](locator-tracking/UC-TRACKING-003-guardar-lecturas-pasivas.md): guardar las lecturas pasivas de otras apps.
+- [UC-TRACKING-004](locator-tracking/UC-TRACKING-004-rastrear-sin-red.md): rastrear sin red y enviar al volver la red.
+- [UC-TRACKING-005](locator-tracking/UC-TRACKING-005-rastreo-siempre-activo.md): rastreo siempre activo, también tras reiniciar el device.
+- [UC-TRACKING-006](locator-tracking/UC-TRACKING-006-actualizar-ahora-durante-el-rastreo.md): pedir un fix one-shot durante el rastreo.
+- [UC-TRACKING-007](locator-tracking/UC-TRACKING-007-verificar-el-rastreo.md): verificar el rastreo con tests de JVM y la lista manual.
+
 ## retention
 
 - [UC-RETENTION-001 Purga periódica](retention/UC-RETENTION-001-purga-periodica.md)

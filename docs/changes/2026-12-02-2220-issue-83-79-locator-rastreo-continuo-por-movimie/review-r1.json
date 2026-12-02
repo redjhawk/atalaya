@@ -1,0 +1,26 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/foreground/LocationServiceCore.kt",
+    "line": 37,
+    "category": "simplify",
+    "body": "Data clump / duplicated decision (baseline smell): the `playServices` boolean travels with `tracking` and `recognition` into LocationServiceCore, then into Tracker, and is also passed separately to AndroidTrackingLocation. The caller already picks `UnavailableActivityRecognition` when Play services is missing, so Tracker re-checks a fact its collaborators encode. Suggest letting `recognition.start` report unavailability (it already returns false) and moving the request-kind choice into the TrackingLocation adapter, so the flag stops crossing the core.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue.kt",
+    "line": 54,
+    "category": "simplify",
+    "body": "Duplicated code (baseline smell): `add(fix: Fix)` repeats the store/try-catch IOException/SecurityException/dropOld body of `add(report)`. Suggest a private helper `storeAndTrim(element)` that both overloads call, keeping the error-swallowing comments in one place.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/tracking/Tracker.kt",
+    "line": 108,
+    "category": "readability",
+    "body": "Duplicated code (baseline smell): `settle()` and `stop()` both cancel `stopTimeout`, null it, close `active` and null it; `onActivity` STOPPING branch also cancels/closes inline without nulling `stopTimeout`. Suggest a private `closeActive()` used by all three so the subscription/timeout teardown is written once.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

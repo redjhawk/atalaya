@@ -1,6 +1,7 @@
 package com.jorge.locator.queue
 
 import com.jorge.locator.location.Clock
+import com.jorge.locator.location.Fix
 import com.jorge.locator.location.Report
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -32,6 +33,16 @@ class QueueSender(
     /** Queues [report] (blocking file write, any thread, never throws) and triggers an attempt. */
     fun enqueue(report: Report) {
         queue.add(report)
+        attemptSoon()
+    }
+
+    /** Queues a tracking point (a fix without sample) and triggers an attempt, as [enqueue] of a report. */
+    fun enqueue(fix: Fix) {
+        queue.add(fix)
+        attemptSoon()
+    }
+
+    private fun attemptSoon() {
         try {
             deviceIds.id()
         } catch (e: IOException) {

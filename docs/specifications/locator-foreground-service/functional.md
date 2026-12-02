@@ -34,7 +34,8 @@ arranca el servicio y se pide un fix one-shot sin el server. El manifiesto decla
 ## Exclusiones
 
 - Rastreo continuo, envío de reportes al server, cola offline y conexión de comandos: otras issues. Mientras el servicio
-  está en reposo no pide ubicación.
+  está en reposo no pide ubicación. Corregido por #83: en reposo funciona el rastreo continuo
+  (`docs/specifications/locator-tracking/functional.md`).
 - Conceder los permisos y fijarlos por política en el device, y volver a aplicarlos tras actualizaciones o reinicios: lo
   hacen el despliegue y el agente (#3), no el código del locator. El locator solo documenta los comandos
   (FR-FGSERVICE-021).
@@ -67,6 +68,9 @@ arranca el servicio y se pide un fix one-shot sin el server. El manifiesto decla
 - **FR-FGSERVICE-012**: El texto de la notificación es «Atalaya activo» en reposo y «Obteniendo la ubicación» mientras
   dura un one-shot. Al terminar el one-shot (reporte producido y caché escrita o intentada) la misma notificación vuelve a
   «Atalaya activo» y el servicio sigue funcionando. Cambiar de texto no crea otra notificación.
+  > **Cambio (2026-12-02, #83):** el texto en reposo es «Rastreo activo» en lugar de «Atalaya activo»; durante un
+  > one-shot sigue «Obteniendo la ubicación» (FR-TRACKING-024). Donde este documento dice «Atalaya activo»
+  > (FR-FGSERVICE-004, FR-FGSERVICE-010, FR-FGSERVICE-011, flujos y criterios), léase «Rastreo activo».
 - **FR-FGSERVICE-013**: La notificación es mínima y silenciosa: va en un canal de importancia baja, de modo que no suena,
   no vibra y no aparece como aviso emergente sobre la pantalla, ni al aparecer ni al cambiar de texto. No muestra
   coordenadas, horas ni ningún otro dato aparte de su texto, no se despliega con contenido adicional y no tiene botones
@@ -123,6 +127,8 @@ arranca el servicio y se pide un fix one-shot sin el server. El manifiesto decla
   `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `INTERNET`,
   `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED` y `POST_NOTIFICATIONS`. Se exceptúan solo los permisos propios que
   Android genera para la app (los que empiezan por `com.jorge.locator.`), que no dan acceso a nada del device.
+  > **Cambio (2026-12-02, #83):** la lista incluye además `ACTIVITY_RECOGNITION`, que usa el rastreo continuo
+  > (FR-TRACKING-019).
 - **FR-FGSERVICE-008**: En particular, el manifiesto final no declara `CAMERA`, `RECORD_AUDIO`, `SEND_SMS`,
   `RECEIVE_SMS`, `READ_SMS`, `CALL_PHONE`, `READ_PHONE_STATE`, `READ_CALL_LOG` ni ningún otro permiso de cámara,
   micrófono, SMS o llamadas, y ningún servicio declara los tipos de primer plano `camera`, `microphone` ni `phoneCall`.
