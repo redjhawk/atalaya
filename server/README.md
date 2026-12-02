@@ -41,6 +41,8 @@ atalaya-server device revoke phone-1
 
 `set-fingerprint` and `revoke` keep the device's name, fixes and last contact. A revoked device is rejected until it gets a fingerprint again.
 
+To re-enrol a device that lost its identity (its key and certificate are destroyed when the locator is uninstalled), replace its key on the device and run `set-fingerprint`, not `add`: it keeps the device's history. Step by step: `docs/OPERATIONS.md`, section 2, "Re-enrolar".
+
 Exit codes: `0` with one confirmation line on stdout; `2` for wrong arguments (the usage is printed) or invalid values; `1` for an existing id, an unknown id, a fingerprint taken by another device, or a configuration or database error.
 
 ## Telemetry intake: POST /telemetry/{device}

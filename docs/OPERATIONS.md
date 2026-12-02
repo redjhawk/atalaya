@@ -86,6 +86,36 @@ Con `sudo`: `sudo -u atalaya env ATALAYA_DATABASE_PATH=/var/lib/atalaya/atalaya.
 Cambiar de certificado: `device set-fingerprint <device-id> <huella nueva>`. Darlo de baja: `device revoke
 <device-id>`.
 
+### Re-enrolar (tras desinstalar el locator o rotar la clave)
+
+Una **desinstalación** del locator borra su clave del Keystore/TEE y su certificado con los datos de la app, así que
+al volver (lo reinstales tú o lo reponga el agente) arranca **sin alta** y no reporta. Lo ves en la pantalla de
+estado («Alta: sin alta») o en `agent.log`, que registra `enrolment needed` tras reinstalarlo. Hay que re-enrolar.
+
+Para el **mismo móvil** el `<device-id>` no cambia: se genera una clave nueva y se **sustituye la huella**,
+conservando nombre, fixes y último contacto. No des de alta un device nuevo ni borres el viejo.
+
+En el móvil, como el alta pero **forzando clave nueva** en el paso 2 con `--ez replace true`:
+
+```sh
+adb shell am broadcast -n $R -a $P.action.PROVISION_API --es url https://<host-api>
+adb shell am broadcast -n $R -a $P.action.GENERATE_KEY --ez replace true
+adb shell run-as $P cat files/enrolment/device.csr > device.csr
+openssl req -in device.csr -noout -verify -subject       # «verify OK» y el mismo CN=<device-id>
+# Firma el CSR en Cloudflare (igual que en el alta) y guárdalo como device.pem, luego impórtalo:
+adb shell am broadcast -n $R -a $P.action.IMPORT_CERTIFICATE --es certificate "$(base64 -w0 device.pem)"
+```
+
+En el T310, **`set-fingerprint`, no `add`** (con `add` fallaría por id existente):
+
+```sh
+su -s /bin/sh -c 'ATALAYA_DATABASE_PATH=/var/lib/atalaya/atalaya.db /opt/atalaya/bin/atalaya-server device set-fingerprint <device-id> <huella nueva>' atalaya
+```
+
+La huella nueva viene en la respuesta de la importación. Al terminar, la pantalla de estado muestra «Alta: completa,
+válida hasta …» y el móvil reanuda el envío sin reiniciar la app. (Nota: `run-as` necesita una build *debug*; con una
+build de producción lee el CSR con `su -c 'cat /data/data/com.jorge.locator/files/enrolment/device.csr'`.)
+
 ## 3. Ver el estado
 
 ### Pantalla de estado, desde el PC
