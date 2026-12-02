@@ -4,13 +4,15 @@ Origen: issue #27 (padre #1, sobre #26). Descripción hecha suya por el owner en
 del lote, de la confirmación y de los reenvíos: `docs/specifications/telemetry-batch/functional.md` (#13) y la sección
 «Telemetry intake» de `server/README.md`. Reporte: `docs/specifications/locator-one-shot/functional.md`. Las respuestas
 del owner (comentario del 2026-12-01) fijan el id del device, el tamaño máximo, los reintentos y la pantalla de estado.
+La issue #81 (parte de #79, decisión Q11) sube la caducidad de la cola de 24 horas a 7 días; el resto de la cola no
+cambia.
 
 ## Propósito
 
 Ningún reporte se pierde por falta de red: el locator guarda cada reporte en una **cola offline** persistente, lo envía
 al server en **lotes** cuando hay red y solo lo borra cuando el server confirma el lote. Un reenvío tras perder la
 confirmación no duplica nada en el histórico del server. La cola no crece sin límite: descarta lo que el server ya no
-conservaría (más de 24 horas) y lo que exceda su tamaño máximo, empezando por lo más antiguo.
+conservaría (más de 7 días) y lo que exceda su tamaño máximo, empezando por lo más antiguo.
 
 ## Actores
 
@@ -27,7 +29,7 @@ conservaría (más de 24 horas) y lo que exceda su tamaño máximo, empezando po
 - Envío en lotes al producir un reporte, al volver la red y en reintentos con espera creciente, con los límites del
   contrato del server.
 - Borrado solo tras la confirmación del lote; reenvío con los mismos ID de cliente.
-- Descarte de lo que supera 24 horas o 5000 elementos, lo más antiguo primero.
+- Descarte de lo que supera 7 días o 5000 elementos, lo más antiguo primero.
 - Pantalla de estado: hora del último lote confirmado y elementos en la cola.
 - Tests de JVM con un servidor HTTP de prueba local y el reloj inyectado.
 
@@ -116,15 +118,16 @@ conservaría (más de 24 horas) y lo que exceda su tamaño máximo, empezando po
 
 ## Descarte
 
-- **FR-OFFQUEUE-016**: Un fix o una muestra cuya antigüedad supera 24 horas se descarta de la cola sin enviarse. La
-  antigüedad es la hora del reloj menos su `ts`. Uno con exactamente 24 horas de antigüedad se conserva; uno con `ts`
-  en el futuro también. El límite de 24 horas es fijo.
+- **FR-OFFQUEUE-016**: Un fix o una muestra cuya antigüedad supera 7 días (168 horas) se descarta de la cola sin
+  enviarse. La antigüedad es la hora del reloj menos su `ts`. Uno con exactamente 168 horas de antigüedad se conserva;
+  uno con `ts` en el futuro también. El límite de 7 días es fijo. Ejemplos: uno de 167 horas se envía al volver la red;
+  uno de 169 horas se descarta y nunca se envía.
 - **FR-OFFQUEUE-017**: La cola tiene un tamaño máximo de 5000 elementos, contando fixes y muestras juntos (un reporte
   con fix son 2 elementos; sin fix, 1). Cuando un reporte nuevo haría que lo superase, se descarta lo más antiguo, fix o
   muestra, hasta que el reporte nuevo cabe; el reporte nuevo siempre entra. La cola nunca tiene más de 5000 elementos.
 - **FR-OFFQUEUE-018**: «Lo más antiguo» es lo de menor `ts`; con el mismo `ts`, lo que entró antes en la cola.
 - **FR-OFFQUEUE-019**: El descarte por antigüedad se aplica, como mínimo, al entrar un reporte en la cola y antes de
-  armar cada lote, de modo que un lote nunca lleva algo con más de 24 horas de antigüedad según el reloj en ese
+  armar cada lote, de modo que un lote nunca lleva algo con más de 7 días de antigüedad según el reloj en ese
   momento.
 
 ## Pantalla de estado
@@ -150,8 +153,8 @@ conservaría (más de 24 horas) y lo que exceda su tamaño máximo, empezando po
   3. **borrado solo tras confirmación**: con `503`, `401` o sin respuesta, nada se borra; con `200`, solo lo incluido en
      la respuesta;
   4. **cola llena**: al superar el tamaño máximo se descarta lo más antiguo y el reporte nuevo entra;
-  5. **cola de más de 24 horas**: tras avanzar el reloj inyectado más de 24 horas, lo de más de 24 horas no se envía y
-     se descarta; con exactamente 24 horas se envía;
+  5. **cola de más de 7 días**: con el reloj inyectado, lo de 169 horas no se envía y se descarta; lo de 167 horas y
+     lo de exactamente 168 horas se envían; lo de entre 24 horas y 7 días ya no se descarta;
   6. **lotes**: una cola de más de 500 fixes sale en varios lotes de como mucho 500, lo más antiguo primero;
   7. **`400`**: el lote rechazado se borra y no se reenvía;
   8. **persistencia**: una cola reabierta (nueva instancia sobre el mismo almacenamiento) conserva su contenido y sus
@@ -169,12 +172,14 @@ conservaría (más de 24 horas) y lo que exceda su tamaño máximo, empezando po
 
 - **FR-OFFQUEUE-022**: `apps/locator/README.md` describe la cola offline: qué entra, que es persistente y privada,
   cuándo se envía y la espera de los reintentos, el borrado solo tras confirmación, el reenvío con los mismos ID de
-  cliente, el borrado de un lote rechazado con `400`, y el descarte por 24 horas y por 5000 elementos, lo más antiguo
+  cliente, el borrado de un lote rechazado con `400`, y el descarte por 7 días y por 5000 elementos, lo más antiguo
   primero. Describe también el id del device (forma, dónde se guarda, que no cambia) y que en el device no se envía
   nada mientras no haya certificado ni dirección del device API (#28, #29).
 - **FR-OFFQUEUE-032**: La lista de comprobación manual de `apps/locator/README.md` sustituye el paso de «sin datos» en
   «Último envío al server» por: «Último envío al server» muestra «sin datos» mientras el locator no ha enviado nada, y
   «Elementos en cola» cuenta 2 más tras un fix one-shot con fix (1 sin fix).
+- **FR-OFFQUEUE-033**: `apps/locator/README.md` y `docs/OPERATIONS.md` dicen que lo no enviado caduca en la cola a los
+  7 días; ninguno de los dos dice ya 24 horas para la cola offline.
 
 ## Flujos
 
@@ -187,10 +192,11 @@ conservaría (más de 24 horas) y lo que exceda su tamaño máximo, empezando po
 - **Server caído o identidad rechazada** (`503`, `401`): nada se borra; se reintenta a los 30 s, 1 min, 2 min… hasta
   cada 15 min, y antes si entra un reporte nuevo o vuelve la red.
 - **Device sin certificado ni dirección del device API** (hasta #28 y #29): los reportes entran en la cola, la
-  pantalla muestra «sin datos» en «Último envío al server» y el número de elementos en cola; lo de más de 24 horas se
+  pantalla muestra «sin datos» en «Último envío al server» y el número de elementos en cola; lo de más de 7 días se
   descarta.
 - **Lote inválido** (`400`): el lote se borra de la cola y no se reenvía.
-- **Cola de más de 24 horas**: tras más de 24 horas sin red, lo de más de 24 horas se descarta sin enviarse.
+- **Viaje de varios días sin red**: los reportes de hasta 7 días se envían enteros al volver la red.
+- **Cola de más de 7 días**: tras más de 7 días sin red, lo de más de 7 días se descarta sin enviarse.
 - **Cola llena**: al entrar un reporte nuevo en una cola en su tamaño máximo, se descarta lo más antiguo.
 
 No hay pantallas, estados de carga, notificaciones ni mensajes de error nuevos: de la cola y el envío, la persona del
@@ -201,12 +207,12 @@ device solo ve en la pantalla de estado el último lote confirmado y los element
 1. Sin red, los reportes quedan en la cola y se envían al volver la red.
 2. Un fix o una muestra se borran de la cola solo cuando un `200` del server incluye su ID de cliente.
 3. Tras una confirmación perdida, el reenvío usa los mismos ID de cliente y el server no duplica.
-4. La cola descarta lo que tiene más de 24 horas y lo que excede 5000 elementos, lo más antiguo primero; lo
+4. La cola descarta lo que tiene más de 7 días y lo que excede 5000 elementos, lo más antiguo primero; lo
    descartado nunca se envía.
 5. Una cola de más de 500 fixes o muestras sale en varios lotes dentro de los límites del contrato.
 6. Un lote rechazado con `400` se borra y no se reenvía; con `401`, `503` o sin respuesta, se conserva.
 7. La cola sobrevive al reinicio del locator y del device.
-8. Los tests de JVM cubren sin red, confirmación perdida, cola llena y cola de más de 24 horas, con el reloj inyectado y un
+8. Los tests de JVM cubren sin red, confirmación perdida, cola llena y cola de más de 7 días, con el reloj inyectado y un
    servidor HTTP de prueba local, sin esperar tiempo real.
 9. `apps/locator/README.md` describe la cola offline y el id del device.
 10. Los tests y ejemplos no contienen coordenadas reales, huellas, hostnames ni credenciales.
@@ -215,3 +221,6 @@ device solo ve en la pantalla de estado el último lote confirmado y los element
 12. El id del device se genera una vez como `<uuid>-<nombre normalizado>`, cumple la regla del alta y no cambia.
 13. La pantalla de estado muestra la hora del último lote confirmado con `200` («sin datos» si no hubo ninguno) y los
     elementos en la cola.
+14. Un elemento encolado hace 167 horas se envía al volver la red; uno encolado hace 169 horas se descarta y no se
+    envía.
+15. `apps/locator/README.md` y `docs/OPERATIONS.md` dicen 7 días para la caducidad de la cola offline.

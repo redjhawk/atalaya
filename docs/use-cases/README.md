@@ -107,7 +107,7 @@ Cola offline del locator (`docs/specifications/locator-offline-queue/functional.
 - [UC-OFFQUEUE-001](locator-offline-queue/UC-OFFQUEUE-001-encolar-y-enviar-un-reporte-con-red.md): encolar un reporte y enviarlo con red; id del device; lote rechazado con `400`.
 - [UC-OFFQUEUE-002](locator-offline-queue/UC-OFFQUEUE-002-enviar-la-cola-al-volver-la-red.md): acumular reportes sin red y enviarlos en lotes al volver la red.
 - [UC-OFFQUEUE-003](locator-offline-queue/UC-OFFQUEUE-003-reintentar-y-reenviar-tras-un-fallo.md): reintentar con espera creciente y reenviar tras una confirmación perdida sin duplicar.
-- [UC-OFFQUEUE-004](locator-offline-queue/UC-OFFQUEUE-004-descartar-lo-caducado-y-lo-que-excede.md): descartar lo de más de 24 horas y lo que excede 5000 elementos.
+- [UC-OFFQUEUE-004](locator-offline-queue/UC-OFFQUEUE-004-descartar-lo-caducado-y-lo-que-excede.md): descartar lo de más de 7 días y lo que excede 5000 elementos.
 - [UC-OFFQUEUE-005](locator-offline-queue/UC-OFFQUEUE-005-ver-el-envio-y-la-cola-en-la-pantalla.md): ver el último envío y los elementos en cola en la pantalla de estado.
 - [UC-OFFQUEUE-006](locator-offline-queue/UC-OFFQUEUE-006-verificar-la-cola-offline.md): verificar la cola offline con tests de JVM y la lista manual.
 

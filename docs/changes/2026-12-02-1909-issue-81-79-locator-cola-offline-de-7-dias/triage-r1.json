@@ -1,0 +1,5 @@
+[
+  {"id": "R1-01", "blocking": false, "reason": "Naming nit in a test helper; the constant is correct and does not affect what tests prove.", "followup": "note", "todo": "Rename test constant `H` to `HOUR` in `apps/locator/app/src/test/java/com/jorge/locator/queue/QueueHarness.kt:49` for consistency with `DAY`/`WEEK`."},
+  {"id": "R1-02", "blocking": false, "reason": "Readability only; raw epoch inputs still exercise the intended boundaries correctly.", "followup": "note", "todo": "In `apps/locator/app/src/test/java/com/jorge/locator/queue/DiscardTest.kt` (~47, 163, 177, 191) express clock inputs as offsets from T0 (e.g. `at(T0 + WEEK)`, `at(T0 + 167 * HOUR)`) so boundaries are visible."},
+  {"id": "R1-03", "blocking": false, "reason": "Value is correct (7 days in ms); legibility nit only.", "followup": "note", "todo": "Write `MAX_AGE_MS` in `apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue.kt:150` as `7L * 24 * 60 * 60 * 1000` or `TimeUnit.DAYS.toMillis(7)`."}
+]

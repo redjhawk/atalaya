@@ -22,7 +22,7 @@ Locator, sin intervención de nadie. El server recibe el lote (contrato de #13).
    nuevo cada uno, sin SSID ni otro identificador de red (FR-OFFQUEUE-001, FR-OFFQUEUE-002, FR-OFFQUEUE-005,
    FR-OFFQUEUE-006). La cola tiene 2 elementos.
 4. Como hay red, el locator intenta enviar en ese momento, sin esperar a ningún reintento en curso (FR-OFFQUEUE-026).
-5. Antes de armar el lote descarta lo que tenga más de 24 horas (FR-OFFQUEUE-019); aquí no hay nada.
+5. Antes de armar el lote descarta lo que tenga más de 7 días (FR-OFFQUEUE-019); aquí no hay nada.
 6. El locator envía `POST /telemetry/{device}` al device API configurado, con el id del device en la ruta y un lote
    con el fix (`id`, `lat`, `lon`, `acc`, `ts`, `prov`) y la muestra (`id`, `ts`, `battery`, `network`)
    (FR-OFFQUEUE-009, FR-OFFQUEUE-028).

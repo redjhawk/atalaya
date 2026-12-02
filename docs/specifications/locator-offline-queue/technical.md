@@ -11,6 +11,10 @@ also updates `../locator-status-screen/technical.md`; the one-shot gains a repor
 > `QueueSender.enqueue(fix: Fix)` queue a continuous-tracking point as a fix without sample and trigger an attempt,
 > with the same id, age and size rules (`../locator-tracking/technical.md`, TS-TRACKING-013).
 
+Issue #81 (part of #79, decision Q11) raises the queue expiry from 24 hours to 7 days (168 h); see "Change #81" at the
+end. Its test cases: `docs/changes/2026-12-02-1909-issue-81-79-locator-cola-offline-de-7-dias/testcases.md` (TC-090 –
+TC-093, TC-106, TC-108 redefined; TC-124 – TC-126 new).
+
 ## Prerequisites
 
 None missing. #26 (one-shot, `Report`, `LocationService`) is merged on `main`, and the server contract of #13 is on
@@ -45,7 +49,7 @@ None missing. #26 (one-shot, `Report`, `LocationService`) is merged on `main`, a
 | TS-OFFQUEUE-007 | FR-OFFQUEUE-006 | An element file holds exactly its wire form (`QueuedFix`: `id, lat, lon, acc, ts, prov`; `QueuedSample`: `id, ts, battery{level, charging}, network{type, signal?}`). `Network` has no field for a WiFi name, so no SSID can be stored or sent. |
 | TS-OFFQUEUE-008 | FR-OFFQUEUE-007, FR-OFFQUEUE-008, FR-OFFQUEUE-026 | `QueueSender` triggers an attempt: on `enqueue`; when `Connectivity` signals the network came back; when a retry is due; and once on `start()`. Triggers go through a `Channel<Unit>(CONFLATED)` read by one worker coroutine, so attempts never overlap and a trigger during an attempt causes one more attempt after it. An attempt with no configured address or no network does nothing (no request, no change to the retry state). |
 | TS-OFFQUEUE-009 | FR-OFFQUEUE-009, FR-OFFQUEUE-010 | An attempt loops: `queue.nextBatch(exclude = ids already sent in this attempt)`; `null` (nothing left) ends it. A batch is the first 500 fixes and the first 500 samples in order (`ts`, then `seq`), so the oldest go first and a batch is never empty. Excluding what this attempt already sent stops a partially confirmed element from being resent in a loop. |
-| TS-OFFQUEUE-010 | FR-OFFQUEUE-011, FR-OFFQUEUE-016, FR-OFFQUEUE-019 | `OfflineQueue` drops every element with `clock.nowMs() - ts > 86_400_000` (exactly 24 h kept; future `ts` kept) in `add` (after inserting the new report) and at the start of `nextBatch`. Dropped elements are deleted from memory and disk, so a later batch can never carry them. |
+| TS-OFFQUEUE-010 | FR-OFFQUEUE-011, FR-OFFQUEUE-016, FR-OFFQUEUE-019 | `OfflineQueue` drops every element with `clock.nowMs() - ts > MAX_AGE_MS`, `MAX_AGE_MS = 604_800_000` (168 h, #81; exactly 168 h kept; future `ts` kept) in `add` (after inserting the new report) and at the start of `nextBatch`. Dropped elements are deleted from memory and disk, so a later batch can never carry them. |
 | TS-OFFQUEUE-011 | FR-OFFQUEUE-017, FR-OFFQUEUE-018 | `add`: after the age drop, while `count > 5000`, drop the oldest element already queued before this report (lowest `ts` across fixes and samples, then lowest `seq`). The new report's elements are never dropped for size. `count()` is never above 5000 after `add` returns. The fix of a report gets `seq` n and its sample n + 1. |
 | TS-OFFQUEUE-012 | FR-OFFQUEUE-012, FR-OFFQUEUE-014 | On `200` with a body that parses as `{"fixes":[…],"samples":[…]}` (unknown keys ignored, missing list = empty), remove from the queue exactly the fixes and samples of that batch whose ids the response lists in the matching list; everything else stays. Resends after a lost confirmation carry the stored ids and values unchanged, so the server's idempotency avoids duplicates. |
 | TS-OFFQUEUE-013 | FR-OFFQUEUE-013 | Any `IOException` from the call (refused, cut, timeout), any status other than `200` and `400`, and a `200` whose body does not parse, are a failed batch: nothing is removed, the attempt stops and a retry is scheduled. The request body is one-shot (`RequestBody.isOneShot() = true`), so OkHttp may try another address of the host when connecting fails but never silently resends a request it started within the same call (`retryOnConnectionFailure(false)` was dropped: after a cut it left OkHttp on the postponed route's alternative with no fallback, so the retry failed to connect); connect 15 s, read 30 s, write 30 s, call 60 s timeouts. |
@@ -95,7 +99,7 @@ class OfflineQueue(private val dir: File, private val clock: Clock) : QueueStatu
     @Synchronized override fun lastConfirmedMs(): Long?
     companion object {
         const val MAX_ELEMENTS = 5000
-        const val MAX_AGE_MS = 86_400_000L
+        const val MAX_AGE_MS = 604_800_000L                                  // 7 days (#81)
         const val MAX_BATCH_ITEMS = 500
     }
 }
@@ -246,7 +250,7 @@ Adds `<uses-permission android:name="android.permission.INTERNET" />` (normal, g
   `/data/data/com.jorge.locator/files/queue/` (app-private); sent as batches of `POST /telemetry/{device}` (contract
   in `server/README.md`) on a new report, on network return and on retries after 30 s, 1, 2, 4, 8 min and then every
   15 min; an element is deleted only after a `200` that lists its client ID; resends carry the same client IDs; a
-  `400` batch is deleted and not resent; over 24 h and over 5000 elements are discarded, oldest first. Device id:
+  `400` batch is deleted and not resent; over 7 days (#81; was 24 h) and over 5000 elements are discarded, oldest first. Device id:
   `<uuid>-<normalized device name>`, stored once in `files/device-id`, never changes, readable with root for
   `atalaya-server device add`. On the device nothing is sent until the client certificate (#28) and the device API
   address (#29) exist; reports wait and expire.
@@ -385,3 +389,63 @@ Notes:
    `UnprovisionedDeviceApi` and configure the `OkHttpClient` with the client certificate. They should also decide how
    retries and network returns wake a killed process (for example `JobScheduler` with a network constraint, platform
    API, no new dependency).
+
+## Change #81: 7-day expiry
+
+Prerequisites: none (the issue depends on nothing; the queue of #27 is on `main`). No new dependency. Scope check: the
+expiry only keeps the device's own reports longer while there is no network; it adds no capture and stays within
+`SCOPE.md` (location telemetry).
+
+### Tiers
+
+| Tier | Change |
+| --- | --- |
+| Locator domain (`queue` package) | `OfflineQueue.MAX_AGE_MS` becomes 7 days. Nothing else: the age rule (`now - ts > MAX_AGE_MS`), where it runs (`add`, `nextBatch`), order, batches, retries, ids and the 5000 limit are unchanged (issue rule 2). |
+| Locator persistence | Not affected: same files, no format change, no migration. Elements already queued under the old limit are simply kept longer; nothing is deleted by the update. |
+| Locator UI, adapters, manifest, wiring | Not affected. |
+| Locator docs | `apps/locator/README.md`: the two "24 h" mentions become 7 days. |
+| `docs/OPERATIONS.md` | Already says «Lo que no se envía en 7 días caduca en la cola» on this branch (functional stage); no code-stage change. |
+| Server, agent, CI | Not affected: the issue is `[#79]` locator only; the server contract and retention are unchanged. |
+
+### Technical requirements
+
+| ID | FR | Requirement |
+| --- | --- | --- |
+| TS-OFFQUEUE-010 | FR-OFFQUEUE-016, FR-OFFQUEUE-019, FR-OFFQUEUE-011 | Redefined above: `MAX_AGE_MS = 604_800_000L` (7 × 24 × 3 600 000). 167 h and exactly 168 h are kept and sent; 168 h + 1 ms is dropped on `add` and at the start of `nextBatch`. |
+| TS-OFFQUEUE-021 | FR-OFFQUEUE-033, FR-OFFQUEUE-022 | `apps/locator/README.md`, "Offline queue": "Elements older than 7 days are discarded" and "reports wait in the queue and expire after 7 days". No "24 h" remains for the queue in the README (`24 h` elsewhere, if any, must not refer to the queue). |
+| TS-OFFQUEUE-022 | FR-OFFQUEUE-020 | The JVM tests reach 7 days with `at(...)` on the `VirtualClock` and virtual coroutine time; nothing sleeps. While the clock advances with no network, pending retries fire as attempts that do nothing (TS-OFFQUEUE-015), so advancing a week stays cheap. |
+
+### Files to change
+
+| File | Change |
+| --- | --- |
+| `apps/locator/app/src/main/java/com/jorge/locator/queue/OfflineQueue.kt` | `MAX_AGE_MS = 604_800_000L`. |
+| `apps/locator/README.md` | Lines "Elements older than 24 h are discarded" and "expire after 24 h" say 7 days. |
+
+### Test files
+
+All under `apps/locator/app/src/test/java/com/jorge/locator/queue/`.
+
+| File | Test cases | Level |
+| --- | --- | --- |
+| `DiscardTest.kt` | TC-090 – TC-093 (redefined: `DAY` → `WEEK` in ages and clock steps, test names say 7 days / 168 h), TC-124, TC-125 (one test per row: 167 h, 168 h, 169 h) | integration (JVM), `QueueSender` + `OfflineQueue` + `MockWebServer` |
+| `QueueHarness.kt` | — | Adds `const val H = 3_600_000L` and `const val WEEK = 604_800_000L` next to `DAY` (fake example values of the test cases) |
+| `apps/locator/README.md`, `docs/OPERATIONS.md` | TC-106, TC-126 | documentation check at review |
+| — | TC-108 | the Gradle build command |
+
+TC-067 (`QueueSendTest.kt`, nothing sent until T0+DAY with no address) does not depend on the expiry and stays as is.
+
+### Validation, errors, concurrency, compatibility
+
+Unchanged. Upgrading the app over a queue written by #27 keeps every element; ones that the old build would have
+dropped after 24 h and are still under 7 days old are now sent. The 5000-element cap still bounds disk use (at most
+5000 small files), so the longer expiry adds no growth beyond what #27 allowed.
+
+### Refactoring
+
+None.
+
+### Manual follow-ups
+
+1. The issue's feature path (airplane mode, one-shot, network back, the point reaches the server) needs the reference
+   device with enrolment (#28, #29); checked by hand, see `no-feature-path.md` of the change.
