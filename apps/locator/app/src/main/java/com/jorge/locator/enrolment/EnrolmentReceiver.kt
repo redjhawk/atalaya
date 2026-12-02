@@ -13,13 +13,15 @@ import com.jorge.locator.LocatorApplication
  */
 class EnrolmentReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val enrolment = (context.applicationContext as LocatorApplication).enrolment
+        val app = context.applicationContext as LocatorApplication
+        val enrolment = app.enrolment
         val result = when (intent.action) {
             ACTION_PROVISION_API -> enrolment.provisionApi(intent.getStringExtra(EXTRA_URL).orEmpty())
             ACTION_GENERATE_KEY -> enrolment.generateKey(intent.getBooleanExtra(EXTRA_REPLACE, false))
             ACTION_IMPORT_CERTIFICATE -> enrolment.importCertificate(intent.getStringExtra(EXTRA_CERTIFICATE).orEmpty())
             else -> EnrolmentResult.Refused("Acción desconocida: ${intent.action}")
         }
+        if (result is EnrolmentResult.Done) app.enrolmentChanged()
         if (isOrderedBroadcast) {
             resultCode = if (result is EnrolmentResult.Done) Activity.RESULT_OK else Activity.RESULT_CANCELED
             resultData = result.message

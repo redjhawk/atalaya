@@ -283,3 +283,26 @@ class StatusPresenterEnrolmentTest {
         assertEquals(null, enrolmentRows(null))
     }
 }
+
+class StatusPresenterChannelTest {
+    private fun channelRow(state: com.jorge.locator.commands.ChannelState?): String? =
+        presentStatus(
+            AppInfo("Atalaya Locator", "0.1.0"),
+            com.jorge.locator.FakePermissionState(),
+            com.jorge.locator.FakeQueueStatus(null, 0),
+            ZoneId.of("UTC"),
+            channel = state,
+        ).sections.flatMap { it.rows }.firstOrNull { it.label == "Conexión de comandos" }?.text
+
+    @Test
+    fun `the command connection row shows the state of the channel`() {
+        assertEquals("Conexión de comandos: sin datos", channelRow(null))
+        assertEquals("Conexión de comandos: conectada", channelRow(com.jorge.locator.commands.ChannelState.CONNECTED))
+        assertEquals("Conexión de comandos: conectando", channelRow(com.jorge.locator.commands.ChannelState.CONNECTING))
+        assertEquals(
+            "Conexión de comandos: desconectada, reconectando",
+            channelRow(com.jorge.locator.commands.ChannelState.DISCONNECTED),
+        )
+        assertEquals("Conexión de comandos: sin alta", channelRow(com.jorge.locator.commands.ChannelState.NOT_ENROLLED))
+    }
+}

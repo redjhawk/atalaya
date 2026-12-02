@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.IBinder
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
+import com.jorge.locator.commands.CommandExecutor
 import com.jorge.locator.foreground.AfterKill
 import com.jorge.locator.foreground.ForegroundType
 import com.jorge.locator.foreground.LocationServiceCore
@@ -30,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 
 /** Always-on location foreground service: a thin Android adapter over [LocationServiceCore]. */
 class LocationService : Service() {
@@ -64,6 +66,14 @@ class LocationService : Service() {
             scope,
             onReport = (application as LocatorApplication).sender::enqueue,
         )
+        // The command connection lives while the always-on service does.
+        (application as LocatorApplication).commands.apply {
+            executor = CommandExecutor {
+                val request = withContext(Dispatchers.Main) { core.requestFix() }
+                request?.await()?.fix != null
+            }
+            start()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -77,6 +87,10 @@ class LocationService : Service() {
     }
 
     override fun onDestroy() {
+        (application as LocatorApplication).commands.apply {
+            stop()
+            executor = null
+        }
         scope.cancel()
         super.onDestroy()
     }

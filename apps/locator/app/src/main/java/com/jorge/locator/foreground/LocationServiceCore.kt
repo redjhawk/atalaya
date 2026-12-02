@@ -53,11 +53,17 @@ class LocationServiceCore(
         return AfterKill.RESTART
     }
 
-    private fun onFixStart() {
+    /**
+     * A fix asked by a command (#31): the same as a start, returning the one-shot to wait for; `null` when the service
+     * cannot run in the foreground.
+     */
+    fun requestFix(): Deferred<Report>? = onFixStart()
+
+    private fun onFixStart(): Deferred<Report>? {
         if (!permissions.isGranted(POST_NOTIFICATIONS)) {
             cache.write(null)
             stop()
-            return
+            return null
         }
         state = State.BUSY
         foreground()
@@ -69,6 +75,7 @@ class LocationServiceCore(
                 ended(request)
             }
         }
+        return request
     }
 
     private fun onBootOrRestart() {
