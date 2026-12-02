@@ -169,7 +169,7 @@ Hoy **solo bajo demanda**: no hay envío periódico ni rastreo continuo (fase 1,
 - toca un reintento tras un envío fallido (30 s, 1, 2, 4, 8 y hasta 15 min).
 
 La conexión de comandos sí está siempre abierta, pero solo intercambia pings (cada 25-30 s) hasta que llega un
-comando. Lo que no se envía en 24 h caduca en la cola. El rastreo continuo está en el alcance (`SCOPE.md`) para una
+comando. Lo que no se envía en 7 días caduca en la cola. El rastreo continuo está en el alcance (`SCOPE.md`) para una
 fase posterior.
 
 ## 5. Forzar una ubicación
