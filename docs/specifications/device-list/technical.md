@@ -10,7 +10,7 @@ architectural decision.
 `GET /devices`, panel listener only (`server/src/device_list.rs`):
 
 ```sql
-SELECT id, name, fingerprint IS NULL AS revoked, last_contact FROM devices
+SELECT id, name, fingerprint IS NULL, last_contact FROM devices
 ORDER BY name COLLATE NOCASE, id
 ```
 

@@ -64,7 +64,8 @@
       return response.json();
     })
     .then((body) => {
-      const devices = Array.isArray(body.devices) ? body.devices : [];
+      const devices = body && body.devices;
+      if (!Array.isArray(devices)) throw new Error('unexpected body');
       listEl.replaceChildren(...devices.map(item));
       setState(devices.length ? 'list' : 'empty');
     })

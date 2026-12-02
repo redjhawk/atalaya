@@ -7,13 +7,14 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use browser::Browser;
+use browser::{Browser, NOW_MS, Rule};
 use common::*;
 use serde_json::Value;
 use tempfile::TempDir;
 
 /// The real server on a temporary database with `devices` enrolled as
-/// `(id, name, fingerprint)`; the ids in `revoked` are then revoked.
+/// `(id, name, fingerprint)`; the ids in `revoked` are then revoked, and
+/// each `(id, ms)` in `contacts` gets that last contact before it starts.
 struct Panel {
     _dir: TempDir,
     _server: ServerProcess,
@@ -22,6 +23,14 @@ struct Panel {
 
 impl Panel {
     fn new(devices: &[(&str, &str, &str)], revoked: &[&str]) -> Self {
+        Self::with_contacts(devices, revoked, &[])
+    }
+
+    fn with_contacts(
+        devices: &[(&str, &str, &str)],
+        revoked: &[&str],
+        contacts: &[(&str, i64)],
+    ) -> Self {
         let dir = TempDir::new().unwrap();
         let (device_port, panel_port) = (free_port(), free_port());
         let cli = Cli::database(&dir.path().join("atalaya.db"))
@@ -33,6 +42,7 @@ impl Panel {
         for id in revoked {
             cli.revoke(id);
         }
+        set_last_contacts(&dir.path().join("atalaya.db"), contacts);
         let server = cli.start_server();
         assert!(server.start_line.is_some(), "the server starts");
         Self {
@@ -41,6 +51,31 @@ impl Panel {
             panel_port,
         }
     }
+}
+
+/// Writes each `(id, ms)` as that device's last contact, so the page shows
+/// a known time instead of the moment a batch happened to arrive.
+fn set_last_contacts(database: &std::path::Path, contacts: &[(&str, i64)]) {
+    if contacts.is_empty() {
+        return;
+    }
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let options = sqlx::sqlite::SqliteConnectOptions::new().filename(database);
+        let pool = sqlx::SqlitePool::connect_with(options).await.unwrap();
+        for (id, ms) in contacts {
+            sqlx::query("UPDATE devices SET last_contact = ? WHERE id = ?")
+                .bind(ms)
+                .bind(id)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        pool.close().await;
+    });
 }
 
 /// Evaluates `expression` until it gives something other than `null` or
@@ -71,6 +106,7 @@ const ENTRIES: &str = r#"(() => {
       id: li.querySelector('.id').textContent,
       revoked: li.hasAttribute('data-revoked'),
       label: li.querySelector('.revoked')?.textContent ?? '',
+      contact: li.querySelector('.contact')?.textContent ?? '',
       bold: li.querySelector('b') !== null,
     })),
   };
@@ -149,7 +185,10 @@ fn an_entry_opens_the_map_and_the_map_links_back_to_the_list() {
     browser.open("/");
     wait_for(&mut browser, "the list", ENTRIES);
 
-    browser.eval("document.querySelector('#devices a').click()");
+    let clicked = browser.eval(
+        "(() => { const a = document.querySelector('#devices a'); if (!a) return false; a.click(); return true; })()",
+    );
+    assert_eq!(clicked, Some(Value::Bool(true)), "the entry has a link");
     let path = wait_for(
         &mut browser,
         "the map page",
@@ -157,11 +196,54 @@ fn an_entry_opens_the_map_and_the_map_links_back_to_the_list() {
     );
     assert_eq!(path, "dev-a");
 
-    browser.eval("document.getElementById('back').click()");
+    browser.click("back");
     let back = wait_for(
         &mut browser,
         "the list again",
         "location.pathname === '/' && document.getElementById('list-status') !== null",
     );
     assert_eq!(back, true);
+}
+
+/// TC-122
+#[test]
+fn when_the_list_cannot_load_the_page_says_so() {
+    let panel = Panel::new(&[("dev-a", "Alfa", FP_A)], &[]);
+    let mut browser = Browser::launch(panel.panel_port);
+    browser.route("/devices", Rule::Status(503));
+    browser.open("/");
+
+    let shown = wait_for(&mut browser, "the list", ENTRIES);
+
+    assert_eq!(shown["state"], "error", "{shown}");
+    assert_eq!(shown["status"], "No se han podido cargar los devices.");
+    assert_eq!(shown["entries"], Value::Array(vec![]), "{shown}");
+}
+
+/// TC-123
+#[test]
+fn each_entry_shows_its_last_contact_in_local_time() {
+    // NOW_MS is 2026-11-18 12:00 in Europe/Madrid, the browser's time zone
+    // (11:00 UTC), so a wrong month, UTC or 12-hour clock would show.
+    let panel = Panel::with_contacts(
+        &[("dev-a", "Alfa", FP_A), ("dev-b", "Beta", FP_B)],
+        &[],
+        &[("dev-a", NOW_MS + 9 * 60 * 60_000 + 5 * 60_000)],
+    );
+    let mut browser = Browser::launch(panel.panel_port);
+    browser.open("/");
+
+    let shown = wait_for(&mut browser, "the list", ENTRIES);
+
+    let contacts: Vec<&str> = shown["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["contact"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        contacts,
+        vec!["Último contacto: 18/11/2026 21:05", "Sin contacto todavía"],
+        "{shown}"
+    );
 }

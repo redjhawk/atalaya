@@ -1,5 +1,6 @@
-//! The map page and the files it loads, compiled into the binary: copying the
-//! binary alone is enough to serve them. Served on the panel listener only.
+//! The panel pages (the device list and the map) and the files they load,
+//! compiled into the binary: copying the binary alone is enough to serve
+//! them. Served on the panel listener only.
 
 use axum::extract::Path;
 use axum::http::{HeaderName, StatusCode, header};

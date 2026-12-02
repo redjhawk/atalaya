@@ -31,9 +31,10 @@ a la lista.
 ## Requisitos
 
 - **FR-DEVLIST-001**: `GET /devices` en el panel responde `200` con `{"devices": [...]}`: un elemento por device dado
-  de alta, con exactamente `id`, `name`, `revoked` (booleano) y `last_contact` (Unix ms del último fix aceptado, o
-  `null` si nunca envió uno).
-- **FR-DEVLIST-002**: La lista va ordenada por nombre sin distinguir mayúsculas y, a igual nombre, por id.
+  de alta, con exactamente `id`, `name`, `revoked` (booleano) y `last_contact` (su último contacto según
+  FR-STATUS-009: hora del server, en Unix ms, del último lote aceptado; `null` si nunca envió uno).
+- **FR-DEVLIST-002**: La lista va ordenada por nombre sin distinguir mayúsculas y, a igual nombre, por id. Solo se igualan
+  las mayúsculas ASCII: «É» y «é» cuentan como letras distintas.
 - **FR-DEVLIST-003**: Un device revocado aparece en la lista con `revoked: true`; sus datos se conservan.
 - **FR-DEVLIST-004**: Ni la respuesta ni la página muestran nunca una huella.
 - **FR-DEVLIST-005**: Sin devices, `GET /devices` responde `{"devices": []}` y la página dice «No hay devices dados de
@@ -47,4 +48,5 @@ a la lista.
 - **FR-DEVLIST-008**: Cada entrada enlaza al mapa del device, `/map/{id}`.
 - **FR-DEVLIST-009**: La página del mapa tiene un enlace visible «← Devices» que vuelve a `/`.
 - **FR-DEVLIST-010**: Ni `GET /devices` ni la página ni sus ficheros existen en el device API (`404`).
-- **FR-DEVLIST-011**: Si la lista no se puede cargar, la página dice «No se han podido cargar los devices.».
+- **FR-DEVLIST-011**: Si la lista no se puede cargar (error de red, respuesta no `2xx` o un cuerpo sin la lista), la
+  página dice «No se han podido cargar los devices.» y no muestra ninguna entrada.

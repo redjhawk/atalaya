@@ -287,7 +287,8 @@ Panel listener only (#65). `GET /devices` returns every enrolled device, ordered
 ```
 
 Exactly these four fields: `revoked` is `true` for a device whose fingerprint was revoked (its data is kept), and
-`last_contact` is the Unix ms of its last accepted fix, or `null`. No fingerprint is ever listed. The answer is
+`last_contact` is its last contact, as `GET /status/{device}` reports it: the server time, in Unix ms, of its last
+accepted batch, or `null`. No fingerprint is ever listed. The answer is
 `no-store`; `503` when the database does not answer.
 
 `GET /`, the panel's root, is the list page. Each device shows its name, id, «Revocado» when revoked and its last

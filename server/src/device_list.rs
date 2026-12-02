@@ -8,7 +8,7 @@ use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
-use sqlx::{Row, SqlitePool};
+use sqlx::SqlitePool;
 
 #[derive(Serialize)]
 struct DeviceList {
@@ -22,14 +22,15 @@ struct Device {
     name: String,
     /// Revoked devices keep their data and are listed, marked as such.
     revoked: bool,
-    /// Unix ms of the last accepted fix; `null` before the first one.
+    /// The device's last contact (FR-STATUS-009): server time, in Unix ms,
+    /// of its last accepted batch; `null` before the first one.
     last_contact: Option<i64>,
 }
 
-/// Every device, ordered by name (case-insensitive), then id.
+/// Every device, ordered by name ignoring ASCII case, then id.
 pub async fn list(State(pool): State<SqlitePool>) -> Response {
-    let rows = sqlx::query(
-        "SELECT id, name, fingerprint IS NULL AS revoked, last_contact FROM devices \
+    let rows = sqlx::query_as::<_, (String, String, bool, Option<i64>)>(
+        "SELECT id, name, fingerprint IS NULL, last_contact FROM devices \
          ORDER BY name COLLATE NOCASE, id",
     )
     .fetch_all(&pool)
@@ -38,22 +39,17 @@ pub async fn list(State(pool): State<SqlitePool>) -> Response {
         return (StatusCode::SERVICE_UNAVAILABLE, "database unavailable\n").into_response();
     };
     let devices = rows
-        .iter()
-        .map(|row| {
-            Ok(Device {
-                id: row.try_get("id")?,
-                name: row.try_get("name")?,
-                revoked: row.try_get::<i64, _>("revoked")? != 0,
-                last_contact: row.try_get("last_contact")?,
-            })
+        .into_iter()
+        .map(|(id, name, revoked, last_contact)| Device {
+            id,
+            name,
+            revoked,
+            last_contact,
         })
-        .collect::<Result<Vec<_>, sqlx::Error>>();
-    match devices {
-        Ok(devices) => (
-            [(header::CACHE_CONTROL, "no-store")],
-            Json(DeviceList { devices }),
-        )
-            .into_response(),
-        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "database unavailable\n").into_response(),
-    }
+        .collect();
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(DeviceList { devices }),
+    )
+        .into_response()
 }

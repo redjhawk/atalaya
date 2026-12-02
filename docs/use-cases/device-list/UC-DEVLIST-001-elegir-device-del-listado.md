@@ -9,7 +9,7 @@ Persona del panel, en su navegador, tras el login del edge.
 ## Precondiciones
 
 - El server está en marcha con el panel.
-- Están dados de alta `dev-a` («Alfa»), `dev-b` («beta», con un fix aceptado) y `dev-c` («gamma», revocado).
+- Están dados de alta `dev-a` («Alfa»), `dev-b` («beta», con un lote aceptado) y `dev-c` («gamma», revocado).
 
 ## Flujo principal
 
