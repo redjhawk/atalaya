@@ -29,6 +29,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 // StatusScreenTest; TC-049 and TC-050 stay automated in LastFixCacheTest, all unchanged by #30.
 // Issue #27: TC-102, TC-103, TC-104 and TC-105 are the manual device checklist, TC-106 and TC-107 a README check at
 // review, TC-108 the Gradle build command itself.
+// Issue #81: TC-106 and TC-126 are a README and docs/OPERATIONS.md check at review, TC-108 the Gradle build command
+// itself.
 
 /** Network state; [comeBack] sets it available and calls every registered listener, as Android does. */
 class FakeConnectivity(var available: Boolean = true, val wifiName: String? = null) : Connectivity {

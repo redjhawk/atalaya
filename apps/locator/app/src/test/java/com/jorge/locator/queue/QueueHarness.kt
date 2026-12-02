@@ -46,7 +46,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 
 // Example values of testcases.md (all fake). T0 comes from the one-shot harness.
+const val H = 3_600_000L
 const val DAY = 86_400_000L
+const val WEEK = 604_800_000L
 const val DEVICE_NAME = "Móvil de Prueba"
 const val UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 val CLIENT_ID_RULE = Regex("^[A-Za-z0-9_-]{1,64}$")
