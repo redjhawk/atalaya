@@ -170,6 +170,14 @@ server sends each command as JSON (`{"id":7,"type":"REQUEST_LOCATION","status":"
 - **Reconnection:** after a drop, the locator opens the connection again after 2 s, then 4, 8, 16, 32, 64 and 128 s,
   and then every 5 min. An open connection resets the waits. When the network comes back, or enrolment completes,
   it connects at once.
+- **Pending commands (#32):** each time the connection opens, the locator also asks
+  `GET {device API}/commands/{device id}` for the commands left pending while it was down, runs them and acks them.
+  The server also sends its pending commands over the new connection, and delivers each one only once, by one of the
+  two ways. A command asked for without coverage is therefore carried out when the network comes back, without
+  asking again.
+- **Each command runs once:** the ids already carried out are kept with their status in `files/commands-done` (the
+  last 200), across restarts. A command delivered again is not run; it is acked again with the same status, and the
+  server answers a repeated ack without change.
 - It does not connect without network, nor until enrolment is complete.
 - The server pings every 30 s, and OkHttp answers. The locator also pings every 25 s, so a dead connection is
   detected from both sides.
@@ -300,4 +308,5 @@ Command connection (real enrolment, network available):
 42. Turn on airplane mode for a minute: the row shows «desconectada, reconectando». Turn it off: «conectada» again
     within a few seconds.
 43. With airplane mode on, ask for a location from the panel; the command stays `pending`. Turn airplane mode off:
-    the device reconnects, the server sends the pending command over the new connection, and the device runs it.
+    the device reconnects and runs the pending command once: one «Obteniendo la ubicación», the command `ok` on the
+    server. `su -c cat /data/data/com.jorge.locator/files/commands-done` lists its id with `ok`.

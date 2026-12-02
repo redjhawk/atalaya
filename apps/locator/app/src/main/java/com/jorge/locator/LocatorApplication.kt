@@ -1,7 +1,8 @@
 package com.jorge.locator
 
 import android.app.Application
-import com.jorge.locator.commands.AckSender
+import com.jorge.locator.commands.CommandHttp
+import com.jorge.locator.commands.DoneCommands
 import com.jorge.locator.commands.CommandChannel
 import com.jorge.locator.commands.MainLooperScheduler
 import com.jorge.locator.enrolment.AndroidKeyStoreDeviceKey
@@ -64,7 +65,8 @@ class LocatorApplication : Application() {
             connectivity,
             MainLooperScheduler,
             scope,
-            AckSender(http),
+            CommandHttp(http),
+            DoneCommands(filesDir),
         )
     }
 

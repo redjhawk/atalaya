@@ -11,13 +11,18 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -67,37 +72,82 @@ class ServerSide : WebSocketListener() {
     fun nextMessage(): String? = received.poll(5, TimeUnit.SECONDS)
 }
 
+/**
+ * The device API's command routes, as `server/src/commands.rs` and `command_connection.rs` answer them. Each route
+ * takes its next queued response, or a default one: no connection, no pending command, ack taken.
+ */
+class DeviceApi : Dispatcher() {
+    val connections = LinkedBlockingQueue<MockResponse>()
+    val pendingAnswers = LinkedBlockingQueue<MockResponse>()
+    val ackAnswers = LinkedBlockingQueue<MockResponse>()
+    val wsRequests = LinkedBlockingQueue<RecordedRequest>()
+    val pendingRequests = LinkedBlockingQueue<RecordedRequest>()
+    val ackBodies = LinkedBlockingQueue<String>()
+
+    override fun dispatch(request: RecordedRequest): MockResponse {
+        val path = request.path.orEmpty()
+        return when {
+            path.startsWith("/ws/") -> {
+                wsRequests += request
+                connections.poll() ?: MockResponse().setResponseCode(503)
+            }
+            request.method == "POST" && path.endsWith("/ack") -> {
+                ackBodies += request.body.readUtf8()
+                ackAnswers.poll() ?: MockResponse().setBody("{}")
+            }
+            request.method == "GET" && path.startsWith("/commands/") -> {
+                pendingRequests += request
+                pendingAnswers.poll() ?: MockResponse().setBody("""{"commands":[]}""")
+            }
+            else -> MockResponse().setResponseCode(404)
+        }
+    }
+
+    fun nextAck(): String? = ackBodies.poll(5, TimeUnit.SECONDS)
+}
+
 class CommandChannelTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
     private val server = MockWebServer()
+    private val deviceApi = DeviceApi()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http = OkHttpClient()
     private val scheduler = FakeScheduler()
     private val connectivity = FakeConnectivity()
     private val deviceId = "3f2a5c1e-9b7d-4e2f-8a6c-1d0e9f8b7a65-xcover5"
     private var api: HttpUrl? = null
-    private val acks = AckSender(http)
+    private val acks = CommandHttp(http)
     private val fixes = AtomicInteger()
     private var fixResult = true
     private val sides = mutableListOf<ServerSide>()
+    private val channels = mutableListOf<CommandChannel>()
+    private lateinit var channel: CommandChannel
+    private var lastPendingQuery: RecordedRequest? = null
 
     private fun side() = ServerSide().also { sides += it }
 
-    private val channel = CommandChannel(http, { api }, { deviceId }, connectivity, scheduler, scope, acks).apply {
-        executor = CommandExecutor {
-            fixes.incrementAndGet()
-            fixResult
+    private fun newChannel(dir: File = tmp.root) =
+        CommandChannel(http, { api }, { deviceId }, connectivity, scheduler, scope, acks, DoneCommands(dir)).apply {
+            executor = CommandExecutor {
+                fixes.incrementAndGet()
+                fixResult
+            }
+            channels += this
         }
-    }
 
     @Before
     fun start() {
+        server.dispatcher = deviceApi
         server.start()
         api = server.url("/")
+        channel = newChannel()
     }
 
     @After
     fun stop() {
-        channel.stop()
+        channels.forEach { it.stop() }
         sides.flatMap { it.all }.forEach { runCatching { it.close(1001, null) } }
         scope.cancel()
         http.dispatcher.executorService.shutdown()
@@ -108,12 +158,18 @@ class CommandChannelTest {
     private fun command(id: Long, type: String = "REQUEST_LOCATION") =
         """{"id":$id,"type":"$type","status":"sent","created_at":1764000000000}"""
 
-    private fun connected(): Pair<ServerSide, WebSocket> {
-        val side = side()
-        server.enqueue(MockResponse().withWebSocketUpgrade(side))
-        channel.start()
+    private fun pending(vararg commands: String) =
+        MockResponse().setBody("""{"commands":[${commands.joinToString(",")}]}""")
+
+    private fun accept(): ServerSide = side().also { deviceApi.connections += MockResponse().withWebSocketUpgrade(it) }
+
+    private fun connected(target: CommandChannel = channel): Pair<ServerSide, WebSocket> {
+        val side = accept()
+        target.start()
         val socket = side.socket()
-        waitFor { channel.state == ChannelState.CONNECTED }
+        waitFor { target.state == ChannelState.CONNECTED }
+        // Every opened connection asks for its pending commands; wait for it so it cannot take a later answer.
+        lastPendingQuery = deviceApi.pendingRequests.poll(5, TimeUnit.SECONDS) ?: error("no pending query")
         return side to socket
     }
 
@@ -128,7 +184,7 @@ class CommandChannelTest {
     @Test
     fun `connects to the command route of this device`() {
         connected()
-        assertEquals("/ws/$deviceId", server.takeRequest().path)
+        assertEquals("/ws/$deviceId", deviceApi.wsRequests.poll(5, TimeUnit.SECONDS)!!.path)
     }
 
     @Test
@@ -176,23 +232,21 @@ class CommandChannelTest {
     @Test
     fun `after a drop it reconnects with growing waits, and an open connection resets them`() {
         val (_, socket) = connected()
-        server.takeRequest()
 
         socket.close(1001, null)
         waitFor { scheduler.pending() == 1 }
         assertEquals(ChannelState.DISCONNECTED, channel.state)
 
         // Two refused attempts: the waits double.
-        server.enqueue(MockResponse().setResponseCode(401))
+        deviceApi.connections += MockResponse().setResponseCode(401)
         scheduler.runNext()
         waitFor { scheduler.pending() == 1 }
-        server.enqueue(MockResponse().setResponseCode(503))
+        deviceApi.connections += MockResponse().setResponseCode(503)
         scheduler.runNext()
         waitFor { scheduler.pending() == 1 }
         assertEquals(listOf(2_000L, 4_000L, 8_000L), scheduler.waits)
 
-        val side = side()
-        server.enqueue(MockResponse().withWebSocketUpgrade(side))
+        val side = accept()
         scheduler.runNext()
         side.socket().close(1000, null)
         waitFor { scheduler.waits.size == 4 }
@@ -214,8 +268,7 @@ class CommandChannelTest {
         assertEquals(ChannelState.DISCONNECTED, channel.state)
         assertEquals(0, server.requestCount)
 
-        val side = side()
-        server.enqueue(MockResponse().withWebSocketUpgrade(side))
+        val side = accept()
         connectivity.comeBack()
 
         side.socket()
@@ -231,8 +284,7 @@ class CommandChannelTest {
         assertEquals(0, server.requestCount)
 
         api = server.url("/")
-        val side = side()
-        server.enqueue(MockResponse().withWebSocketUpgrade(side))
+        val side = accept()
         channel.connectNow()
 
         side.socket()
@@ -241,45 +293,35 @@ class CommandChannelTest {
 
     @Test
     fun `an ack whose connection dropped goes over HTTP`() {
+        val started = java.util.concurrent.CountDownLatch(1)
         val gate = java.util.concurrent.CountDownLatch(1)
         channel.executor = CommandExecutor {
+            started.countDown()
             gate.await(5, TimeUnit.SECONDS)
             true
         }
         val (_, socket) = connected()
-        server.takeRequest()
 
         socket.send(command(12))
-        Thread.sleep(200)
+        assertTrue(started.await(5, TimeUnit.SECONDS))
         socket.close(1001, null)
         waitFor { channel.state == ChannelState.DISCONNECTED }
-        server.enqueue(MockResponse().setBody("""{"id":12,"type":"REQUEST_LOCATION","status":"ok","created_at":1}"""))
         gate.countDown()
 
-        val ack = server.takeRequest(5, TimeUnit.SECONDS)!!
-        assertEquals("POST", ack.method)
-        assertEquals("/commands/$deviceId/ack", ack.path)
-        assertEquals("""{"id":12,"status":"ok"}""", ack.body.readUtf8())
+        assertEquals("""{"id":12,"status":"ok"}""", deviceApi.nextAck())
         waitFor { acks.unsentCount() == 0 }
     }
 
     @Test
     fun `an ack the server did not take is sent again when the connection opens`() {
-        val base = server.url("/")
-        server.enqueue(MockResponse().setResponseCode(503))
-        acks.send(base, deviceId, WireAck(13, "ok"))
-        server.takeRequest()
+        deviceApi.ackAnswers += MockResponse().setResponseCode(503)
+        acks.send(server.url("/"), deviceId, WireAck(13, "ok"))
+        assertEquals("""{"id":13,"status":"ok"}""", deviceApi.nextAck())
         assertEquals(1, acks.unsentCount())
 
-        val side = side()
-        server.enqueue(MockResponse().withWebSocketUpgrade(side))
-        server.enqueue(MockResponse().setBody("{}"))
-        channel.start()
-        side.socket()
+        connected()
 
-        assertEquals("/ws/$deviceId", server.takeRequest(5, TimeUnit.SECONDS)!!.path)
-        val again = server.takeRequest(5, TimeUnit.SECONDS)!!
-        assertEquals("/commands/$deviceId/ack", again.path)
+        assertEquals("""{"id":13,"status":"ok"}""", deviceApi.nextAck())
         waitFor { acks.unsentCount() == 0 }
     }
 
@@ -291,5 +333,78 @@ class CommandChannelTest {
         assertEquals(ChannelState.DISCONNECTED, channel.state)
         assertNull(side.nextMessage())
         assertEquals(0, scheduler.pending())
+    }
+
+    // #32: pending commands on reconnecting.
+
+    @Test
+    fun `on connecting, the pending commands are taken over HTTP, run and acked`() {
+        deviceApi.pendingAnswers += pending(command(20), command(21))
+
+        val (side, _) = connected()
+
+        assertEquals("/commands/$deviceId", lastPendingQuery!!.path)
+        assertEquals(
+            setOf("""{"id":20,"status":"ok"}""", """{"id":21,"status":"ok"}"""),
+            setOf(side.nextMessage(), side.nextMessage()),
+        )
+        assertEquals(2, fixes.get())
+    }
+
+    @Test
+    fun `a command given without network runs when the network comes back`() {
+        val (_, socket) = connected()
+        connectivity.lose()
+        socket.close(1001, null)
+        waitFor { channel.state == ChannelState.DISCONNECTED }
+
+        // Meanwhile the panel asks for a location: the command waits as pending on the server.
+        deviceApi.pendingAnswers += pending(command(22))
+        val side = accept()
+        connectivity.comeBack()
+
+        assertEquals("""{"id":22,"status":"ok"}""", side.nextMessage())
+        assertEquals(1, fixes.get())
+    }
+
+    @Test
+    fun `a command delivered twice runs once and is acked each time with the same status`() {
+        deviceApi.pendingAnswers += pending(command(23))
+        val (side, socket) = connected()
+        assertEquals("""{"id":23,"status":"ok"}""", side.nextMessage())
+
+        socket.send(command(23))
+
+        assertEquals("""{"id":23,"status":"ok"}""", side.nextMessage())
+        assertEquals(1, fixes.get())
+    }
+
+    @Test
+    fun `a command carried out before a restart is not run again`() {
+        fixResult = false
+        val (side, socket) = connected()
+        socket.send(command(24))
+        assertEquals("""{"id":24,"status":"error"}""", side.nextMessage())
+        channel.stop()
+
+        // A new process: a new channel over the same files.
+        fixResult = true
+        deviceApi.pendingAnswers += pending(command(24))
+        val (again, _) = connected(newChannel())
+
+        assertEquals("""{"id":24,"status":"error"}""", again.nextMessage())
+        assertEquals(1, fixes.get())
+    }
+
+    @Test
+    fun `a failed pending query leaves the connection open and runs nothing`() {
+        deviceApi.pendingAnswers += MockResponse().setResponseCode(500)
+
+        val (side, socket) = connected()
+
+        assertEquals(0, fixes.get())
+        socket.send(command(25))
+        assertEquals("""{"id":25,"status":"ok"}""", side.nextMessage())
+        assertEquals(ChannelState.CONNECTED, channel.state)
     }
 }
