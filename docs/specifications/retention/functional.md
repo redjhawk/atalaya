@@ -1,12 +1,14 @@
-# Retención de 24 horas de fixes y muestras
+# Retención de 7 días de fixes y muestras
 
-Origen: issue #18 (padre #2, sobre #13). Lo que se purga lo guarda `telemetry-batch`; lo que se ve en el panel lo
+Origen: issue #18 (padre #2, sobre #13); retención por defecto de 7 días (168 horas): issue #80 (padre #79, decisión
+Q7). Lo que se purga lo guarda `telemetry-batch`; lo que se ve en el panel lo
 describen `location-map` y `device-status`; los comandos, `command-queue` y `command-websocket`.
 
 ## Propósito
 
 El server guarda el mínimo dato de la persona que lleva el device. Los fixes y las muestras se borran solos cuando
-superan la **retención**, 24 horas por defecto. Lo que hace falta para gestionar el device (su alta, su último
+superan la **retención**, 7 días (168 horas) por defecto, de modo que el mapa deja ver el recorrido de
+la última semana. Lo que hace falta para gestionar el device (su alta, su último
 contacto y sus comandos) se conserva.
 
 ## Actores
@@ -19,7 +21,7 @@ contacto y sus comandos) se conserva.
 
 - Purga de los fixes y las muestras de todos los devices (también los revocados) que superan la retención.
 - Purga al arrancar, antes de atender peticiones, y después cada hora como máximo.
-- Retención configurable por variable de entorno, 24 horas por defecto.
+- Retención configurable por variable de entorno, 168 horas (7 días) por defecto.
 
 ## Exclusiones
 
@@ -36,7 +38,7 @@ contacto y sus comandos) se conserva.
 
 - **Edad** de un fix o una muestra: tiempo transcurrido entre su `ts` (el momento de la lectura en el device) y la
   hora actual del reloj del server. No cuenta el momento en que llegó al server: un fix tomado hace 30 horas y
-  reenviado ahora desde la cola offline ya supera una retención de 24 horas.
+  reenviado ahora desde la cola offline ya supera una retención de 24 horas (`ATALAYA_RETENTION_HOURS=24`).
 - Un fix o una muestra **supera la retención** cuando su edad es estrictamente mayor que la retención. Con edad
   exactamente igual a la retención se conserva.
 - Un fix o una muestra con `ts` posterior a la hora del server tiene edad negativa y se conserva hasta que su edad
@@ -51,7 +53,7 @@ contacto y sus comandos) se conserva.
 
 | Variable | Por defecto | Regla |
 | --- | --- | --- |
-| `ATALAYA_RETENTION_HOURS` | `24` | Entero en base 10, solo dígitos `0-9`, entre 1 y 87600 (10 años), ambos incluidos. |
+| `ATALAYA_RETENTION_HOURS` | `168` (7 días) | Entero en base 10, solo dígitos `0-9`, entre 1 y 87600 (10 años), ambos incluidos. |
 
 ## Requisitos
 
@@ -65,7 +67,8 @@ contacto y sus comandos) se conserva.
   verse en el panel.
 - **FR-RETENTION-004**: Mientras el server está en marcha, pasa como máximo una hora entre una purga y la siguiente.
   Por tanto, un fix o una muestra no se conserva más de la retención más una hora.
-- **FR-RETENTION-005**: Sin `ATALAYA_RETENTION_HOURS`, la retención es de 24 horas.
+- **FR-RETENTION-005**: Sin `ATALAYA_RETENTION_HOURS`, la retención es de 168 horas (7 días): un fix o una muestra
+  con `ts` de hace 6 días sigue en el panel tras la purga, y uno con `ts` de hace 8 días se borra.
 - **FR-RETENTION-006**: Con `ATALAYA_RETENTION_HOURS` a un entero `N` entre 1 y 87600, la retención es de `N` horas.
 - **FR-RETENTION-007**: Con `ATALAYA_RETENTION_HOURS` vacía, no numérica, decimal, con signo, con espacios, 0,
   negativa o mayor que 87600, el server no arranca: termina con error y un mensaje que nombra la variable y el valor
@@ -103,8 +106,8 @@ contacto y sus comandos) se conserva.
 
 Con el reloj del server controlado por la prueba:
 
-1. Con retención por defecto, un fix y una muestra con `ts` de hace 24 h y 1 min se borran en la purga, y un fix y
-   una muestra con `ts` de hace 23 h 59 min se conservan.
+1. Sin `ATALAYA_RETENTION_HOURS`, un fix y una muestra con `ts` de hace 169 h se borran en la purga, y un fix y una
+   muestra con `ts` de hace 167 h se conservan. Con `ts` de hace 6 días se conservan; de hace 8 días, se borran.
 2. Un fix y una muestra con edad exactamente igual a la retención se conservan; con `ts` posterior a la hora del
    server, también.
 3. Tras una purga que borra todos los fixes y muestras de un device, su alta, su último contacto y sus comandos
@@ -114,10 +117,13 @@ Con el reloj del server controlado por la prueba:
 5. Con fixes y muestras que superan la retención en la base de datos, al arrancar el server la primera petición al
    panel (fixes por rango, último fix recibido y estado del device) ya no los devuelve.
 6. Con `ATALAYA_RETENTION_HOURS=2`, un fix con edad de 2 h 1 min se borra y uno con edad de 1 h 59 min se conserva.
+   Con `ATALAYA_RETENTION_HOURS=24`, un fix y una muestra con edad de 24 h 1 min se borran y con 23 h 59 min se
+   conservan, igual que con la retención por defecto anterior.
 7. Con `ATALAYA_RETENTION_HOURS` a `0`, `-1`, `+5`, `1.5`, `abc`, ` 5`, `87601` o vacía, el server termina con error
    nombrando la variable y sin abrir ningún listener; con `87600` arranca.
 8. La purga se aplica a todos los devices, también a uno revocado: un fix antiguo de cada uno de dos devices se borra.
 9. Si la purga falla, el server sigue respondiendo a `GET /healthz` y escribe en su salida de errores que la purga
    falló.
 10. Ninguno de los dos listeners tiene una ruta nueva.
-11. `server/README.md` describe `ATALAYA_RETENTION_HOURS`, qué se borra y cuándo corre la purga.
+11. `server/README.md` describe `ATALAYA_RETENTION_HOURS` con valor por defecto `168` (7 días), qué se borra y cuándo
+    corre la purga, y no dice en ningún sitio que la retención por defecto sea de 24 horas.

@@ -1,34 +1,29 @@
-# Technical specification: 24-hour retention of fixes and samples
+# Technical specification: retention of fixes and samples (7 days by default)
 
-Functional specification: `functional.md` (this folder). Origin: issue #18 (parent #2, on top of #13). Use cases:
-`docs/use-cases/retention/`. Test cases:
-`docs/changes/2026-11-28-1828-issue-18-server-retencion-de-24-horas/testcases.md`. Decisions: ADR 0003 (device
-identity by fingerprint header on the device listener only); this change touches no identity code.
+Functional specification: `functional.md` (this folder). Origin: issue #18 (parent #2, on top of #13); default raised
+from 24 h to 168 h (7 days) by issue #80 (parent #79, decision Q7). Use cases: `docs/use-cases/retention/`. Test
+cases: `docs/changes/2026-11-28-1828-issue-18-server-retencion-de-24-horas/testcases.md`, extended and partly
+redefined by `docs/changes/2026-12-02-1834-issue-80-79-server-retencion-de-7-dias-por-defec/testcases.md`. Decisions:
+ADR 0003 (device identity by fingerprint header on the device listener only); this feature touches no identity code.
 
-## Prerequisite: the branch is on current `main`
+## Change of #80
 
-`ai-dev/issue-18` forked from `main` before #13–#17 merged; its `server/` still has only `/healthz`. This document is
-written against `origin/main` at `a974667` (telemetry batch #13, map #14, status #15, command queue #16, command
-WebSocket #17). The code stages build on that code: `server/src/{cli,commands,command_connection,devices,identity,
-locations,status,telemetry}.rs`, the five migrations up to `20261129200000_samples_by_device_ts.sql`, and the
-helpers of `server/tests/common/mod.rs` (`Db`, `Cli`, `ServerProcess`, `RunningServer`, `HeldPorts`, `post`,
-`reply`, `refresh`, `query`, `ack`, `post_batch_over_tcp`, `seed_command`, `DEADLINE`, `hex64`, `FP_A`, `FP_B`).
-If, when the tests stage starts, `server/src/telemetry.rs` or `server/src/status.rs` is missing, the stage writes
-`blocked.md` naming the missing rebase (manual follow-up 1).
+Only the value used when `ATALAYA_RETENTION_HOURS` is unset changes: `24 h` → `168 h`. Validation, the age rule, the
+purge (startup, hourly, `BEGIN IMMEDIATE`), the clock and every route stay as #18 built them. The code change is one
+constant in `server/src/config.rs`; the rest is tests and documentation.
 
-## Tiers
-
-| Tier | Change |
+| Tier | Change in #80 |
 | --- | --- |
-| Server, background task | New: purge at startup inside `Server::run`, before either listener serves, then at most every hour. |
-| Server persistence (SQLite) | `DELETE` on `fixes` and `samples` by `ts`. No new table, column or index; no migration. |
-| Server configuration | New `ATALAYA_RETENTION_HOURS`, read by `Config::from_lookup`; hidden from the enrolment CLI. |
-| Server HTTP, device API and panel | Not affected: no route added or changed (FR-RETENTION-009). Readers already see only what is stored. |
-| Server static files (`server/static/`) | Not affected: the map and the status block draw what the queries return. |
-| Locator app (`apps/locator/`) | Not affected: the batch format and its acknowledgement do not change. |
+| Server configuration | Default retention 168 h (TS-RETENTION-004). |
+| Server, background task | Not affected: purge schedule and code unchanged. |
+| Server persistence (SQLite) | Not affected: no migration; the same `DELETE … WHERE ts < ?` with a later cutoff deletes less. |
+| Server HTTP, device API and panel | Not affected: no route added or changed; readers return what is stored. |
+| Server static files (`server/static/`) | Not affected: the map draws the range it asks for; more rows may be stored. |
+| Server README | Default `168` (7 days) in the variable table and the retention section (TS-RETENTION-009). |
+| Locator app (`apps/locator/`) | Not affected: its offline queue keeps its own 24 h drop (`locator-offline-queue`), unrelated. |
 | Agent (`agent/`) | Not affected. |
 
-No new dependency: `tokio` already has `sync` and `time`; `sqlx` already has `sqlite`.
+No new dependency.
 
 ## Technical requirements
 
@@ -37,190 +32,135 @@ No new dependency: `tokio` already has `sync` and `time`; `sqlx` already has `sq
 | TS-RETENTION-001 | `retention::purge(pool, now_ms, retention)` deletes, in one `BEGIN IMMEDIATE` transaction, every row of `fixes` and of `samples` with `ts < now_ms − retention_ms` (all devices, revoked included), and nothing else. | 001, 002 |
 | TS-RETENTION-002 | `Server::run` runs one purge with the server clock and awaits it before starting either `axum::serve`. | 003, 008 |
 | TS-RETENTION-003 | `Server::run` spawns a periodic task: after a purge whose clock value was `t`, the next one runs when the clock reaches `t + 1 h`. It stops at shutdown, before the pool closes. | 004 |
-| TS-RETENTION-004 | `Config` gains `retention: Duration`; `ATALAYA_RETENTION_HOURS` unset → 24 h; otherwise one or more ASCII digits, parsed as `u32`, in `1..=87600`, else `ConfigError::InvalidRetention { value }`. | 005, 006, 007 |
+| TS-RETENTION-004 | `Config` has `retention: Duration`; `ATALAYA_RETENTION_HOURS` unset → **168 h** (`Duration::from_secs(168 * 3600)`, #80); otherwise one or more ASCII digits, parsed as `u32`, in `1..=87600`, else `ConfigError::InvalidRetention { value }`. | 005, 006, 007 |
 | TS-RETENTION-005 | `main.rs` reads the configuration of the device commands with `ATALAYA_RETENTION_HOURS` hidden, so the CLI neither validates nor uses it, and never purges. | 007 |
 | TS-RETENTION-006 | A failed purge writes one stderr line `atalaya-server: retention purge failed: <sqlx error>` and changes nothing; the server keeps serving and the periodic task keeps its schedule. | 008 |
 | TS-RETENTION-007 | A `Clock` value is the purge's only time source; `Clock::manual` lets a test set and advance it, and wakes the periodic task. `Server::purges()` reports each finished purge. | 011 |
 | TS-RETENTION-008 | `device_router`, `panel_router` and `routers` never purge; the route tables of `lib.rs` are unchanged. | 009 |
-| TS-RETENTION-009 | `server/README.md` documents the variable, the age rule, what is deleted and kept, and when the purge runs; idempotency text says ids are known only while their row is not purged. | 010 |
+| TS-RETENTION-009 | `server/README.md` documents the variable with default `168` (7 days) and range `1`–`87600`, the age rule, what is deleted and kept, and when the purge runs; it says nowhere that the default is 24 hours; idempotency text says ids are known only while their row is not purged. | 010 |
 
 ## Interfaces
 
-### New module `server/src/retention.rs` (`pub mod retention;` in `lib.rs`)
+### `server/src/retention.rs` (unchanged by #80)
 
 ```rust
-/// Longest time between two purges while the server runs.
 pub const PURGE_INTERVAL: Duration = Duration::from_secs(3600);
-
-/// Rows deleted by one purge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Purged { pub fixes: u64, pub samples: u64 }
-
-/// Deletes the fixes and samples whose age at `now_ms` is strictly greater
-/// than `retention`. The age counts from each row's `ts` (device clock).
 pub async fn purge(pool: &SqlitePool, now_ms: i64, retention: Duration) -> Result<Purged, sqlx::Error>;
-
-/// Time source of the purge. Cheap to clone; clones share the same time.
 #[derive(Clone)]
-pub struct Clock(/* enum: System | Manual(Arc<watch::Sender<i64>>) */);
-
+pub struct Clock(/* System | Manual(Arc<watch::Sender<i64>>) */);
 impl Clock {
-    pub fn system() -> Self;               // reads SystemTime, sleeps with tokio::time
-    pub fn manual(now_ms: i64) -> Self;    // starts at now_ms, moves only when told
+    pub fn system() -> Self;
+    pub fn manual(now_ms: i64) -> Self;
     pub fn now_ms(&self) -> i64;
-    pub fn set(&self, now_ms: i64);        // manual only; panics on a system clock
-    pub fn advance(&self, by: Duration);   // manual only; panics on a system clock
-    /// Completes once the clock reads at least `deadline_ms`.
+    pub fn set(&self, now_ms: i64);
+    pub fn advance(&self, by: Duration);
     pub async fn sleep_until(&self, deadline_ms: i64);
 }
 ```
 
-- `purge` computes `cutoff = now_ms.saturating_sub(retention_ms)` with `retention_ms = i64::try_from(
-  retention.as_millis()).unwrap_or(i64::MAX)` and runs `DELETE FROM fixes WHERE ts < ?` then
-  `DELETE FROM samples WHERE ts < ?` in one `pool.begin_with("BEGIN IMMEDIATE")` transaction, then commits. `ts <
-  cutoff` is `now − ts > retention`: equal age is kept, a future `ts` has negative age and is kept (FR-RETENTION-001
-  rules). Either both deletes commit or neither does.
-- No other table is written: `devices` (enrolment, `last_contact`) and `commands` are untouched (FR-RETENTION-002).
-  `commands` has no foreign key to `fixes` or `samples`, so no cascade exists.
-- System clock: `now_ms` is the same computation as `identity::now_ms` (move it into `retention` or call it);
-  `sleep_until` sleeps `max(deadline − now, 0)` ms with `tokio::time::sleep`.
-- Manual clock: holds a `tokio::sync::watch::Sender<i64>`. `set`/`advance` use `send_replace` (works with no
-  receiver). `sleep_until` subscribes and `wait_for(|t| *t >= deadline_ms)`. `advance` saturates.
-- `identity::now_ms` stays the time of `received_at`, `last_contact` and `created_at`: the retention does not change
-  reception times. Tests that need a reception time read it through the panel (`GET /status`) as today.
+- `cutoff = now_ms.saturating_sub(retention_ms)`; `DELETE FROM fixes WHERE ts < ?` then `DELETE FROM samples WHERE ts
+  < ?` in one transaction. `ts < cutoff` is `now − ts > retention`: equal age is kept, a future `ts` is kept.
+- `devices` and `commands` are never written by the purge.
 
-### `server/src/config.rs`
+### `server/src/config.rs` (#80)
 
-- `pub const RETENTION_HOURS: &str = "ATALAYA_RETENTION_HOURS";`
-- `Config { …, pub retention: Duration }`; `Duration` keeps `Clone, PartialEq, Eq, Debug`.
-- `ConfigError::InvalidRetention { value: String }`, displayed as
-  `ATALAYA_RETENTION_HOURS must be a whole number of hours from 1 to 87600, got "<value>"` (`{value:?}`, so an empty
-  or spaced value is visible).
-- Parsing: `None` → `Duration::from_secs(24 * 3600)`. `Some(v)`: reject unless `!v.is_empty() &&
-  v.bytes().all(|b| b.is_ascii_digit())` (this refuses `+5`, `-1`, `1.5`, ` 5`, `5 `, `abc`, empty — `str::parse`
-  alone would accept `+5`); then `v.parse::<u32>()` (overflow → error); then `1..=87600` → `Duration::from_secs(h *
-  3600)`. Checked after the existing variables, so their errors keep precedence.
+- In `fn retention`, the `None` branch returns `Duration::from_secs(DEFAULT_RETENTION_HOURS * 3600)` with a new
+  `const DEFAULT_RETENTION_HOURS: u64 = 168;` next to `MAX_RETENTION_HOURS`, documented as "seven days". No other line
+  of the parser changes: `Some(v)` keeps the digit check, `u32` parse and `1..=87600` range, and the error text stays
+  `ATALAYA_RETENTION_HOURS must be a whole number of hours from 1 to 87600, got "<value>"`.
+- The `Config::retention` doc comment does not name a default; it needs no change.
 
-### `server/src/lib.rs`
+### `server/src/lib.rs`, `server/src/main.rs`
 
-- `Server` gains `retention: Duration` (from `config.retention` in `bind`), `clock: Clock` (`Clock::system()` in
-  `bind`) and `purges: watch::Sender<u64>` (count of finished purges, failed ones included).
-- `pub fn with_clock(self, clock: Clock) -> Self` replaces the clock; used by tests only.
-- `pub fn purges(&self) -> watch::Receiver<u64>`: a test takes it before `run`, then awaits
-  `wait_for(|n| *n >= k)` to know that the k-th purge finished. This avoids sleeping on real time.
-- `run(self, shutdown)`:
-  1. `let started = clock.now_ms(); purge_once(&pool, started, retention, &purges).await;` — before both
-     `serve` calls. Connections arriving meanwhile wait in the listen backlog: the listeners are bound in `bind` but
-     `accept` starts only in `serve` (FR-RETENTION-003, purge before the first request). The startup purge counts as
-     purge 1.
-  2. Spawn the periodic task with `stopped.clone()`:
-     ```text
-     let mut last = started;
-     loop {
-         select! {
-             _ = stopped.changed() => break,
-             _ = clock.sleep_until(last + PURGE_INTERVAL_MS) => {}
-         }
-         let now = clock.now_ms();
-         purge_once(&pool, now, retention, &purges).await;
-         last = now;
-     }
-     ```
-     The deadline comes from the previous purge's clock value, not from when the task resumes, so a test that
-     advances the manual clock before the task reaches `sleep_until` still triggers the purge.
-  3. After `try_join!(device, panel)` and `connections.close_all()`, await the task's `JoinHandle` (it ends on the
-     dropped `stop`), then `pool.close()`.
-- `purge_once` calls `retention::purge`; on `Err(e)` writes `eprintln!("atalaya-server: retention purge failed:
-  {e}")`; in both cases `purges.send_modify(|n| *n += 1)`. Success writes nothing (TC-005: no error output).
-- `device_router`, `panel_router`, `routers` and the route tables do not change (TS-RETENTION-008).
-
-### `server/src/main.rs`
-
-- `serve()` unchanged: `Config::from_env()?` fails on an invalid retention before `Server::bind`, so no listener is
-  opened and the process exits `1` with `atalaya-server: ATALAYA_RETENTION_HOURS must be … got "0"`.
-- `device()` reads `Config::from_lookup(|name| if name == config::RETENTION_HOURS { None } else {
-  std::env::var(name).ok() })`; `cli::run` does not change and never calls `purge`.
+Unchanged by #80. `Server::bind` takes `config.retention`; `run` purges at startup, then every hour on the clock;
+`with_clock` and `purges` serve the tests; device commands read the configuration with the variable hidden.
 
 ## Data flow
 
-Startup: env → `Config` (retention) → `Server::bind` (open + migrate, bind both) → `run`: purge(clock now) → serve
-both → hourly: sleep until `last + 1 h` on the clock → purge(now). Panel reads (`/locations`, `/locations/latest`,
-`/status`) and device writes (`/telemetry`) are unchanged; a purged row is simply absent. A resent client id whose
-row was purged is inserted again by `ON CONFLICT (device_id, client_id) DO NOTHING` (no conflict left), as
-FR-RETENTION rules require; the next purge deletes it again if still older than the retention.
+Startup: env → `Config` (retention, now 168 h when unset) → `Server::bind` → `run`: purge(clock now) → serve both →
+hourly purge. Panel reads and device writes are unchanged. With the new default, a fix with `ts` up to 168 h old
+stays visible in `GET /locations/{device}?from=&to=` and the map.
 
 ## Concurrency
 
-- `BEGIN IMMEDIATE` takes the write lock first; a concurrent `POST /telemetry` or CLI write waits on the existing
-  5 s busy timeout, and vice versa. A purge that cannot get the lock fails with `database is locked`, is logged, and
-  the next purge retries (FR-RETENTION-008).
-- Only one task purges (startup purge finishes before the periodic task is spawned). No shared mutable state besides
-  the watch channels.
-- Shutdown: the periodic task observes the dropped `stop` sender; a purge in flight completes (or fails) before the
-  task ends, and the pool closes after the task is joined.
+Unchanged: `BEGIN IMMEDIATE` and the 5 s busy timeout serialise the purge with `POST /telemetry` and CLI writes; one
+task purges; the periodic task ends at shutdown before the pool closes. A larger retention keeps more rows, so each
+purge scans larger tables; at one device that is a few thousand rows per day, well within a full scan.
 
 ## Persistence and migrations
 
-No migration. Deletes use a full scan of `fixes`/`samples` filtered by `ts` (the existing indexes start with
-`device_id`); at one device and ≤ 24 h of data the tables stay small, so an index is not worth a schema change.
-
-Data deletion is the purpose of this change and is not reversible: on first start after the merge, every fix and
-sample older than 24 h (or the configured retention) is deleted. Rollback of the code is reverting the commit; the
-deleted rows can only come back from a backup of the database file. Data at risk: all location history and samples
-older than the retention. An operator who wants to keep history must back up `ATALAYA_DATABASE_PATH` before
-deploying, or start with a large `ATALAYA_RETENTION_HOURS`. Because it deletes data, the factory leaves the merge to
-a human.
+No migration, no schema change. The change deletes less data than before, never more: on first start after the
+deploy, rows between 24 h and 168 h old are no longer deleted. Rows already purged under the 24 h default do not come
+back. Rollback is reverting the commit; after a rollback the next purge deletes everything older than 24 h again
+(data at risk only on rollback: the rows between 24 h and 168 h old). An operator who set
+`ATALAYA_RETENTION_HOURS` explicitly sees no change.
 
 ## Errors
+
+Unchanged.
 
 | Situation | Behaviour |
 | --- | --- |
 | Invalid `ATALAYA_RETENTION_HOURS` on `serve` | `ConfigError::InvalidRetention`; exit 1; no database opened, no listener. |
 | Invalid value on a device command | Ignored (hidden from the lookup). |
-| Purge fails (lock, trigger, I/O) | Transaction rolled back; one stderr line with the sqlx error text; serving continues; retried at the next tick. |
+| Purge fails (lock, trigger, I/O) | Transaction rolled back; one stderr line; serving continues; retried at the next tick. |
 | Clock before 1970 / overflow | `saturating_sub`/`saturating_add`; never panics. |
 
 ## Compatibility
 
-- Panel and device API responses keep their shapes. The only visible change is fewer rows.
-- `Config` gains a public field: in-repo struct literals of `Config` (if any in tests) must add `retention`; tests
-  build it through `from_lookup`, which needs no change.
-- `Server::bind`/`run` keep their signatures; `with_clock` and `purges` are additive.
+- API responses keep their shapes; the panel may now return up to 7 days of fixes for a range that asks for them.
+- A deployment that relies on the 24 h default and wants to keep it must set `ATALAYA_RETENTION_HOURS=24`.
+- `Config` keeps its fields; `Config::from_lookup` keeps its signature.
 
-## Files to change
+## Files to change (#80)
 
 | File | Change |
 | --- | --- |
-| `server/src/retention.rs` | New: `purge`, `Purged`, `Clock`, `PURGE_INTERVAL`. |
-| `server/src/lib.rs` | `pub mod retention;`, `Server` fields, `with_clock`, `purges`, startup purge and periodic task in `run`. |
-| `server/src/config.rs` | `RETENTION_HOURS`, `Config::retention`, `ConfigError::InvalidRetention`, parsing. |
-| `server/src/main.rs` | Device commands read the configuration with the retention variable hidden. |
-| `server/src/identity.rs` | Only if `now_ms` moves to `retention` (keep `pub(crate)` re-use). |
-| `server/README.md` | Retention section, variable row, idempotency sentence (TS-RETENTION-009). |
-| `server/tests/common/mod.rs` | Helpers: `RunningServer::start_with(database, lookup, clock)` returning also the `purges` receiver; a `Cli::start_server` variant that keeps all stderr lines; `DELETE_FAULT` trigger (`CREATE TRIGGER fail_purge BEFORE DELETE ON fixes BEGIN SELECT RAISE(ABORT, 'purge fault'); END;`) with install/remove; time constants `T`, `H`, `M`. |
+| `server/src/config.rs` | `DEFAULT_RETENTION_HOURS = 168`; the unset branch uses it. |
+| `server/README.md` | Variable row: default `168` (7 days). Retention section: say the default is 7 days (168 hours). No `24` as default anywhere (TS-RETENTION-009). |
+| `server/tests/config.rs` | TC-010 redefined: rename `tc_010_retention_defaults_to_24_hours` and expect 604800 s. |
+| `server/tests/retention.rs` | TC-001, TC-002 redefined; TC-021, TC-022 new; TC-003, TC-004, TC-019 pinned to `ATALAYA_RETENTION_HOURS=24`. |
+| `server/tests/retention_server.rs` | TC-006, TC-007, TC-008, TC-017 pinned to `ATALAYA_RETENTION_HOURS=24` through the `vars` of `RunningServer::start_with`. |
+| `server/tests/retention_binary.rs` | TC-009 redefined (169 h and 72 h, range over 10 days and over the UTC day of `now − 72h`); TC-016 pinned to `24` through `Cli::env`. |
+| `server/tests/retention_readme.rs` | TC-020 redefined: requires `168` and `87600`; refuses a variable row with default `24` and a sentence saying the default retention is 24 hours. |
+
+No change to `server/tests/common/mod.rs` is required: `config(vars)` in `retention.rs`, `RunningServer::start_with
+(…, vars, …)` and `Cli::env` already carry the pin. Time literals not yet defined in a test file (`T − 240h`,
+`T − 192h`, `T − 169h`, `T − 168h`, `T − 167h`, `T − 144h`, `T − 24h1m`, `T − 23h59m`, `T + 2h`, `T + 48h`,
+`T + 170h1m`) are declared as `const` in the file that uses them, with the values of the #80 test cases, or computed
+from `T`, `H` and `M` of `common`.
 
 ## Tests
 
 | TC | File | Level / how |
 | --- | --- | --- |
-| TC-001, TC-002, TC-003, TC-004, TC-005, TC-012, TC-019 | `server/tests/retention.rs` | In process: `Db::migrated`, CLI enrolment, `post` to `device_router`, `retention::purge(&pool, T, config.retention)` with `config` from `Config::from_lookup`; reads only through `panel_router` and `device_router`. |
-| TC-018 | `server/tests/retention.rs` | In process, both routers, `GET`/`POST`/`DELETE` on the four paths → 404. |
-| TC-006, TC-007, TC-008, TC-017 | `server/tests/retention_server.rs` | In process: `Server::bind(..).with_clock(Clock::manual(T))`, `purges()` receiver awaited with `common::DEADLINE` as a bound only; requests over TCP. TC-008 seeds the file with a first `RunningServer`, stops it, then starts the clocked one. TC-017 installs `DELETE_FAULT` through `Db::execute`. |
-| TC-009, TC-014, TC-015, TC-016 | `server/tests/retention_binary.rs` | The `atalaya-server` binary via `Cli` (`HeldPorts`, `start_server`, `env`), real clock with `ts` relative to `common::now_ms()`; post-run reads through an in-process `panel_router`. |
-| TC-010, TC-011, TC-013 | `server/tests/config.rs` (existing) | Unit: `Config::from_lookup`, compare `config.retention` and `ConfigError` display. |
-| TC-020 | — | Review of `server/README.md`; no test code. |
+| TC-001, TC-002, TC-021 | `server/tests/retention.rs` | In process: `config(&[])` (no variable), `post` to `device_router`, `retention::purge(&db.pool, now, config.retention)`; reads through `panel_router` only. TC-021 enrols `dev-2` as well. |
+| TC-022 | `server/tests/retention.rs` | As above with `config(&[("ATALAYA_RETENTION_HOURS", "24")])`. |
+| TC-003, TC-004, TC-019 | `server/tests/retention.rs` | Unchanged from #18 except the purge uses `config(&[("ATALAYA_RETENTION_HOURS", "24")])`. |
+| TC-005, TC-012, TC-018 | `server/tests/retention.rs` | Unchanged. |
+| TC-006, TC-007, TC-008, TC-017 | `server/tests/retention_server.rs` | Unchanged except `RunningServer::start_with(&db.path, &[("ATALAYA_RETENTION_HOURS", "24")], clock)`. |
+| TC-009 | `server/tests/retention_binary.rs` | The binary via `Cli`, real clock: first flow without the variable, ages `[169, 72]` through `send_then_restart`; range over `[now − 240h, now + 1h)` → `[now − 72h]`; range over the UTC day containing `now − 72h` (`day_start = (now − 72h) − (now − 72h).rem_euclid(24h)`, `[day_start, day_start + 24h)`) → the one fix with `lat`, `lon`, `ts` as sent; status sample `ts = now − 72h`. Second flow (`2` h, ages `[3, 1]`) unchanged. |
+| TC-016 | `server/tests/retention_binary.rs` | Unchanged except `cli.env("ATALAYA_RETENTION_HOURS", "24")`. |
+| TC-014, TC-015 | `server/tests/retention_binary.rs` | Unchanged. |
+| TC-010 | `server/tests/config.rs` | Unit: `Config::from_lookup(lookup(&[]))`, `retention == Duration::from_secs(604_800)`. |
+| TC-011, TC-013 | `server/tests/config.rs` | Unchanged. |
+| TC-020 | `server/tests/retention_readme.rs` | Reads `server/README.md`: contains `ATALAYA_RETENTION_HOURS`, `168` and `87600`; the table line starting with `` | `ATALAYA_RETENTION_HOURS` `` does not contain `` `24` ``; the lower-cased text contains no `24 hours` / `24-hour` default wording; it does not contain `forever`. |
 
-TC-016 note: the fault must exist before the binary starts and must not break migrations; a `BEFORE DELETE` trigger
-on `fixes` is inert for `sqlx::migrate` and for inserts.
+`range_over_tcp` in `retention_binary.rs` reads a 48 h window today; TC-009 needs a `from`/`to` argument (or a second
+helper) for the 10-day and the calendar-day windows. Feature path (`feature-path.md`): covered by TC-009's
+calendar-day query on the running binary.
 
 ## Refactoring
 
-None beyond the optional move of `now_ms` into the clock (reason: one time source for the purge; scope: one function;
-risk: none, same computation).
+Name the default as `DEFAULT_RETENTION_HOURS` instead of the inline `24 * 3600`. Reason: the value is now a product
+decision (Q7 of #79) and the constant names it. Scope: one constant in `config.rs`. Risk: none.
 
 ## Manual follow-ups
 
-1. Update `ai-dev/issue-18` with current `main` (`a974667` or later) before the tests stage; the code stages cannot
-   change the branch base.
-2. Deployment: back up the production database before the first start with this change (see Persistence); human
-   merge required because it deletes data.
+1. `docs/OPERATIONS.md` (outside the code stages' paths): decision rule 2 of #80 asks it to say 7 days. It does not
+   mention the server retention today; add to section 4 or section 3 one sentence such as "El server conserva los
+   fixes y las muestras 7 días (168 h, `ATALAYA_RETENTION_HOURS`); lo anterior se purga al arrancar y cada hora."
+2. Deployment (out of scope of #80): the owner decides whether the T310 keeps the new default or sets
+   `ATALAYA_RETENTION_HOURS`. History purged under the old 24 h default is not recovered.

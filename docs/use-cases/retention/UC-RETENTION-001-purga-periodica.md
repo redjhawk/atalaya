@@ -9,7 +9,8 @@ Especificación: `docs/specifications/retention/functional.md`.
 
 ## Precondiciones
 
-- El server está en marcha con una retención válida (24 horas por defecto o el valor de `ATALAYA_RETENTION_HOURS`).
+- El server está en marcha con una retención válida (168 horas, 7 días, por defecto o el valor de
+  `ATALAYA_RETENTION_HOURS`).
 - La base de datos guarda fixes y muestras de uno o varios devices, revocados o no, con `ts` diversos.
 
 ## Flujo principal

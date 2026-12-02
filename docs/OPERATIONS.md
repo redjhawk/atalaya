@@ -159,6 +159,10 @@ certificado.
 La raíz `https://<host-panel>/` es el listado de devices: cada uno abre su mapa, `/map/<device-id>`, y el mapa vuelve
 al listado con «← Devices». Desde el T310: `curl -s http://127.0.0.1:8081/devices`.
 
+El mapa muestra los días que el servidor conserva: fixes y muestras se guardan **7 días** por defecto y luego se
+purgan (`ATALAYA_RETENTION_HOURS`, de `1` a `87600` horas, en la configuración del T310). Haz copia de la base de datos
+antes de bajarla: lo purgado no se recupera.
+
 ## 4. Cuándo envía el móvil
 
 Hoy **solo bajo demanda**: no hay envío periódico ni rastreo continuo (fase 1, #1). El servicio queda en reposo

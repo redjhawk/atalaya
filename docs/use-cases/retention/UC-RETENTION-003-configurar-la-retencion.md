@@ -9,8 +9,8 @@ Especificación: `docs/specifications/retention/functional.md`.
 ## Precondiciones
 
 - El server está parado.
-- El operador consulta `server/README.md`, que documenta `ATALAYA_RETENTION_HOURS` (por defecto `24`, entero de 1 a
-  87600), que la edad se cuenta desde el `ts` de cada fix y cada muestra, qué se borra y qué no, y cuándo corre la
+- El operador consulta `server/README.md`, que documenta `ATALAYA_RETENTION_HOURS` (por defecto `168`, 7 días; entero
+  de 1 a 87600), que la edad se cuenta desde el `ts` de cada fix y cada muestra, qué se borra y qué no, y cuándo corre la
   purga.
 
 ## Flujo principal
@@ -19,12 +19,15 @@ Especificación: `docs/specifications/retention/functional.md`.
 2. El operador arranca el server.
 3. El server toma una retención de `N` horas y arranca con la purga del arranque (UC-RETENTION-002).
 4. Las purgas borran los fixes y las muestras con edad estrictamente mayor que `N` horas (p. ej. con `N = 2`, uno de
-   2 h 1 min se borra y uno de 1 h 59 min se conserva).
+   2 h 1 min se borra y uno de 1 h 59 min se conserva; con `N = 24`, como la retención por defecto anterior, uno de
+   24 h 1 min se borra y uno de 23 h 59 min se conserva).
 
 ## Flujos alternativos
 
 - **A1. Sin variable**: en el paso 1 el operador no define `ATALAYA_RETENTION_HOURS`. En el paso 3 la retención es de
-  24 horas.
+  168 horas (7 días). En el paso 4 un fix o una muestra con `ts` de hace 167 h, de hace 3 días o de hace 6 días se
+  conserva, y la persona del panel lo ve en el mapa al consultar los fixes de ese día; uno con `ts` de hace 169 h o de
+  hace 8 días se borra.
 - **A2. Límite superior**: con `ATALAYA_RETENTION_HOURS=87600` el server arranca con una retención de 87600 horas.
 - **A3. Comandos de alta**: el operador ejecuta `device add`, `set-fingerprint` o `revoke`. Estos comandos no leen
   `ATALAYA_RETENTION_HOURS` ni hacen purga, sea cual sea su valor.

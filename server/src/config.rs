@@ -116,7 +116,7 @@ const MAX_RETENTION_HOURS: u32 = 87_600;
 
 fn retention(lookup: &impl Fn(&str) -> Option<String>) -> Result<Duration, ConfigError> {
     let Some(value) = lookup(RETENTION_HOURS) else {
-        return Ok(Duration::from_secs(24 * 3600));
+        return Ok(Duration::from_secs(168 * 3600));
     };
     // `str::parse` alone would accept a leading `+`.
     let hours = Some(&value)

@@ -11,7 +11,7 @@ Especificación: `docs/specifications/retention/functional.md`; el envío del lo
 
 - El server está en marcha con una retención válida.
 - El device tiene en su cola offline un fix o una muestra cuya edad (hora del server menos `ts`) ya supera la
-  retención (p. ej. un fix tomado hace 30 horas con retención de 24).
+  retención (p. ej. un fix tomado hace 30 horas con `ATALAYA_RETENTION_HOURS=24`).
 
 ## Flujo principal
 
