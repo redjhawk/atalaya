@@ -47,18 +47,15 @@ su -c pm grant com.jorge.locator android.permission.ACCESS_BACKGROUND_LOCATION
 su -c pm grant com.jorge.locator android.permission.POST_NOTIFICATIONS
 ```
 
-Fix them by policy, so they cannot be changed in Android settings:
+**They cannot be fixed by policy from the shell.** On the reference device (SM-G525F),
+`pm set-permission-flags … policy-fixed` fails with "specified flag policy-fixed is not one of [review-required,
+revoked-compat, revoke-when-requested, user-fixed, user-set]". Only a device owner can set that flag, through
+`DevicePolicyManager`. Instead, the agent checks the four permissions on each watchdog cycle, every 5 min by default,
+and grants any revoked one again (`agent/README.md`). A permission revoked in Android settings therefore comes back
+within one cycle.
 
-```sh
-su -c pm set-permission-flags com.jorge.locator android.permission.ACCESS_FINE_LOCATION policy-fixed
-su -c pm set-permission-flags com.jorge.locator android.permission.ACCESS_COARSE_LOCATION policy-fixed
-su -c pm set-permission-flags com.jorge.locator android.permission.ACCESS_BACKGROUND_LOCATION policy-fixed
-su -c pm set-permission-flags com.jorge.locator android.permission.POST_NOTIFICATIONS policy-fixed
-```
-
-Check: `su -c dumpsys package com.jorge.locator`; the runtime permissions section shows `granted=true` and
-`POLICY_FIXED` in the flags of each one. To revoke one for testing, clear the flag first:
-`su -c pm clear-permission-flags com.jorge.locator <PERMISSION> policy-fixed`, then
+Check: `su -c dumpsys package com.jorge.locator`; the runtime permissions section shows `granted=true` for each one. To
+revoke one for testing, stop the agent's watchdog first (see `agent/README.md`), then run
 `su -c pm revoke com.jorge.locator <PERMISSION>`.
 
 ## One-shot fix
@@ -249,8 +246,8 @@ Offline queue:
 
 Location service:
 
-18. On a fresh install, run the grant, policy-fix and check commands: the check shows the four permissions granted and
-    `POLICY_FIXED`; their toggles in Android settings cannot be changed.
+18. On a fresh install, run the grant and check commands: the check shows the four permissions granted. With the agent
+    installed, revoke one in Android settings: it is granted again within one watchdog cycle.
 19. Run the start command: the notification is silent, in the foreground, shows «Obteniendo la ubicación» then
     «Atalaya activo», with no buttons, position or time.
 20. With the service idle, run the start command again: exactly one locator notification is visible; `su -c dumpsys
@@ -262,10 +259,10 @@ Location service:
     without any command; `last.json` is unchanged.
 24. Note `last.json`, run `su -c reboot`, unlock and do not open the app: «Atalaya activo» is visible; `last.json` is
     unchanged.
-25. Clear the policy flag and revoke fine and coarse location; run the start command: «Obteniendo la ubicación» while
+25. With the agent's watchdog stopped, revoke fine and coarse location; run the start command: «Obteniendo la ubicación» while
     it runs, then no locator notification; `last.json` is exactly `{"error":"no_fix"}`; the status screen shows
     «Ubicación precisa: no concedido».
-26. With location granted, clear the policy flag and revoke `POST_NOTIFICATIONS`; run the start command: `last.json` is
+26. With location granted and the agent's watchdog stopped, revoke `POST_NOTIFICATIONS`; run the start command: `last.json` is
     exactly `{"error":"no_fix"}`; `dumpsys activity services com.jorge.locator` shows no running `.LocationService`;
     the status screen shows «Notificaciones: no concedido».
 27. Open Android settings › Apps › the locator › Permissions and run `su -c dumpsys package com.jorge.locator`: no

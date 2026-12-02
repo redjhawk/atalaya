@@ -1,0 +1,6 @@
+id=atalaya-agent
+name=Atalaya agent
+version=0.1.0
+versionCode=1
+author=redjhawk
+description=Root agent of Atalaya: keeps the locator's permissions and service. Never talks to the server.
