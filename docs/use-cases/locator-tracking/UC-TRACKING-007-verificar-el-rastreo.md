@@ -47,7 +47,8 @@ de referencia.
       y de nuevo «Rastreo activo» al terminar;
    7. con el device ya sobre la mesa, reinicia el servicio (o el device) y no lo toca: como mucho 11 min después,
       `dumpsys location` no muestra peticiones activas del locator, y en ningún momento muestra una petición del
-      proveedor `gps` del locator fuera de un fix one-shot (FR-TRACKING-025, FR-TRACKING-027);
+      proveedor `gps` del locator fuera de un fix one-shot y de la precisión híbrida en movimiento (FR-TRACKING-025,
+      FR-TRACKING-027, UC-HYBRID-004);
    8. con el servicio arrancado desde un shell root sin el permiso de reconocimiento de actividad, lo concede desde
       el shell root sin tocar el locator y deja el device sobre la mesa: pasados 10 min, `dumpsys location` no muestra
       peticiones activas del locator y en el mapa hay un punto de parada (FR-TRACKING-030, UC-TRACKING-009).

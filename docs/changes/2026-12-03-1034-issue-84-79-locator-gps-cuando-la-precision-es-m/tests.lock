@@ -1,0 +1,10 @@
+3da8da551df57a2be967fa9cf6dc2e32eb2944d8c2ece3ad00ab0d29d9eb5c2a  apps/locator/app/src/test/java/com/jorge/locator/Fakes.kt
+f4b127da2d52fece56f5f78fbc3b6486ba5064cc3a93177dfbe4887297285472  apps/locator/app/src/test/java/com/jorge/locator/service/FusedRequestMappingTest.kt
+beb7105872999acfaeb43bb45deb2d70b917bbe055999ad342d8c7c709344535  apps/locator/app/src/test/java/com/jorge/locator/tracking/HybridEdgesTest.kt
+03a6bf5744a6ffaff390c62c7768e628bd1dc9dac20fe00123aabebb1e78ac2e  apps/locator/app/src/test/java/com/jorge/locator/tracking/HybridLowerTest.kt
+9c695c7fb13a4e658f6d02ff5e46ece8c424ae3f9cc68b1b9be7d9cb5f5ef189  apps/locator/app/src/test/java/com/jorge/locator/tracking/HybridRaiseTest.kt
+1a061661aae7358d362ececbda6266760b5d957c1c7e43a10d38f6fe9c28b8f5  apps/locator/app/src/test/java/com/jorge/locator/tracking/HybridStillTest.kt
+634b8c8de81e0362d13e5cc83f79b4b55127f1d5b5cb883dd9f199725154b053  apps/locator/app/src/test/java/com/jorge/locator/tracking/LogPrivacyTest.kt
+4d92bedf183ab149133fd96f25cc7aecf3f18e4f8183244c4e01f4ce63dd3839  apps/locator/app/src/test/java/com/jorge/locator/tracking/NoMovementTest.kt
+c5d3ee8d259b888f1cd7c2c24221220c75ebfc705640ef35c4c18a000a2ac428  apps/locator/app/src/test/java/com/jorge/locator/tracking/TrackingHarness.kt
+528d8e5634d49102f1609c7990e089946b703e4c425d8731a13765e130a07e92  server/rust-toolchain.toml

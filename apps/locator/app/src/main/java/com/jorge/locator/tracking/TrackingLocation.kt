@@ -2,10 +2,16 @@ package com.jorge.locator.tracking
 
 import com.jorge.locator.location.Reading
 
-enum class RequestKind { BALANCED, NETWORK }
+/** BALANCED and HIGH go to the fused client (Google Play services); NETWORK and GPS to the platform provider. */
+enum class RequestKind { BALANCED, NETWORK, HIGH, GPS }
 
-/** An active location request: never the passive one. */
-data class ActiveRequest(val kind: RequestKind, val intervalMs: Long, val minDistanceM: Double)
+/** An active location request: never the passive one. [minIntervalMs] null leaves the provider's default. */
+data class ActiveRequest(
+    val kind: RequestKind,
+    val intervalMs: Long,
+    val minDistanceM: Double,
+    val minIntervalMs: Long? = null,
+)
 
 /** An open request or listener; closing twice is harmless. */
 fun interface Subscription {

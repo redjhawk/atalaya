@@ -1,0 +1,13 @@
+eb2863b0513e558320fc27c08b92840d3b3c57cb0c7685ba92c89a429509554c  apps/locator/app/src/test/java/com/jorge/locator/Fakes.kt
+4224190c37c353ac87a3ebd01e3a1836d77f0870183738e48ddf8d22907b160e  apps/locator/app/src/test/java/com/jorge/locator/ManifestTest.kt
+e81426eef5badc0cd50fb2a9b58d5dc36e30cb6fb5d4cda460177b9f09570b93  apps/locator/app/src/test/java/com/jorge/locator/commands/CommandChannelTest.kt
+f8f7b60ce082b73f0a63e43a7189058bf1c2d2857af866d2bcec08c65979da46  apps/locator/app/src/test/java/com/jorge/locator/foreground/ServiceHarness.kt
+163cc6dfd74d4327a0ecbe7e85fb37843d44a29ca80b1990867ee38f0956acc1  apps/locator/app/src/test/java/com/jorge/locator/service/FusedRequestMappingTest.kt
+4ca1f690f1747f9a1ddf938ad7c7ab1b835fcfffcf4806d0a34623888513f7ee  apps/locator/app/src/test/java/com/jorge/locator/tracking/LogPrivacyTest.kt
+338e175988e731d6605a6e6e8c450f319caf8d292a1c34bc905d16dfbd15dad5  apps/locator/app/src/test/java/com/jorge/locator/tracking/LowBatteryModeTest.kt
+961e97d07df4e094b0db1264df221516f97f1fb941b714793967aed278cfa566  apps/locator/app/src/test/java/com/jorge/locator/tracking/LowBatteryMovingTest.kt
+4c84f4961d1aa402e7c2d0f33765a6812623db3f670a45cbb956fb850f3307d6  apps/locator/app/src/test/java/com/jorge/locator/tracking/LowBatteryNotificationTest.kt
+c7ccef27f7b35d520d52a6f906565554fef60d408b7d268e70082b813c1c58ae  apps/locator/app/src/test/java/com/jorge/locator/tracking/LowBatteryStartTest.kt
+5c7363eba64a414346a09e0942fdf796410de1504900e346b9c981f69c96a514  apps/locator/app/src/test/java/com/jorge/locator/tracking/LowBatteryStillTest.kt
+5ac7b11b7fa1bd226994bf21f7324fc974192fca5bbca45352577c734508d42c  apps/locator/app/src/test/java/com/jorge/locator/tracking/TrackingHarness.kt
+528d8e5634d49102f1609c7990e089946b703e4c425d8731a13765e130a07e92  server/rust-toolchain.toml

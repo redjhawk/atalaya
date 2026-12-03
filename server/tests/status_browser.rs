@@ -610,7 +610,7 @@ fn tc_024_the_status_keeps_loading_while_the_trace_is_shown() {
     let mut problems = Vec::new();
 
     browser.open(&format!("/map/{DEV_1}"));
-    browser.wait_held(2);
+    browser.wait_held(3);
     browser.rule = Rule::Continue;
     browser.release("/locations/");
     let map = browser.wait_loaded();

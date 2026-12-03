@@ -17,6 +17,16 @@ Issue #98 (part of #83) amends TS-TRACKING-001, TS-TRACKING-003 and TS-TRACKING-
 TS-TRACKING-032 (section "Late grant of activity recognition (#98)"). Its use case is UC-TRACKING-009; its test cases
 are `docs/changes/2026-12-03-0643-issue-98-83-tracker-arrancar-el-reconocimiento-d/testcases.md` (TC-188 – TC-197).
 
+Issue #84 (hybrid accuracy, `../locator-hybrid-accuracy/technical.md`) amends TS-TRACKING-004 (`RequestKind` gains
+`HIGH` and `GPS`, opened only by TS-HYBRID-002) and TS-TRACKING-025 (`toFusedRequest()` maps `HIGH` to
+`PRIORITY_HIGH_ACCURACY`; `BALANCED` stays balanced power). Where the rows below say tracking cannot ask for high
+accuracy, the hybrid accuracy specification prevails.
+
+Issue #85 (reduced tracking on low battery, `../locator-low-battery/technical.md`) amends TS-TRACKING-018 (the idle
+text is «Rastreo reducido: batería baja» in reduced tracking), TS-TRACKING-022 (in reduced tracking the first stored
+point also re-arms the no-movement count, which lasts 30 min) and TS-TRACKING-025 (`toFusedRequest()` applies
+`ActiveRequest.minIntervalMs` when set).
+
 ## Prerequisites
 
 None missing. #82 (the agent grants `ACTIVITY_RECOGNITION`) is merged on `main` (PR #90). #30 (`LocationServiceCore`),
