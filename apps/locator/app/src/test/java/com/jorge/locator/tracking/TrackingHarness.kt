@@ -39,6 +39,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonPrimitive
@@ -126,6 +127,9 @@ class TrackingHarness(
     /** The battery, at B(80, unplugged) unless a case sets it; kept across [restartInNewProcess]. */
     val battery = FakeBatteryMonitor()
 
+    /** The battery and network a sample reports, B(72, unplugged) and mobile unless a case sets it (#86). */
+    val deviceState = FakeDeviceState()
+
     lateinit var tracking: FakeTrackingLocation
         private set
     lateinit var recognition: FakeActivityRecognition
@@ -155,11 +159,11 @@ class TrackingHarness(
             scope,
         )
         sender.start()
-        tracking = FakeTrackingLocation()
+        tracking = FakeTrackingLocation(clock)
         recognition = FakeActivityRecognition(available = playServices)
         core = LocationServiceCore(
             source,
-            FakeDeviceState(),
+            deviceState,
             LastFixCache(dir),
             clock,
             permissions,
@@ -311,6 +315,40 @@ class TrackingHarness(
     fun serverProvs(): List<String> = serverFixes().map { it.getValue("prov").jsonPrimitive.content }
 
     fun count(): Int = queue.count()
+
+    /** The requests that carry at least one fix. */
+    val fixRequests: List<Recorded> get() = requests.filter { it.fixes.isNotEmpty() }
+
+    /** Every sample of every request the server received, in order (#86). */
+    fun serverSamples(): List<JsonObject> = requests.flatMap { it.samples }
+
+    /** The `tracking` of every sample the server received, in order. */
+    fun serverTrackings(): List<JsonElement?> = serverSamples().map { trackingOf(it) }
+
+    /** The `tracking` of [sample], or null when it has none. */
+    fun trackingOf(sample: JsonObject): JsonElement? = sample["tracking"]
+
+    /** Battery B([level], unplugged) both for the tracking mode and for the samples. */
+    fun batteryAtStart(level: Int) {
+        battery.current = Battery(level, false)
+        deviceState.batteryState = Battery(level, false)
+    }
+
+    /** The person revokes the location permission (fine and coarse). */
+    fun revokeLocation() {
+        permissions.granted -= setOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
+        test.runCurrent()
+    }
+
+    /** The person grants the location permission again. */
+    fun grantLocation() {
+        permissions.granted += setOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION)
+        test.runCurrent()
+    }
+
+    /** The virtual times (ms after T0) at which a stop-point request was opened. */
+    fun stopOpenedAt(): List<Long> =
+        tracking.opened.zip(tracking.openedAtMs).filter { (r, _) -> r.isStop(r.kind) }.map { (_, t) -> t - T0 }
 
     /** `last.json` as text, or null when it does not exist. */
     fun cache(): String? = File(dir, "last.json").takeIf { it.exists() }?.readText()

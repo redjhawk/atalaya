@@ -18,9 +18,10 @@ class MovingTest : TrackingTestBase() {
             d.start(BOOT)
             d.at(60_000)
             d.active(P0, readAt = 59_000)
-            val request = d.requests.singleOrNull()
+            // The start sample of #86 travels alone: count only the requests that carry a fix.
+            val request = d.fixRequests.singleOrNull()
             listOf(
-                d.requests.size,
+                d.fixRequests.size,
                 request?.fixes?.map { it.withoutId() },
                 request?.fixIds?.all { CLIENT_ID_RULE.matches(it) },
                 request?.samples,
@@ -150,7 +151,7 @@ class MovingTest : TrackingTestBase() {
             d.at(60_000)
             d.active(P0)
             d.at(600_000)
-            d.requests.size to d.count()
+            d.fixRequests.size to d.count()
         }
 
         assertEquals(1 to 0, outcome)
