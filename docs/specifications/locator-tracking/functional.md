@@ -5,6 +5,9 @@ Origen: issue #83 (parte de #79; decisiones Q1, Q2 y Q3 de #79). Se apoya en el 
 (`docs/specifications/locator-offline-queue/functional.md`) y el permiso que concede el agente
 (`docs/specifications/agent-permissions/functional.md`, #82). Corrige FR-FGSERVICE-007 (permisos del manifiesto), el texto en reposo de FR-FGSERVICE-012 (respuesta del owner en la
 issue, 2026-12-02) y la exclusión de #30 «mientras el servicio está en reposo no pide ubicación». Decisiones: ADR 0005 y ADR 0006.
+Issue #100 (parte de #83) añade el paso a quieto por falta de movimiento (FR-TRACKING-025, FR-TRACKING-026) y prohíbe
+que el rastreo espere una ubicación precisa (FR-TRACKING-027): el reconocimiento de actividad solo informa de
+transiciones y no avisa si el device ya estaba quieto al arrancar el servicio.
 
 ## Propósito
 
@@ -53,14 +56,21 @@ server en como mucho 1 min si hay red.
   este cambio.
 - La geovalla de respaldo de #79 es una técnica que la implementación puede usar para detectar antes la vuelta al
   movimiento; no es un requisito observable de esta especificación.
+- Leer la actividad actual al arrancar el servicio (#100) es una técnica que la implementación puede usar para pasar
+  a quieto antes; lo observable es el límite de FR-TRACKING-025.
 
 ## Definiciones
 
 - **Reconocimiento de actividad**: lo que Android informa sobre la actividad física del device (quieto, a pie, en
   vehículo…), con el permiso `ACTIVITY_RECOGNITION`.
-- **Quieto**: el último dato del reconocimiento de actividad es `STILL`.
+- **Quieto**: el último dato del reconocimiento de actividad es `STILL`, o el locator ha pasado a quieto por falta de
+  movimiento (FR-TRACKING-025) y todavía no ha vuelto a en movimiento (FR-TRACKING-009, FR-TRACKING-026).
 - **En movimiento**: cualquier otro caso: otra actividad, ningún dato todavía, o reconocimiento de actividad no
   disponible (sin permiso o sin Google Play services).
+- **Falta de movimiento**: con el reconocimiento de actividad disponible y en movimiento, pasan 10 min, medidos con el
+  reloj, sin guardar ningún punto del rastreo a 50 m o más del punto del rastreo anterior. La cuenta empieza al pasar a
+  en movimiento (también al arrancar el servicio) y vuelve a empezar con cada punto guardado a 50 m o más del anterior.
+  Un punto sin punto anterior, o a menos de 50 m del anterior, no vuelve a empezar la cuenta.
 - **Punto del rastreo**: fix que guarda el rastreo continuo, con `lat`, `lon`, `acc`, `ts` y `prov` de la lectura de la
   que sale; `ts` es la hora de la lectura (FR-LOCSTATUS-012).
 - **Lectura pasiva**: lectura de ubicación que Android obtiene para otra app y entrega también al locator, sin que el
@@ -99,6 +109,10 @@ server en como mucho 1 min si hay red.
   puntos seguidos de esa petición están a 50 m o más uno del otro.
 - **FR-TRACKING-006**: Un paseo de 20 min en movimiento, con la fuente de ubicación dando lecturas, deja al menos 4
   puntos del rastreo.
+- **FR-TRACKING-027**: Ninguna petición del rastreo (la de FR-TRACKING-004 ni la del punto de parada de
+  FR-TRACKING-007) espera a tener una ubicación precisa: con Google Play services, la petición en movimiento se hace
+  con `waitForAccurateLocation` desactivado. Fuera de un fix one-shot, `dumpsys location` en el device no muestra
+  ninguna petición del proveedor `gps` ni de alta precisión hecha para `com.jorge.locator`.
 
 ## Quieto
 
@@ -109,11 +123,23 @@ server en como mucho 1 min si hay red.
 - **FR-TRACKING-008**: Mientras el device está quieto, el locator no tiene ninguna petición de ubicación activa: en el
   device, `dumpsys location` no muestra peticiones activas de `com.jorge.locator`, durante todo el tiempo que siga
   quieto (por ejemplo, 1 h sobre una mesa). Solo escucha lecturas pasivas.
-- **FR-TRACKING-009**: Cuando, estando quieto, el reconocimiento de actividad informa de una actividad que no es
-  `STILL`, el device pasa a en movimiento y el locator vuelve a la petición de FR-TRACKING-004.
+- **FR-TRACKING-009**: Cuando, estando quieto (por `STILL` o por falta de movimiento), el reconocimiento de actividad
+  informa de una actividad que no es `STILL`, o de que el device deja `STILL`, el device pasa a en movimiento y el
+  locator vuelve a la petición de FR-TRACKING-004.
 - **FR-TRACKING-010**: Sin permiso de reconocimiento de actividad, o sin Google Play services, el device nunca está
-  quieto: el rastreo funciona siempre en movimiento (FR-TRACKING-004). Si el permiso se concede después (lo hace el
-  agente, #82), el reconocimiento de actividad se usa a partir del siguiente arranque del servicio como muy tarde.
+  quieto: el rastreo funciona siempre en movimiento (FR-TRACKING-004) y la falta de movimiento no se aplica
+  (FR-TRACKING-025). Si el permiso se concede después (lo hace el agente, #82), el reconocimiento de actividad se usa
+  a partir del siguiente arranque del servicio como muy tarde.
+- **FR-TRACKING-025**: El paso a quieto no depende de que el reconocimiento de actividad informe de `STILL`. Con el
+  reconocimiento de actividad disponible, ante una falta de movimiento el locator pasa a quieto igual que con `STILL`:
+  hace el punto de parada de FR-TRACKING-007 y queda sin peticiones activas (FR-TRACKING-008). Así, si el servicio
+  arranca con el device ya quieto y el reconocimiento de actividad no informa de nada, como mucho 10 min y 30 s
+  después del arranque no queda ninguna petición de ubicación activa del locator, y sigue sin haberla mientras el
+  device no se mueva. Pasar a quieto antes (por ejemplo, porque el reconocimiento de actividad ya da `STILL`) también
+  cumple.
+- **FR-TRACKING-026**: Estando quieto, una lectura pasiva a 50 m o más del último punto del rastreo guardado, además de
+  guardarse como punto (FR-TRACKING-011), pasa el device a en movimiento y el locator vuelve a la petición de
+  FR-TRACKING-004. Una lectura pasiva a menos de 50 m no cambia el estado.
 
 ## Lecturas pasivas
 
@@ -173,15 +199,25 @@ server en como mucho 1 min si hay red.
      (FR-TRACKING-001, FR-TRACKING-016, FR-TRACKING-017);
   9. el manifiesto declara `ACTIVITY_RECOGNITION` y nada fuera de la lista (FR-TRACKING-019);
   10. la notificación dice «Rastreo activo» en reposo (al arrancar, quieto y en movimiento), «Obteniendo la ubicación»
-      durante un one-shot y de nuevo «Rastreo activo» al terminarlo (FR-TRACKING-024).
+      durante un one-shot y de nuevo «Rastreo activo» al terminarlo (FR-TRACKING-024);
+  11. arrancado con el reconocimiento de actividad disponible y sin que informe de nada, con lecturas a menos de 50 m
+      unas de otras, al avanzar el reloj 10 min queda un punto de parada y, como mucho 30 s del reloj después, ninguna
+      petición activa; antes de 10 min, un punto a 50 m o más del anterior vuelve a empezar la cuenta (FR-TRACKING-025);
+  12. tras pasar a quieto por falta de movimiento, una actividad que no es `STILL` vuelve a abrir la petición en
+      movimiento, y lo mismo una lectura pasiva a 50 m o más del último punto; una a menos de 50 m no
+      (FR-TRACKING-009, FR-TRACKING-026);
+  13. sin reconocimiento de actividad, 10 min sin movimiento no cierran la petición en movimiento (FR-TRACKING-010);
+  14. la petición en movimiento con Google Play services se construye sin esperar una ubicación precisa
+      (`waitForAccurateLocation` desactivado) y ninguna petición del rastreo es de alta precisión (FR-TRACKING-027).
 - **FR-TRACKING-021**: Las coordenadas de los tests y ejemplos son ficticias.
 
 ## Documentación
 
 - **FR-TRACKING-022**: `apps/locator/README.md` describe el rastreo continuo: siempre activo y sin forma de apagarlo,
   estados quieto y en movimiento según el reconocimiento de actividad, la petición en movimiento (precisión
-  equilibrada, 5 min, 50 m; por red sin Google Play services), el punto de parada, la ausencia de peticiones activas
-  estando quieto, las lecturas pasivas, el envío por la cola offline y el permiso `ACTIVITY_RECOGNITION` que concede
+  equilibrada, 5 min, 50 m; por red sin Google Play services; sin esperar una ubicación precisa), el punto de parada,
+  el paso a quieto por falta de movimiento a los 10 min y la vuelta a en movimiento por una lectura pasiva a 50 m o
+  más, la ausencia de peticiones activas estando quieto, las lecturas pasivas, el envío por la cola offline y el permiso `ACTIVITY_RECOGNITION` que concede
   el agente. Donde el README nombra el texto de la notificación en reposo, dice «Rastreo activo» (FR-TRACKING-024).
 - **FR-TRACKING-023**: La lista de comprobación manual de `apps/locator/README.md` añade, en el device de referencia:
   - caminar 20 min con red y el mapa del día abierto en el panel: al recargar aparecen al menos 4 puntos nuevos, cada
@@ -193,7 +229,10 @@ server en como mucho 1 min si hay red.
   - revisar `logcat` del locator durante el paseo: no aparece ninguna coordenada;
   - ver la notificación «Rastreo activo» con el device quieto y en movimiento, «Obteniendo la ubicación» durante un fix
     pedido desde un shell root y de nuevo «Rastreo activo» al terminar. Los puntos de la lista de FR-FGSERVICE-011 que
-    nombran «Atalaya activo» pasan a decir «Rastreo activo».
+    nombran «Atalaya activo» pasan a decir «Rastreo activo»;
+  - con el device ya sobre la mesa, reiniciar el servicio (o el device) y no tocarlo: como mucho 11 min después,
+    `dumpsys location` no muestra peticiones activas del locator, y en ningún momento muestra una petición del
+    proveedor `gps` del locator fuera de un fix one-shot (FR-TRACKING-025, FR-TRACKING-027).
 
 ## Flujos
 
@@ -201,7 +240,11 @@ server en como mucho 1 min si hay red.
   un punto que entra en la cola y se envía en el momento; la persona del panel recarga el mapa del día y ve los puntos.
 - **Parada**: el reconocimiento de actividad dice `STILL`; el locator guarda un punto de parada y deja de pedir
   ubicación; solo escucha lecturas pasivas.
-- **Reanudación**: el reconocimiento de actividad informa de otra actividad; vuelve la petición en movimiento.
+- **Reanudación**: el reconocimiento de actividad informa de otra actividad, o llega una lectura pasiva a 50 m o más
+  del último punto; vuelve la petición en movimiento.
+- **Arranque ya quieto**: el servicio arranca con el device sobre la mesa y el reconocimiento de actividad no informa
+  de nada; a los 10 min sin un punto a 50 m o más del anterior, el locator guarda el punto de parada y deja de pedir
+  ubicación.
 - **Paseo sin red**: los puntos se acumulan en la cola; al volver la red se envían, lo más antiguo primero, sin
   duplicados.
 - **Otra app pide ubicación**: llega una lectura pasiva a 50 m o más del último punto; se guarda como punto.
@@ -229,3 +272,8 @@ del mapa que ya existe; en el device, la pantalla de estado cuenta los puntos pe
    comprobación manual (FR-TRACKING-022, FR-TRACKING-023).
 10. La notificación dice «Rastreo activo» en reposo y «Obteniendo la ubicación» durante un one-shot; ya no dice
     «Atalaya activo» (FR-TRACKING-024).
+11. Si el servicio arranca con el device ya quieto, como mucho 10 min y 30 s después no queda ninguna petición activa
+    del locator aunque el reconocimiento de actividad no informe de nada; al moverse, vuelve la petición en movimiento
+    (FR-TRACKING-009, FR-TRACKING-025, FR-TRACKING-026).
+12. El rastreo nunca enciende el GPS: ninguna de sus peticiones espera una ubicación precisa ni es de alta precisión
+    (FR-TRACKING-027).

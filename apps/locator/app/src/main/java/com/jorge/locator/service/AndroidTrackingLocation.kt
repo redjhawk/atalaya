@@ -28,10 +28,7 @@ class AndroidTrackingLocation(private val context: Context, private val playServ
         return guarded {
             if (request.kind == RequestKind.BALANCED && playServices) {
                 val listener = FusedListener { onReading(it.toRawReading()) }
-                val fusedRequest = FusedRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, request.intervalMs)
-                    .setMinUpdateDistanceMeters(request.minDistanceM.toFloat())
-                    .build()
-                fused.requestLocationUpdates(fusedRequest, context.mainExecutor, listener)
+                fused.requestLocationUpdates(request.toFusedRequest(), context.mainExecutor, listener)
                 Subscription { fused.removeLocationUpdates(listener) }
             } else {
                 val listener = LocationListener { onReading(it.toRawReading()) }
@@ -79,3 +76,10 @@ class AndroidTrackingLocation(private val context: Context, private val playServ
         context.checkSelfPermission(ACCESS_FINE_LOCATION) == PERMISSION_GRANTED ||
             context.checkSelfPermission(ACCESS_COARSE_LOCATION) == PERMISSION_GRANTED
 }
+
+/** The fused request for a balanced [ActiveRequest]. */
+internal fun ActiveRequest.toFusedRequest(): FusedRequest =
+    FusedRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, intervalMs)
+        .setMinUpdateDistanceMeters(minDistanceM.toFloat())
+        .setWaitForAccurateLocation(false)
+        .build()
