@@ -200,7 +200,8 @@ None. No schema change, no data change.
 | `server/static/map.js` | Parallel stops load, load outcome table, stop markers, points, popups, `closePopup` on load. |
 | `server/README.md` | New section `## Stops by range: GET /locations/{device}/stops` after "Fixes by range": panel listener only (device API `404`); `from` included and `to` excluded in Unix ms with the same rules as `/locations/{device}`; the stop rule (fixes within 100 m of the first fix of the sequence, more than 10 min between first and last, searched in `ts` order, a stop never shares a fix, ends at its last fix in the range, position of its first fix); response `{"stops":[{"from":…,"to":…,"lat":…,"lon":…}]}` with fake values (ids like `phone-1`, coordinates near `0, 0`); the status table `200`/`400`/`404` (unknown device; and the device API has no such route)/`503` with causes; `cache-control: no-store`, header ignored. "Map page": the stop markers with «parado de HH:MM a HH:MM», a clickable point per fix with «HH:MM:SS · ±N m» (browser time zone), and that a failed stops load shows the load error. |
 
-`map.html` and `map.css` need no change.
+`map.html` and `map.css` need no change. The map is created with `fadeAnimation: false`: with Leaflet's fade, a closed
+popup's element stays in the page for 200 ms, so a new day load would still show the previous day's text.
 
 ## Test files
 
