@@ -28,7 +28,8 @@ por una ruta propia del panel.
 - Login, sesiones o control de acceso en el server: el login lo hace el edge.
 - Lista o selección de devices: la persona del panel abre la página con el id del device.
 - Forzar actualización y estado de comandos (#16).
-- Actualización automática de la página: los fixes se cargan al abrirla y al cambiar de día.
+- Actualización automática de la página: los fixes se cargan al abrirla y al cambiar de día. #87 añade
+  la consulta periódica de hoy (`docs/specifications/live-map/functional.md`).
 - Último contacto, telemetría distinta de los fixes, SOS.
 - Rangos que no son un día (horas sueltas, varios días) en la página; la ruta sí acepta cualquier
   rango.

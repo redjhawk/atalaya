@@ -24,7 +24,8 @@ nuevo en el mapa en cuanto llega, sin recargar la página.
 
 ## Exclusiones
 
-- Actualización automática de la página sin haber pulsado el botón: sigue excluida (#14).
+- Actualización automática de la página sin haber pulsado el botón: excluida aquí; #87 la añade para
+  hoy como consulta periódica (`docs/specifications/live-map/functional.md`), sin cambiar este botón.
 - Seguimiento del comando en la página: la página no muestra si un comando pendiente pasa a enviado,
   ni su ack.
 - Cancelar una petición o listar comandos.

@@ -385,7 +385,10 @@ fn tc_043_device_disconnected_the_page_says_the_request_stays_pending() {
 }
 
 /// TC-044: presses the button with the refresh failing as `fail` sets up,
-/// then lets the device send a fix and watches the page for 15 s.
+/// then lets the device send a fix and watches the page for 15 s. The
+/// periodic poll of today's map (#87) keeps running and may show the new fix:
+/// the failed request starts no wait, so the indicator stays as it is and no
+/// fix is checked for.
 fn failed_request(fail: impl FnOnce(&mut Browser), recover: impl FnOnce(&mut Browser)) {
     let (live, mut browser) = given();
     fail(&mut browser);
@@ -397,10 +400,12 @@ fn failed_request(fail: impl FnOnce(&mut Browser), recover: impl FnOnce(&mut Bro
     let checks_before = browser.requests("GET", LATEST_PATH).len();
     let watched = browser.watch(Duration::from_secs(15));
 
-    let moved: Vec<&View> = watched
+    let moved: Vec<&(View, RefreshView)> = watched
         .iter()
-        .map(|(view, _)| view)
-        .filter(|view| !marker_at(view, EARLIER))
+        .filter(|(view, refresh)| {
+            !(marker_at(view, EARLIER) || marker_at(view, NEW))
+                || indicator(refresh) != expected("failed", FAILED)
+        })
         .collect();
     assert_eq!(
         (
@@ -663,7 +668,9 @@ fn tc_049_a_fix_received_after_the_press_counts_even_with_the_device_clock_behin
 }
 
 /// TC-050: the checks fail as `fail` sets up for 30 s while the device sends
-/// the new fix, then work again.
+/// the new fix, then work again. The periodic poll of today's map (#87) keeps
+/// running and may show the new fix meanwhile, but only a working check ends
+/// the wait.
 fn failing_checks(fail: impl FnOnce(&mut Browser), recover: impl FnOnce(&mut Browser)) {
     let (live, mut browser) = given();
     browser.click("refresh");
@@ -678,7 +685,9 @@ fn failing_checks(fail: impl FnOnce(&mut Browser), recover: impl FnOnce(&mut Bro
 
     let changed: Vec<&(View, RefreshView)> = watched
         .iter()
-        .filter(|(view, refresh)| !marker_at(view, EARLIER) || !refresh.is("pending"))
+        .filter(|(view, refresh)| {
+            !(marker_at(view, EARLIER) || marker_at(view, NEW)) || !refresh.is("pending")
+        })
         .collect();
     assert_eq!(
         (changed.len(), refresh.is("arrived"), marker_at(&view, NEW)),

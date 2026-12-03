@@ -71,6 +71,74 @@ const FROZEN_CLOCK: &str = r#"(() => {
   globalThis.__atalayaClock = { set: (t) => { now = t; } };
 })();"#;
 
+/// The manual clock and visibility of the live-map cases (time and tab
+/// visibility are boundaries). The page time is `now` plus the real time
+/// since the test last moved it, so short animations still end; timers of
+/// 1 s or more (the poll, the refresh checks, the status re-render) go to a
+/// queue that runs only when the test advances the clock. Shorter timers
+/// (Leaflet's animations) stay real. `document.visibilityState` and
+/// `document.hidden` read a value the test sets.
+const MANUAL_CLOCK: &str = r#"(() => {
+  const RealDate = Date;
+  const realSetTimeout = setTimeout.bind(globalThis);
+  const realClearTimeout = clearTimeout.bind(globalThis);
+  const realSetInterval = setInterval.bind(globalThis);
+  const realClearInterval = clearInterval.bind(globalThis);
+  const FAKE_FROM = 1000;
+  let now = NOW_MS;
+  let setAt = RealDate.now();
+  const current = () => now + (RealDate.now() - setAt);
+  class ManualDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) { super(current()); } else { super(...args); }
+    }
+    static now() { return current(); }
+  }
+  globalThis.Date = ManualDate;
+  let nextId = 1000000000;
+  const timers = new Map();
+  const add = (fn, delay, args, every) => {
+    const id = nextId++;
+    timers.set(id, { due: now + delay, fn, args, every });
+    return id;
+  };
+  globalThis.setTimeout = (fn, delay = 0, ...args) => Number(delay) >= FAKE_FROM
+    ? add(fn, Number(delay), args, 0) : realSetTimeout(fn, delay, ...args);
+  globalThis.setInterval = (fn, delay = 0, ...args) => Number(delay) >= FAKE_FROM
+    ? add(fn, Number(delay), args, Number(delay)) : realSetInterval(fn, delay, ...args);
+  globalThis.clearTimeout = id => { if (!timers.delete(id)) realClearTimeout(id); };
+  globalThis.clearInterval = id => { if (!timers.delete(id)) realClearInterval(id); };
+  const earliest = limit => {
+    let best = null;
+    for (const [id, timer] of timers) {
+      if (timer.due <= limit && (!best || timer.due < best[1].due)) best = [id, timer];
+    }
+    return best;
+  };
+  globalThis.__atalayaClock = {
+    realSetTimeout,
+    now: () => now,
+    set: t => { now = t; setAt = RealDate.now(); },
+    nextDue: limit => { const best = earliest(limit); return best ? best[1].due : null; },
+    runNext: limit => {
+      const best = earliest(limit);
+      if (!best) return false;
+      const [id, timer] = best;
+      now = timer.due;
+      setAt = RealDate.now();
+      if (timer.every) { timer.due += timer.every; } else { timers.delete(id); }
+      try { if (typeof timer.fn === 'function') timer.fn(...timer.args); } catch (e) { console.error(e); }
+      return true;
+    },
+  };
+  let visibility = 'visible';
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => visibility === 'hidden' });
+  globalThis.__atalayaVisibility = {
+    set: v => { visibility = v; document.dispatchEvent(new Event('visibilitychange')); },
+  };
+})();"#;
+
 /// Reads the device status block and the visible text of the page.
 const STATUS_SNAPSHOT: &str = r#"(() => {
   const byId = id => document.getElementById(id);
@@ -451,6 +519,8 @@ pub struct Browser {
     pub seen: Vec<Seen>,
     pub held: Vec<Held>,
     finished: HashSet<String>,
+    /// Panel requests sent on (not held) whose answer has not finished.
+    in_flight: HashSet<String>,
     _profile: TempDir,
     _one: MutexGuard<'static, ()>,
 }
@@ -722,6 +792,7 @@ impl Browser {
             seen: Vec::new(),
             held: Vec::new(),
             finished: HashSet::new(),
+            in_flight: HashSet::new(),
             _profile: profile,
             _one: one,
         };
@@ -841,6 +912,7 @@ impl Browser {
             "Fetch.requestPaused" => self.paused(params.clone()),
             "Network.loadingFinished" | "Network.loadingFailed" => {
                 if let Some(id) = params["requestId"].as_str() {
+                    self.in_flight.remove(id);
                     self.finished.insert(id.to_string());
                 }
             }
@@ -882,6 +954,12 @@ impl Browser {
         } else {
             Some(Rule::Continue)
         };
+        if let (Some(rule), Some(network_id)) = (rule, params["networkId"].as_str())
+            && rule != Rule::Hold
+            && !self.finished.contains(network_id)
+        {
+            self.in_flight.insert(network_id.to_string());
+        }
         match rule {
             None => self.fulfil(&request_id, 200),
             Some(Rule::Continue) => self.resume(&request_id),
@@ -959,14 +1037,86 @@ impl Browser {
 
     /// Lets the page run its pending tasks (a response being parsed).
     pub fn settle(&mut self) {
+        self.wait_real(300);
+    }
+
+    /// Waits `ms` of real time inside the page, with the real `setTimeout`
+    /// also under the manual clock, handling events meanwhile.
+    fn wait_real(&mut self, ms: u64) {
         let id = self.post(
             "Runtime.evaluate",
             json!({
-                "expression": "new Promise(done => setTimeout(done, 300))",
+                "expression": format!(
+                    "new Promise(done => ((globalThis.__atalayaClock && \
+                     globalThis.__atalayaClock.realSetTimeout) || setTimeout)(done, {ms}))"
+                ),
                 "awaitPromise": true,
             }),
         );
         self.reply_to(id, "Runtime.evaluate");
+        self.pump(Duration::from_millis(5));
+    }
+
+    /// Like `launch`, with the manual clock at `now` (Unix ms): the page's
+    /// time and its timers of 1 s or more move only through `advance`, and
+    /// the tab is visible until `set_visible(false)`.
+    pub fn launch_manual(panel_port: u16, now: i64) -> Self {
+        let mut browser = Self::start(panel_port);
+        browser.call(
+            "Page.addScriptToEvaluateOnNewDocument",
+            json!({"source": MANUAL_CLOCK.replace("NOW_MS", &now.to_string())}),
+        );
+        browser
+    }
+
+    /// Waits until every request the page started has been answered (held
+    /// ones aside) and the page has handled the answers.
+    pub fn quiet(&mut self) {
+        let deadline = Instant::now() + PAGE_DEADLINE;
+        loop {
+            self.wait_real(30);
+            if self.in_flight.is_empty() {
+                return;
+            }
+            while !self.in_flight.is_empty() {
+                if !self.handle_next(deadline) {
+                    panic!("requests never finished: {:?}", self.in_flight);
+                }
+            }
+            self.settle();
+        }
+    }
+
+    /// Moves the manual clock forward by `by`, running every timer due on
+    /// the way in order and letting the requests each one starts finish
+    /// before the next one runs.
+    pub fn advance(&mut self, by: Duration) {
+        let now = self
+            .eval("globalThis.__atalayaClock.now()")
+            .and_then(|now| now.as_f64())
+            .expect("the manual clock is installed") as i64;
+        let target = now + by.as_millis() as i64;
+        while self.eval(&format!("globalThis.__atalayaClock.runNext({target})"))
+            == Some(Value::Bool(true))
+        {
+            self.quiet();
+        }
+        self.eval(&format!("globalThis.__atalayaClock.set({target})"));
+        self.quiet();
+    }
+
+    /// Makes the tab visible or hidden, as the page sees it through
+    /// `visibilitychange`, and lets the page handle it.
+    pub fn set_visible(&mut self, visible: bool) {
+        let state = if visible { "visible" } else { "hidden" };
+        assert_eq!(
+            self.eval(&format!(
+                "(globalThis.__atalayaVisibility.set('{state}'), true)"
+            )),
+            Some(Value::Bool(true)),
+            "the manual clock is installed"
+        );
+        self.quiet();
     }
 
     /// Evaluates `expression` in the page; `None` when it throws.
