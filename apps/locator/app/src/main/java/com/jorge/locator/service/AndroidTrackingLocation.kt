@@ -81,4 +81,5 @@ class AndroidTrackingLocation(private val context: Context, private val playServ
 internal fun ActiveRequest.toFusedRequest(): FusedRequest =
     FusedRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, intervalMs)
         .setMinUpdateDistanceMeters(minDistanceM.toFloat())
+        .setWaitForAccurateLocation(false)
         .build()
