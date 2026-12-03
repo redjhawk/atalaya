@@ -11,6 +11,10 @@ transiciones y no avisa si el device ya estaba quieto al arrancar el servicio.
 Issue #84 (parte de #79) añade la precisión híbrida (`docs/specifications/locator-hybrid-accuracy/functional.md`,
 `FR-HYBRID`): en movimiento, tras una lectura con `acc` > 100 m, la petición pasa a alta precisión. Corrige
 FR-TRACKING-004, FR-TRACKING-027, el punto 14 de FR-TRACKING-020 y el criterio de aceptación 12.
+Issue #85 (parte de #79) añade el rastreo reducido con batería baja (`docs/specifications/locator-low-battery/functional.md`,
+`FR-LOWBATT`): mientras dura, la petición en movimiento es de 15 min y nunca de alta precisión (FR-LOWBATT-008,
+FR-LOWBATT-009), la falta de movimiento cuenta 30 min (FR-LOWBATT-015) y la notificación en reposo dice «Rastreo
+reducido: batería baja» (FR-LOWBATT-016). Corrige FR-TRACKING-004, FR-TRACKING-024 y FR-TRACKING-025 solo en ese modo.
 
 ## Propósito
 
@@ -46,7 +50,7 @@ server en como mucho 1 min si hay red.
   los muestra (`FR-MAP`).
 - Estado del rastreo en el panel.
 - Usar alta precisión cuando la precisión es mala: lo especifica `FR-HYBRID` (#84).
-- Modo reducido con batería baja.
+- Modo reducido con batería baja: lo especifica `FR-LOWBATT` (#85).
 - Cambios en el fix one-shot, «Actualizar ahora» y la orden del shell root: siguen como en `FR-ONESHOT`,
   `FR-FGSERVICE` y `FR-REFRESH`.
 - Conceder el permiso de reconocimiento de actividad en el device: lo hace el agente (#82, FR-AGENTPERM-001).
