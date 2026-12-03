@@ -12,6 +12,7 @@ import com.jorge.locator.location.OneShot
 import com.jorge.locator.location.Report
 import com.jorge.locator.status.PermissionState
 import com.jorge.locator.tracking.ActivityRecognition
+import com.jorge.locator.tracking.BatteryMonitor
 import com.jorge.locator.tracking.Tracker
 import com.jorge.locator.tracking.TrackingLocation
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +36,7 @@ class LocationServiceCore(
     tracking: TrackingLocation,
     recognition: ActivityRecognition,
     playServices: Boolean,
+    @Suppress("UNUSED_PARAMETER") battery: BatteryMonitor,
     onReport: (Report) -> Unit = {},
     onPoint: (Fix) -> Unit = {},
 ) {

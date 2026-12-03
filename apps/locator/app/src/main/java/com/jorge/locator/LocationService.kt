@@ -22,6 +22,7 @@ import com.jorge.locator.foreground.ServiceNotification
 import com.jorge.locator.foreground.StartIntent
 import com.jorge.locator.location.LastFixCache
 import com.jorge.locator.location.WallClock
+import com.jorge.locator.service.AndroidBatteryMonitor
 import com.jorge.locator.service.AndroidDeviceState
 import com.jorge.locator.service.AndroidTrackingLocation
 import com.jorge.locator.service.PlayServicesActivityRecognition
@@ -72,6 +73,7 @@ class LocationService : Service() {
             AndroidTrackingLocation(this, withPlayServices),
             if (withPlayServices) PlayServicesActivityRecognition(this) else UnavailableActivityRecognition,
             withPlayServices,
+            AndroidBatteryMonitor(this),
             onReport = { sender.enqueue(it) },
             onPoint = { sender.enqueue(it) },
         )

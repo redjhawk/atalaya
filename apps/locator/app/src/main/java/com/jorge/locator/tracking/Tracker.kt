@@ -50,6 +50,10 @@ class Tracker(
         armNoMovement()
     }
 
+    /** Switches between normal and reduced tracking (#85). Not implemented yet. */
+    @Suppress("UNUSED_PARAMETER")
+    fun setReduced(on: Boolean) = Unit
+
     fun stop() {
         recognition.stop()
         recognizing = false

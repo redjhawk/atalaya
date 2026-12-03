@@ -6,6 +6,7 @@ import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
 import com.jorge.locator.FakeActivityRecognition
+import com.jorge.locator.FakeBatteryMonitor
 import com.jorge.locator.FakeDeviceState
 import com.jorge.locator.FakeTrackingLocation
 import com.jorge.locator.FakeLocationSource
@@ -89,6 +90,7 @@ class ServiceHarness(
             tracking,
             FakeActivityRecognition(available = false),
             playServices = true,
+            battery = FakeBatteryMonitor(),
         )
     }
 
