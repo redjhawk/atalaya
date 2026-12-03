@@ -74,6 +74,8 @@ class FakeBatteryMonitor(var current: Battery? = Battery(80, false), var throws:
         listener?.invoke(battery)
     }
 }
+// Issue #98: TC-182 is the manual device checklist; TC-183 a README check at review; TC-173 (changed) the Gradle
+// build command itself; TC-146 (unchanged) keeps its test in StillTest.
 
 /**
  * The tracking location provider. Records every active request opened ([opened]) and every passive registration;
