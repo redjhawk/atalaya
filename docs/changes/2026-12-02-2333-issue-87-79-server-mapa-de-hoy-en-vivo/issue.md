@@ -36,3 +36,7 @@ El mapa (#13, #14) carga los fixes del día una vez al abrir. Decisión Q6 de #7
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-03T06:15:20Z
+
+Pasos 1 y 5 del feature path: **saltarlos en la verificación**. Necesitan un navegador. Los cubre el test de navegador **TC-130** (`server/tests/live_map_browser.rs::tc_130_a_fix_sent_through_the_device_api_appears_without_reloading`), que hace ese mismo recorrido en Chromium dentro de la suite. Los pasos 2 a 4 ya pasaron con curl.
+
