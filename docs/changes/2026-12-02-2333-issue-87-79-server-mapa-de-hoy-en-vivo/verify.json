@@ -1,7 +1,9 @@
 {"steps": [
-{"step": "1. La persona del panel abre el mapa del device y ve hoy seleccionado, la traza de hoy y la última posición con su hora y precisión.", "status": "not-runnable", "observed": "Needs a browser; skipped per trusted comment (covered by TC-130 browser test). GET /map/verify-phone on the panel returns 200."},
-{"step": "2. La consulta de fixes del device para hoy devuelve los fixes de ejemplo enviados hasta ahora.", "status": "pass", "observed": "After POST /telemetry/verify-phone with two fake fixes (200, both acked), GET /locations/verify-phone?from=<start of today>&to=<end of today> returned both, ordered by ts."},
-{"step": "3. El device envía un fix nuevo de hoy, con ts posterior y en otro punto ficticio; el server lo acepta.", "status": "pass", "observed": "POST /telemetry/verify-phone with fix vf-new (ts later, lat 40.5 lon -3.5) returned 200 {\"fixes\":[\"vf-new\"]}."},
-{"step": "4. La consulta desde justo después del ts de la última posición mostrada hasta el fin de hoy devuelve solo el fix nuevo.", "status": "pass", "observed": "GET /locations/verify-phone?from=<last ts + 1>&to=<end of today> returned only the new fix {lat 40.5, lon -3.5, acc 7.0, prov gps}."},
-{"step": "5. Sin recargar, en unos 30 s la persona ve el marcador, círculo, hora y precisión del fix nuevo y la traza terminando en él.", "status": "not-runnable", "observed": "Needs a browser and time passing; skipped per trusted comment (covered by TC-130)."}
-], "findings": []}
+{"step": "La página del mapa del device se sirve en el panel: GET /map/{device} responde 200.", "status": "pass", "observed": "GET :8081/map/verify-phone -> 200 text/html; charset=utf-8. The same path on the device listener :8080 -> 404."},
+{"step": "El mapa pide los fixes de hoy al server: la consulta de fixes del device para hoy devuelve los fixes de ejemplo enviados hasta ahora.", "status": "pass", "observed": "After the device sent fix vf-a1 (fake 10.5,20.5, ts today), GET :8081/locations/verify-phone?from=<start of today>&to=<start of tomorrow> returned exactly that fix."},
+{"step": "El device envía por el device API un fix nuevo de hoy, con ts posterior a los anteriores y en otro punto ficticio. El server lo acepta.", "status": "pass", "observed": "POST :8080/telemetry/verify-phone with the test fingerprint and fix vf-a2 (10.6,20.6, ts 60 s later) -> 200 {\"fixes\":[\"vf-a2\"],\"samples\":[]}."},
+{"step": "La consulta de fixes del device desde justo después del ts de la última posición mostrada hasta el fin de hoy devuelve solo ese fix nuevo.", "status": "pass", "observed": "GET :8081/locations/verify-phone?from=<ts of vf-a1 + 1>&to=<start of tomorrow> returned only the vf-a2 fix (10.6,20.6, acc 8.0)."}
+],
+"findings": [
+{"blocking": false, "body": "GET :8081/map/nope (a device that is not enrolled) answers 200 with the map page instead of a not-found response, while /locations/{device}/latest answers 404 'unknown device' for unknown devices. The live-map specification does not state the behaviour for an unknown device, so this is reported as a surprising result, not a contradiction."}
+]}
