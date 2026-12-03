@@ -57,12 +57,12 @@ fun TrackingHarness.backToMovingRun(passive: Boolean) {
     at(3_600_000)
     if (passive) passive(P1) else report(Activity.WALKING)
     at(3_660_000)
-    // Points 55.6 m apart every 10 min at most keep the no-movement timer (#100) from stopping the run.
+    // Points 55.6 m apart, less than 10 min apart, keep the no-movement timer (#100) from stopping the run.
     at(3_900_000)
     active(P2)
-    at(4_500_000)
+    at(4_400_000)
     active(P3)
-    at(5_100_000)
+    at(4_900_000)
     active(P4)
     at(5_400_000)
     report(Activity.STILL)
@@ -115,8 +115,8 @@ fun TrackingHarness.withoutPermissionRun(intent: StartIntent?) {
 }
 
 /**
- * TC-273: boot start with network; network lost at T0+1000; `STILL` at T0+300000; `WALKING` at T0+900000; network
- * back at T0+1200000 with one `503` then `200`; runs to T0+1800000.
+ * TC-273: boot start with network; network lost at T0+1000; `STILL` at T0+300000 with the stop point P0 at
+ * T0+301000; `WALKING` at T0+900000; network back at T0+1200000 with one `503` then `200`; runs to T0+1800000.
  */
 fun TrackingHarness.offlineRun() {
     start(BOOT)
@@ -124,9 +124,11 @@ fun TrackingHarness.offlineRun() {
     loseNetwork()
     at(300_000)
     report(Activity.STILL)
+    at(301_000)
+    active(P0)
     at(900_000)
     report(Activity.WALKING)
-    // Points 55.6 m apart every 10 min at most keep the no-movement timer (#100) from stopping the run.
+    // P0 lets P1 re-arm the no-movement timer (#100); points less than 10 min apart keep it from firing.
     at(1_100_000)
     active(P1)
     at(1_200_000)

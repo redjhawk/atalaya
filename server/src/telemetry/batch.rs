@@ -42,36 +42,6 @@ pub struct Sample {
     pub network_type: NetworkType,
     /// dBm; always `None` with `NetworkType::None`.
     pub signal: Option<i64>,
-    /// The tracking state the device reported; `None` from older locators.
-    pub tracking: Option<Tracking>,
-}
-
-/// The tracking state of a sample; `since` exists only with `Still`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tracking {
-    Moving,
-    Still { since: i64 },
-    Reduced,
-    NoPermission,
-}
-
-impl Tracking {
-    pub fn state(self) -> &'static str {
-        match self {
-            Self::Moving => "moving",
-            Self::Still { .. } => "still",
-            Self::Reduced => "reduced",
-            Self::NoPermission => "no_permission",
-        }
-    }
-
-    /// Unix milliseconds since the device stopped; only with `Still`.
-    pub fn since(self) -> Option<i64> {
-        match self {
-            Self::Still { since } => Some(since),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -230,36 +200,8 @@ fn read_sample(fields: &Fields<'_>, id: String) -> Result<Sample, Invalid> {
         charging,
         network_type,
         signal,
-        tracking: read_tracking(fields)?,
     })
 }
-
-/// The optional `tracking` of a sample: an object with `state`, and `since`
-/// only when the state is `still`.
-fn read_tracking(sample: &Fields<'_>) -> Result<Option<Tracking>, Invalid> {
-    if !sample.fields.contains_key("tracking") {
-        return Ok(None);
-    }
-    let tracking = sample.object("tracking")?;
-    let state = tracking.get("state", STATE_RULE, |v| match v.as_str()? {
-        s @ ("moving" | "still" | "reduced" | "no_permission") => Some(s),
-        _ => None,
-    })?;
-    let has_since = tracking.fields.contains_key("since");
-    Ok(Some(match state {
-        "still" => Tracking::Still {
-            since: tracking.get("since", TS_RULE, timestamp)?,
-        },
-        _ if has_since => {
-            return Err(tracking.problem("since", "must be absent unless tracking.state is still"));
-        }
-        "moving" => Tracking::Moving,
-        "reduced" => Tracking::Reduced,
-        _ => Tracking::NoPermission,
-    }))
-}
-
-const STATE_RULE: &str = "must be one of moving, still, reduced, no_permission";
 
 const ID_RULE: &str = "must be 1 to 64 characters A-Z, a-z, 0-9, - or _";
 const TS_RULE: &str = "must be an integer greater than 0";
@@ -366,7 +308,6 @@ mod tests {
                 charging: true,
                 network_type: NetworkType::None,
                 signal: None,
-                tracking: None,
             }
         );
     }

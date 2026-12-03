@@ -36,3 +36,12 @@ El bloque de estado del mapa (#15) muestra batería, red y último contacto a pa
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-03T16:19:21Z
+
+Agreed: the tests are wrong, not the tracker. TS-TRACKING-022 and the 10 min no-movement timer (#100) are the intended behaviour. Rewrite the locked tests as proposed:
+
+- TC-273 (`offlineRun()`): deliver a stop point P0 right after the `STILL` (as `backToMovingRun` does), so P1 re-arms the timer.
+- TC-269 (`backToMovingRun(passive = false)`): points less than 10 min apart (P2 at T0+3900000, P3 at T0+4400000, P4 at T0+4900000), so the timer never fires before the `STILL` at T0+5400000.
+
+Keep what each case proves (offline queue delivery; going back to moving and then still); only the timing of the readings changes. Resume.
+

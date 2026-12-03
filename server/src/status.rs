@@ -20,15 +20,6 @@ struct Sample {
     ts: i64,
     battery: Battery,
     network: Network,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    tracking: Option<Tracking>,
-}
-
-#[derive(Serialize)]
-struct Tracking {
-    state: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    since: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -54,15 +45,12 @@ type Row = (
     Option<bool>,
     Option<String>,
     Option<i64>,
-    Option<String>,
-    Option<i64>,
 );
 
 /// One statement, so the device row and its sample come from one snapshot.
 /// The latest sample has the highest `ts`; ties go to the last stored.
 const STATUS_QUERY: &str = "SELECT d.last_contact, \
-       s.ts, s.battery_level, s.battery_charging, s.network_type, s.network_signal, \
-       s.tracking_state, s.tracking_since \
+       s.ts, s.battery_level, s.battery_charging, s.network_type, s.network_signal \
      FROM devices d \
      LEFT JOIN samples s \
        ON s.id = (SELECT id FROM samples WHERE device_id = d.id \
@@ -94,19 +82,12 @@ pub async fn show(
     ([(header::CACHE_CONTROL, "no-store")], Json(status_of(row))).into_response()
 }
 
-fn status_of(
-    (last_contact, ts, level, charging, kind, signal, tracking_state, tracking_since): Row,
-) -> Status {
+fn status_of((last_contact, ts, level, charging, kind, signal): Row) -> Status {
     let sample = match (ts, level, charging, kind) {
         (Some(ts), Some(level), Some(charging), Some(kind)) => Some(Sample {
             ts,
             battery: Battery { level, charging },
             network: Network { kind, signal },
-            // The database CHECKs keep `since` consistent with the state.
-            tracking: tracking_state.map(|state| Tracking {
-                state,
-                since: tracking_since,
-            }),
         }),
         _ => None,
     };
