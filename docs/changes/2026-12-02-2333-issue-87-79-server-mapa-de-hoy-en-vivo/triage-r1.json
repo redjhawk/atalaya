@@ -1,0 +1,30 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "TC-149 (testcases.md:64) requires TC-040 to TC-051 to pass unchanged beside the poll, but the diff adds `browser.route(POLL_PATH, Rule::Hold)` to `failed_request` (refresh_browser.rs:396), so TC-044/TC-045-style cases no longer prove the refresh wait works with the poll running (FR-LIVEMAP-013).",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Same defect in `failing_checks` (refresh_browser.rs:675): holding the poll means TC-050 no longer checks that the poll leaves the refresh indicator and wait unchanged, as FR-LIVEMAP-013 and TC-149 require.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "True duplication of `clearTimeout(pollTimer); pollTimer = null;` in three places of map.js; behaviour is correct, so it is a simplification.",
+    "followup": "note",
+    "todo": "Extract a `stopPoll()` helper in `server/static/map.js` and call it from `load()` (~l.120), `armPoll()` (~l.162) and the visibilitychange handler (~l.212)."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "applyPoll repeats load()'s display tail in both branches; correct today, a readability/maintenance improvement only.",
+    "followup": "note",
+    "todo": "Add a `show(state, fixes)` helper in `server/static/map.js` doing `layers.clearLayers(); draw(fixes); setState(state); showRefresh(state); dayState = state`, used by `load()` and both branches of `applyPoll()` (~l.199)."
+  }
+]
