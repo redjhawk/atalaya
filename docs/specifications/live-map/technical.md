@@ -105,6 +105,9 @@ Known limits, recorded for review (all in the functional exclusions):
 - A fix with `ts` equal to `lastTs` and a different `id` is not fetched (`from = lastTs + 1`).
 - `draw` refits the map on every non-empty poll, as at load (FR-LIVEMAP-003); a framing the person set is kept only
   across empty polls.
+- `draw` calls `fitBounds` with `animate: false` (load and poll): a poll's refit is a small move that Leaflet would
+  otherwise animate, and an animation left half-way (by a following redraw, or a test's frozen clock) can leave the
+  accuracy circle outside the view.
 
 ### `server/static/map.html`, `server/static/map.css`
 
