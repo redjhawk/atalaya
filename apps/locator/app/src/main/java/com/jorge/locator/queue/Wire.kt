@@ -9,7 +9,16 @@ import kotlinx.serialization.json.Json
 data class QueuedFix(val id: String, val lat: Double, val lon: Double, val acc: Double, val ts: Long, val prov: String)
 
 @Serializable
-data class QueuedSample(val id: String, val ts: Long, val battery: WireBattery, val network: WireNetwork)
+data class QueuedSample(
+    val id: String,
+    val ts: Long,
+    val battery: WireBattery,
+    val network: WireNetwork,
+    val tracking: WireTracking? = null,
+)
+
+@Serializable
+data class WireTracking(val state: String, val since: Long? = null)
 
 @Serializable
 data class WireBattery(val level: Int, val charging: Boolean)
