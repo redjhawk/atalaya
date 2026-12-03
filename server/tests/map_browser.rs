@@ -395,7 +395,7 @@ fn tc_019_the_page_shows_that_it_is_loading_until_the_fixes_arrive() {
 
     browser.rule = Rule::Hold;
     browser.open("/map/dev-a");
-    browser.wait_held(1);
+    browser.wait_held(2);
     let held = browser.wait_until("a state", |view| view.state.is_some());
     problems.extend(
         loading_problems(&held)
@@ -411,7 +411,7 @@ fn tc_019_the_page_shows_that_it_is_loading_until_the_fixes_arrive() {
     );
 
     browser.click("prev");
-    browser.wait_held(1);
+    browser.wait_held(2);
     let held = browser.view().expect("the page is loaded");
     problems.extend(
         loading_problems(&held)
@@ -707,9 +707,9 @@ fn tc_026_a_late_response_never_draws_another_day() {
 
     browser.rule = Rule::Hold;
     browser.click("prev");
-    browser.wait_held(1);
-    browser.click("next");
     browser.wait_held(2);
+    browser.click("next");
+    browser.wait_held(4);
     browser.release(FROM_TODAY);
     browser.release(FROM_YESTERDAY);
     let view = browser.view().expect("the page is loaded");

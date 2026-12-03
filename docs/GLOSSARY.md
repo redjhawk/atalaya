@@ -89,6 +89,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **última vez visto**: `últimoContacto`, cuándo se supo por última vez del device.
 - **última posición**: el fix con el `ts` más alto del día seleccionado en el mapa. No es el último
   contacto. Evitar *posición actual*, *último fix* a secas.
+- **parada** (*stop*, del mapa): secuencia de fixes consecutivos de un día a 100 m o menos del **fix de partida** (su
+  primer fix) que abarca más de 10 min; el mapa la marca «parado de HH:MM a HH:MM». La calcula el server. No es el
+  punto de parada del locator ni el estado quieto. Evitar *estancia*, *visita*.
 - **día** (del mapa): día del calendario en la zona horaria del navegador, de 00:00 a 00:00 local.
   Evitar *fecha UTC*, *jornada*.
 

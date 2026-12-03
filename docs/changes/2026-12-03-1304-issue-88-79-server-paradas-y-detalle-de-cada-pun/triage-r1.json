@@ -1,0 +1,5 @@
+[
+  {"id": "R1-01", "blocking": false, "reason": "Confirmed in the diff: the PR changed `const byId = (id)` to `const byId =(id)`. Cosmetic only, no behaviour impact.", "followup": "note", "todo": "Restore `const byId = (id) => document.getElementById(id);` in server/static/map.js:29 (whitespace slip introduced by this PR)."},
+  {"id": "R1-02", "blocking": false, "reason": "Field-by-field copy from stops::Stop to StopOut is duplication but behaves correctly; a separate DTO is also a defensible seam.", "followup": "note", "todo": "Consider deriving Serialize on stops::Stop and dropping StopOut and the mapping in server/src/locations.rs:144."},
+  {"id": "R1-03", "blocking": false, "reason": "sqlx::FromRow on stops::Point couples the pure module to persistence, a design concern without a functional defect.", "followup": "note", "todo": "Move the row type (or row-to-Point mapping) into server/src/locations.rs so server/src/stops.rs:8 has no sqlx dependency."}
+]
