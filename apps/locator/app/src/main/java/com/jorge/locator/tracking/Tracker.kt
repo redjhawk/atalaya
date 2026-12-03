@@ -1,6 +1,7 @@
 package com.jorge.locator.tracking
 
 import android.Manifest.permission.ACTIVITY_RECOGNITION
+import com.jorge.locator.location.Clock
 import com.jorge.locator.location.Fix
 import com.jorge.locator.location.Reading
 import com.jorge.locator.location.toFix
@@ -18,7 +19,8 @@ import kotlinx.coroutines.launch
  * switches the moving request to high accuracy; 3 readings in a row of 50 m or better switch it back to balanced.
  * Reduced tracking (low battery): the moving request asks every 15 min, the accuracy rule is off and the no-movement
  * count is 30 min, re-armed by every stored point.
- * Points go only to [onPoint].
+ * Points go only to [onPoint]. [stillSince] is the instant the current stop began, set when the stop-point request
+ * opens and cleared on resume or stop; each change while running is told to [onStillChange].
  */
 class Tracker(
     private val location: TrackingLocation,
@@ -26,8 +28,14 @@ class Tracker(
     private val permissions: PermissionState,
     private val playServices: Boolean,
     private val scope: CoroutineScope,
+    private val clock: Clock,
     private val onPoint: (Fix) -> Unit,
+    private val onStillChange: () -> Unit = {},
 ) {
+    /** When the current stop began (the stop-point request opened); `null` while moving or off. */
+    var stillSince: Long? = null
+        private set
+
     private enum class State { OFF, MOVING, STOPPING, STILL }
 
     private val kind = if (playServices) RequestKind.BALANCED else RequestKind.NETWORK
@@ -77,6 +85,7 @@ class Tracker(
         high = false
         goodInRow = 0
         reduced = false
+        stillSince = null
         state = State.OFF
     }
 
@@ -106,12 +115,20 @@ class Tracker(
             settle()
         }
         state = State.STOPPING
+        if (stillSince == null) {
+            stillSince = clock.nowMs()
+            onStillChange()
+        }
     }
 
     private fun resume() {
         openMoving()
         state = State.MOVING
         armNoMovement()
+        if (stillSince != null) {
+            stillSince = null
+            onStillChange()
+        }
     }
 
     /** Restarts the no-movement count; only with recognition, which is what can report movement again. */

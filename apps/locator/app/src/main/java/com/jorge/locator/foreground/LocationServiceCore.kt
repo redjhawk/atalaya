@@ -11,14 +11,19 @@ import com.jorge.locator.location.LastFixCache
 import com.jorge.locator.location.LocationSource
 import com.jorge.locator.location.OneShot
 import com.jorge.locator.location.Report
+import com.jorge.locator.location.TrackingState
+import com.jorge.locator.location.sampleAt
 import com.jorge.locator.status.PermissionState
 import com.jorge.locator.tracking.ActivityRecognition
 import com.jorge.locator.tracking.BatteryMonitor
 import com.jorge.locator.tracking.Tracker
 import com.jorge.locator.tracking.TrackingLocation
 import com.jorge.locator.tracking.reducedAfter
+import com.jorge.locator.tracking.trackingStateOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** A start as Android delivers it; `null` in [LocationServiceCore.onStart] is the restart after a kill. */
@@ -29,9 +34,9 @@ enum class AfterKill { RESTART, DO_NOT_RESTART }
 /** The location service's behaviour: state, notification text, permission rules and restart policy. */
 class LocationServiceCore(
     source: LocationSource,
-    device: DeviceState,
+    private val device: DeviceState,
     private val cache: LastFixCache,
-    clock: Clock,
+    private val clock: Clock,
     private val permissions: PermissionState,
     private val surface: NotificationSurface,
     private val scope: CoroutineScope,
@@ -39,17 +44,20 @@ class LocationServiceCore(
     recognition: ActivityRecognition,
     playServices: Boolean,
     private val battery: BatteryMonitor,
-    onReport: (Report) -> Unit = {},
+    private val onReport: (Report) -> Unit = {},
     onPoint: (Fix) -> Unit = {},
 ) {
     private enum class State { STOPPED, IDLE, BUSY }
 
-    private val oneShot = OneShot(source, device, cache, clock, scope, onReport)
-    private val tracker = Tracker(tracking, recognition, permissions, playServices, scope, onPoint)
+    private val oneShot = OneShot(source, device, cache, clock, scope, onReport, tracking = { stateForSample() })
+    private val tracker =
+        Tracker(tracking, recognition, permissions, playServices, scope, clock, onPoint, onStillChange = ::reportIfChanged)
     private var state = State.STOPPED
     private var watched: Deferred<Report>? = null
     private var reduced = false
     private var watchingBattery = false
+    private var lastSent: TrackingState? = null
+    private var checking: Job? = null
 
     /**
      * Handles one start; no start ever stops a running service. A late dismissal of a stopped
@@ -84,6 +92,9 @@ class LocationServiceCore(
         state = State.BUSY
         foreground()
         if (canRunIdle(permissions)) tracker.start()
+        // The one-shot report is the start sample.
+        lastSent = trackingState()
+        checkPeriodically()
         val request = oneShot.request()
         if (request !== watched) {
             watched = request
@@ -103,6 +114,8 @@ class LocationServiceCore(
                 state = State.IDLE
                 foreground()
                 tracker.start()
+                reportState()
+                checkPeriodically()
             }
             else -> stop()
         }
@@ -125,6 +138,9 @@ class LocationServiceCore(
     }
 
     private fun stop() {
+        checking?.cancel()
+        checking = null
+        lastSent = null
         tracker.stop()
         battery.stop()
         watchingBattery = false
@@ -154,6 +170,32 @@ class LocationServiceCore(
         reduced = next
         tracker.setReduced(next)
         if (state == State.IDLE) surface.show(notification())
+        reportIfChanged()
+    }
+
+    private fun trackingState(): TrackingState = trackingStateOf(hasLocation(permissions), reduced, tracker.stillSince)
+
+    /** The state a sample produced now carries; it becomes the last one reported. */
+    private fun stateForSample(): TrackingState = trackingState().also { lastSent = it }
+
+    private fun reportState() {
+        onReport(Report(null, device.sampleAt(clock.nowMs(), stateForSample())))
+    }
+
+    private fun reportIfChanged() {
+        if (state == State.STOPPED || trackingState() == lastSent) return
+        reportState()
+    }
+
+    /** Android has no callback for the app's own permissions: look every 30 s while running. */
+    private fun checkPeriodically() {
+        if (checking != null) return
+        checking = scope.launch {
+            while (true) {
+                delay(TRACKING_CHECK_MS)
+                reportIfChanged()
+            }
+        }
     }
 
     private fun foreground() {
@@ -174,6 +216,7 @@ class LocationServiceCore(
         const val ACTION_BOOT = "com.jorge.locator.action.BOOT"
         const val ACTION_DISMISSED = "com.jorge.locator.action.NOTIFICATION_DISMISSED"
         const val NOTIFICATION_ID = 1
+        const val TRACKING_CHECK_MS = 30_000L
         const val IDLE_TEXT = "Rastreo activo"
         const val BUSY_TEXT = "Obteniendo la ubicación"
         const val REDUCED_TEXT = "Rastreo reducido: batería baja"

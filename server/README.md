@@ -59,7 +59,8 @@ Device listener only; the panel has no telemetry route (`404`). This section is 
       "id": "sample-0001",
       "ts": 1700000000000,
       "battery": { "level": 72, "charging": false },
-      "network": { "type": "mobile", "signal": -90 }
+      "network": { "type": "mobile", "signal": -90 },
+      "tracking": { "state": "still", "since": 1699999400000 }
     }
   ]
 }
@@ -78,6 +79,7 @@ The values of the example are fake.
 | `prov` | `gps`, `fused` or `network`. |
 | `battery` | Object with `level`, an integer in [0, 100] (percent), and `charging`, `true` or `false`. |
 | `network` | Object with `type`: `wifi`, `mobile` or `none`; and `signal`, an integer in [-150, 0] dBm, optional with `wifi` and `mobile`. With `none`, `signal` must be absent: a `null` counts as present. |
+| `tracking` (sample) | Optional; older locators omit it. Object with `state`: `moving`, `still`, `reduced` or `no_permission` (case-sensitive); and `since`, an integer > 0 (Unix ms, device clock, when the device stopped), required with `still` and absent with every other state. |
 
 Every field is required unless the table says otherwise. Unknown fields, at any level, are ignored and not stored. The body is at most 1 MiB.
 
@@ -86,7 +88,7 @@ Idempotency: an `id` already received for the device is not stored again and kee
 | Status | When |
 | --- | --- |
 | `200` | The fingerprint header is exactly the one enrolled for `{device}` and the batch is valid. New items are stored with the reception time, which also becomes the device's last contact. The body is `{"fixes":[…],"samples":[…]}` (`application/json`): every `id` of the batch in request order, new and already received alike; drop them from the queue. An identical batch gets an identical body. |
-| `400` | Right fingerprint, but the body is not valid: not JSON, over 1 MiB, no items, a repeated `id` or a broken rule. The text body is `invalid batch: <first problem>`, naming the field with its position, as in `fixes[1].lat`. |
+| `400` | Right fingerprint, but the body is not valid: not JSON, over 1 MiB, no items, a repeated `id` or a broken rule. The text body is `invalid batch: <first problem>`, naming the field with its position, as in `fixes[1].lat` or `samples[0].tracking.since`. |
 | `401` | No header, unknown fingerprint, another device's fingerprint, unknown or revoked device. Always the same body, and checked before the body. |
 | `503` | The database fails; nothing of the batch is stored. |
 
@@ -132,13 +134,14 @@ curl -i http://127.0.0.1:8081/status/dev-ejemplo-1
   "sample": {
     "ts": 1700000000000,
     "battery": { "level": 72, "charging": false },
-    "network": { "type": "mobile", "signal": -90 }
+    "network": { "type": "mobile", "signal": -90 },
+    "tracking": { "state": "still", "since": 1699999400000 }
   }
 }
 ```
 
 - `last_contact`: Unix ms, server clock, when the server last accepted a `POST /telemetry/{device}` of the device; `null` when it never did. It does not depend on the stored fixes.
-- `sample`: the device's sample with the highest `ts` (on equal `ts`, the last stored), with the values the device sent: `ts` (Unix ms, device clock), `battery.level`, `battery.charging`, `network.type` (`wifi`, `mobile` or `none`) and `network.signal` (dBm), present only when the sample had one. `null` when the device has no sample.
+- `sample`: the device's sample with the highest `ts` (on equal `ts`, the last stored), with the values the device sent: `ts` (Unix ms, device clock), `battery.level`, `battery.charging`, `network.type` (`wifi`, `mobile` or `none`) and `network.signal` (dBm), present only when the sample had one; and `tracking`, present only when that same sample had one, with `state` and, only with `still`, `since`. `null` when the device has no sample.
 
 The route changes no data, ignores the fingerprint header, and answers with `cache-control: no-store`.
 
@@ -310,7 +313,7 @@ A date picker and the previous- and next-day buttons change the day. The page sa
 
 The «Actualizar ahora» button (absent for an unknown device) sends `POST /locations/{device}/refresh`. While the request is in flight the button is disabled; then the page says whether the request was sent to the device, stays pending until the device connects, or failed. After a sent or pending request, the page checks `/locations/{device}/latest` every 2 seconds for a fix the server received after the press (server time): later than the fix `/latest` returned when the button was pressed, and not before the command's `created_at`; when one arrives, it selects today, shows the day with the new fix and says at what time the fix was taken. It waits while the page is open, also when another day is chosen; a reload stops the wait, and the command stays on the server.
 
-Between the controls and the map, a status block shows the device's battery ("72 %", "cargando" / "sin cargar"), network ("WiFi", "Datos móviles" or "Sin red", with the signal in dBm or "señal desconocida") and last seen ("hace N min", rounded down to minutes, hours or days). It is loaded once from `/status/{device}` when the page opens, does not follow the selected day, and the elapsed time updates every second without asking the server again. It says so while loading, when the device never reported, when it has no samples, and when loading fails; for an unknown device it is hidden.
+Between the controls and the map, a status block shows the device's battery ("72 %", "cargando" / "sin cargar"), network ("WiFi", "Datos móviles" or "Sin red", with the signal in dBm or "señal desconocida"), tracking state of the latest sample ("Rastreo: en movimiento", "parado desde HH:MM" in local time, "reducido (batería baja)" or "sin permiso de ubicación"; no line when the sample has none) and last seen ("hace N min", rounded down to minutes, hours or days). It is loaded once from `/status/{device}` when the page opens, does not follow the selected day, and the elapsed time updates every second without asking the server again. It says so while loading, when the device never reported, when it has no samples, and when loading fails; for an unknown device it is hidden.
 
 The page, its script and stylesheet and Leaflet 1.9.4 (`static/leaflet/`, BSD-2-Clause, unmodified) are compiled into the binary and served under `/static/`; nothing is read from disk, so the binary alone is enough. Map tiles come from `https://tile.openstreetmap.org` without an API key, with the attribution "© OpenStreetMap contributors"; the browser requests them, not the server. A content security policy allows scripts, styles and fetches from the panel only and images from the panel and the tile server.
 
@@ -320,7 +323,7 @@ Migrations in `migrations/`, applied on startup and by every subcommand:
 
 - `devices`: `id`, `name`, `fingerprint` (unique, lowercase, `NULL` when revoked), `last_contact` (Unix ms, `NULL` until the first accepted telemetry request).
 - `fixes`: `device_id`, `client_id` (the device's `id`, unique per device; `NULL` on fixes stored before batches), `lat`, `lon`, `acc`, `ts` (device clock), `prov`, `received_at` (server clock). Indexed by `(device_id, ts)` for range reads.
-- `samples`: `device_id`, `client_id` (unique per device), `ts` (device clock), `battery_level`, `battery_charging`, `network_type`, `network_signal` (dBm, `NULL` when absent), `received_at` (server clock). Indexed by `(device_id, ts)` for the latest sample.
+- `samples`: `device_id`, `client_id` (unique per device), `ts` (device clock), `battery_level`, `battery_charging`, `network_type`, `network_signal` (dBm, `NULL` when absent), `tracking_state` (`NULL` when absent), `tracking_since` (Unix ms, only with `still`), `received_at` (server clock). Indexed by `(device_id, ts)` for the latest sample.
 - `commands`: `id`, `device_id`, `type`, `status` (`pending`, `sent`, `ok` or `error`), `created_at` (server clock). Indexed by `(device_id, status)`.
 
 ## Configuration
