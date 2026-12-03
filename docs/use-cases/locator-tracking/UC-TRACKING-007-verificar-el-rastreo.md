@@ -16,12 +16,17 @@ de referencia.
 
 1. El desarrollador abre `apps/locator/README.md` y encuentra el rastreo continuo: siempre activo y sin forma de
    apagarlo, estados quieto y en movimiento, la petición en movimiento (precisión equilibrada, 5 min, 50 m; por red
-   sin Google Play services), el punto de parada, ninguna petición activa estando quieto, las lecturas pasivas, el
-   envío por la cola offline, el permiso `ACTIVITY_RECOGNITION` que concede el agente y la notificación «Rastreo
-   activo» (FR-TRACKING-022).
+   sin Google Play services; sin esperar una ubicación precisa), el punto de parada, el paso a quieto por falta de
+   movimiento a los 10 min y la vuelta a en movimiento por una lectura pasiva a 50 m o más, ninguna petición activa
+   estando quieto, las lecturas pasivas, el envío por la cola offline, el permiso `ACTIVITY_RECOGNITION` que concede
+   el agente y la notificación «Rastreo activo» (FR-TRACKING-022).
 2. Ejecuta `assembleDebug lintDebug testDebugUnitTest`. Los tests de JVM pasan con fakes del reconocimiento de
    actividad, de la fuente de ubicación y del reloj, y el servidor HTTP de prueba local, sin esperar tiempo real, y
-   cubren los 10 puntos de FR-TRACKING-020.
+   cubren los 14 puntos de FR-TRACKING-020, entre ellos: arrancado sin que el reconocimiento de actividad informe de
+   nada, a los 10 min del reloj queda un punto de parada y ninguna petición activa (FR-TRACKING-025); tras eso, una
+   actividad que no es `STILL` o una lectura pasiva a 50 m o más vuelven a abrir la petición en movimiento
+   (FR-TRACKING-009, FR-TRACKING-026); sin reconocimiento de actividad la petición sigue abierta (FR-TRACKING-010); y
+   la petición en movimiento se construye sin `waitForAccurateLocation` (FR-TRACKING-027).
 3. El test del manifiesto acepta `ACTIVITY_RECOGNITION` y falla con cualquier otro permiso fuera de la lista
    (FR-TRACKING-019).
 4. Las coordenadas de tests y ejemplos son ficticias (FR-TRACKING-021).
@@ -34,7 +39,11 @@ de referencia.
    4. reinicia el device sin abrir el locator y camina: aparecen puntos nuevos;
    5. revisa `logcat` del locator durante el paseo: no aparece ninguna coordenada (FR-TRACKING-018);
    6. ve «Rastreo activo» quieto y en movimiento, «Obteniendo la ubicación» durante un fix pedido desde un shell root
-      y de nuevo «Rastreo activo» al terminar.
+      y de nuevo «Rastreo activo» al terminar;
+   7. con el device ya sobre la mesa, reinicia el servicio (o el device) y no lo toca: como mucho 11 min después,
+      `dumpsys location` no muestra peticiones activas del locator, y en ningún momento muestra una petición del
+      proveedor `gps` del locator fuera de un fix one-shot y de la precisión híbrida en movimiento (FR-TRACKING-025,
+      FR-TRACKING-027, UC-HYBRID-004).
 
 ## Flujos alternativos
 
@@ -43,7 +52,8 @@ Ninguno.
 ## Flujos de error
 
 - **E1. Un test falla**: Gradle termina con error y nombra el test; el desarrollador no despliega.
-- **E2. Un test espera tiempo real** (p. ej. los 30 s del punto de parada o los 5 min del intervalo): incumple
+- **E2. Un test espera tiempo real** (p. ej. los 30 s del punto de parada, los 5 min del intervalo o los 10 min de la
+  falta de movimiento): incumple
   FR-TRACKING-020 y no se acepta.
 - **E3. El manifiesto declara otro permiso nuevo**: el test del manifiesto falla (FR-TRACKING-019).
 - **E4. Un punto de la lista manual no se cumple** (p. ej. `dumpsys location` muestra una petición del locator con el
@@ -56,4 +66,5 @@ Ninguno.
 
 ## Requisitos cubiertos
 
-FR-TRACKING-018, FR-TRACKING-019, FR-TRACKING-020, FR-TRACKING-021, FR-TRACKING-022, FR-TRACKING-023.
+FR-TRACKING-018, FR-TRACKING-019, FR-TRACKING-020, FR-TRACKING-021, FR-TRACKING-022, FR-TRACKING-023,
+FR-TRACKING-025, FR-TRACKING-027.

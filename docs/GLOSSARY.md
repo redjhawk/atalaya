@@ -26,9 +26,15 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   *muestra*.
 - **reconocimiento de actividad** (*activity recognition*): lo que Android informa de la actividad física del device
   (`STILL`, a pie, en vehículo…). Evitar *detector de movimiento*.
-- **quieto** (*still*): el device cuando el reconocimiento de actividad dice `STILL`; el locator no tiene ninguna
-  petición de ubicación activa. Evitar *parado* y *en reposo* (eso es del servicio).
+- **quieto** (*still*): el device cuando el reconocimiento de actividad dice `STILL`, o tras una falta de movimiento;
+  el locator no tiene ninguna petición de ubicación activa. Evitar *parado* y *en reposo* (eso es del servicio).
 - **en movimiento** (*moving*): el device cuando no está quieto, también sin reconocimiento de actividad disponible.
+- **falta de movimiento** (*no-movement timeout*): 10 min en movimiento sin guardar un punto del rastreo a 50 m o más
+  del anterior; con reconocimiento de actividad disponible, el locator pasa a quieto como con `STILL`. Evitar
+  *inactividad*, *timeout de reposo* (en reposo es del servicio).
+- **precisión híbrida** (*hybrid accuracy*): en movimiento, el rastreo pide ubicación con precisión equilibrada y pasa a
+  alta precisión tras una lectura con `acc` > 100 m, hasta 3 lecturas seguidas con `acc` ≤ 50 m o hasta pasar a
+  quieto. Evitar *modo GPS*, *boost*. No es la fuente de alta precisión del fix one-shot.
 - **lectura pasiva** (*passive reading*): lectura de ubicación que Android obtiene para otra app y entrega también al
   locator sin que la pida. Evitar *proveedor pasivo* en los textos.
 - **notificación del servicio** (*service notification*): la única notificación del locator, silenciosa, visible

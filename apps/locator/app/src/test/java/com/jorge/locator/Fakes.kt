@@ -41,6 +41,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 // TC-172 a README and test-source check at review; TC-173 the Gradle build command itself. The catalogue names TC-084
 // and TC-110 only as the end of the earlier locator ranges (TC-084 keeps its #30 test), and TC-111 and TC-125 only as
 // the bounds of the server and agent catalogues, which this locator change does not touch.
+// Issue #100: TC-186 and TC-187 are the manual device checklist; TC-170 and TC-171 (changed) a README check at review;
+// TC-173 (changed) the Gradle build command itself.
+// Issue #84: TC-211 and TC-212 are the manual device checklist; TC-208, TC-209 and TC-210 a README and test-source
+// check at review; TC-207 the Gradle build command itself.
 
 /**
  * The tracking location provider. Records every active request opened ([opened]) and every passive registration;
@@ -52,11 +56,19 @@ class FakeTrackingLocation : TrackingLocation {
         var open = true
 
         override fun close() {
+            if (open && request != null) events += TrackingEvent.Closed(request)
             open = false
         }
     }
 
     private val subs = mutableListOf<Sub>()
+
+    /** Every active request opened or closed and every reading delivered, in order. */
+    val events = mutableListOf<TrackingEvent>()
+
+    /** The most active requests open at the same moment during the run. */
+    var maxActiveOpen = 0
+        private set
 
     /** Every active request ever opened, in order. */
     val opened = mutableListOf<ActiveRequest>()
@@ -75,6 +87,8 @@ class FakeTrackingLocation : TrackingLocation {
         Sub(request, onReading).also {
             subs += it
             opened += request
+            events += TrackingEvent.Opened(request)
+            maxActiveOpen = maxOf(maxActiveOpen, activeRequests.size)
         }
 
     override fun listenPassive(onReading: (Reading) -> Unit): Subscription = Sub(null, onReading).also {
@@ -83,7 +97,9 @@ class FakeTrackingLocation : TrackingLocation {
     }
 
     fun deliver(reading: Reading) {
-        subs.lastOrNull { it.open && it.request != null }?.onReading?.invoke(reading)
+        val sub = subs.lastOrNull { it.open && it.request != null } ?: return
+        events += TrackingEvent.Delivered(sub.request, reading)
+        sub.onReading(reading)
     }
 
     fun deliverLate(reading: Reading) {
@@ -91,8 +107,19 @@ class FakeTrackingLocation : TrackingLocation {
     }
 
     fun deliverPassive(reading: Reading) {
-        subs.lastOrNull { it.open && it.request == null }?.onReading?.invoke(reading)
+        val sub = subs.lastOrNull { it.open && it.request == null } ?: return
+        events += TrackingEvent.Delivered(null, reading)
+        sub.onReading(reading)
     }
+}
+
+/** What [FakeTrackingLocation] records; a [Delivered] with a null request went to the passive listener. */
+sealed interface TrackingEvent {
+    data class Opened(val request: ActiveRequest) : TrackingEvent
+
+    data class Closed(val request: ActiveRequest) : TrackingEvent
+
+    data class Delivered(val request: ActiveRequest?, val reading: Reading) : TrackingEvent
 }
 
 /** Activity recognition: [start] returns [available] and keeps the callback; [report] calls it while started. */

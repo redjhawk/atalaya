@@ -150,6 +150,7 @@ class StillTest : TrackingTestBase() {
     }
 
     @Test
+    // Also FR-TRACKING-010 (#100): the hour without readings passes six 10-min no-movement limits, which do not apply.
     fun `TC-145 without recognition tracking never stops`() {
         val runs = listOf(
             Triple("no permission", WITH_PERMISSIONS, true),

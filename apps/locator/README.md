@@ -43,9 +43,18 @@ While the service runs, tracking is always on; no command, setting or button swi
 - Still and moving come from activity recognition (Google Play services): `STILL` is still; any other activity, no
   data yet or no recognition at all counts as moving.
 - Moving: one balanced location request, at most every 2 min and 50 m. Without Google Play services it is a request to
-  the platform network provider. Tracking never asks for high accuracy.
+  the platform network provider. Requests do not wait for an accurate location (`waitForAccurateLocation` off).
+- Hybrid accuracy: tracking starts balanced. While moving, a reading of the moving request with accuracy worse than
+  100 m replaces it with a high-accuracy request (GPS; the platform `gps` provider without Google Play services), same
+  2 min and 50 m. After 3 readings in a row with accuracy of 50 m or better, or on going still, it returns to
+  balanced. The stop request is always balanced, so no high-accuracy request stays open while still.
 - On `STILL`: one balanced reading within 30 s is stored as the stop point, whatever its distance; then no active
   request stays open until movement resumes.
+- With recognition, 10 min in moving without a point at 50 m or more from the previous one go still as on `STILL`
+  (stop point, then no active request). A start while already still closes its last active request at most 10 min
+  30 s later. Without recognition this timeout does not apply.
+- Moving resumes on any activity other than `STILL`, on leaving `STILL`, or on a passive reading at 50 m or more from
+  the last point.
 - Passive readings (from other apps) are stored when they are 50 m or more from the last point.
 - Points enter the offline queue as fixes without sample and are sent at once when there is network. `last.json` stays
   the last one-shot. No coordinate is written to logs.
@@ -130,6 +139,10 @@ on the device and kept in its private storage, `/data/data/com.jorge.locator/fil
 The actions are broadcasts to `.enrolment.EnrolmentReceiver`, which the manifest protects with
 `android.permission.DUMP`: the `adb` shell and root hold it, installed apps cannot. Each one answers in the
 `am broadcast` output: `result=-1` (done) or `result=0` (refused), and a message in `data`.
+
+An uninstall destroys the key and the certificate, so a reinstalled locator must be enrolled again. The step-by-step
+runbook for the first enrolment and for re-enrolment (replace the key, then `set-fingerprint` for the same device) is
+`docs/OPERATIONS.md`, section 2.
 
 ```sh
 R=com.jorge.locator/.enrolment.EnrolmentReceiver
@@ -342,3 +355,15 @@ Continuous tracking (real enrolment, `ACTIVITY_RECOGNITION` granted):
     coordinate digits of a point on the map: none is found.
 50. The notification shows «Rastreo activo» while still and while walking; during a one-shot it shows «Obteniendo la
     ubicación» and then «Rastreo activo» again. No button, action or setting pauses or stops tracking.
+51. With the device on a table, run `su -c kill -9 $(pidof com.jorge.locator)` and leave it still. Run
+    `su -c dumpsys location` at about 1, 11 and 30 min: at 11 and 30 min no active request of `com.jorge.locator` is
+    listed, and no `gps` or high-accuracy request of it appears in any of the three.
+52. Then walk 5 min: `su -c dumpsys location` lists a balanced active request of `com.jorge.locator`.
+
+Hybrid accuracy (Google Play services, `ACTIVITY_RECOGNITION` granted):
+
+53. In a car on a road without Wi-Fi nearby, when the status screen or panel shows a point with `acc` over 100 m, run
+    `su -c dumpsys location`: a high-accuracy (or `gps`) request of `com.jorge.locator` is listed, and on the panel
+    map the day trail after that point does not jump hundreds of metres.
+54. Then park and leave the device still; after the stop point appears, run `su -c dumpsys location`: no active
+    request of `com.jorge.locator` is listed (a passive one may appear), neither high accuracy nor other.

@@ -75,10 +75,11 @@ class OneShotTrackingTest : TrackingTestBase() {
                 d.cache()?.let { json(it) },
                 active,
                 d.serverLats().contains(10.0015),
+                d.tracking.activeRequests.map { it.isMoving() },
             )
         }
 
-        assertEquals(listOf(1, json(HI_FIX_JSON), listOf(0, 0), true), outcome)
+        assertEquals(listOf(1, json(HI_FIX_JSON), listOf(0, 0), true, listOf(true)), outcome)
     }
 
     @Test

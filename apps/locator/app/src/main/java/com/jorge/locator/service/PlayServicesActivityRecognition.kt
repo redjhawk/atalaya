@@ -48,7 +48,7 @@ class PlayServicesActivityRecognition(private val context: Context) : ActivityRe
         this.receiver = receiver
         return try {
             PlayRecognition.getClient(context)
-                .requestActivityTransitionUpdates(ActivityTransitionRequest(TRANSITIONS), pendingIntent)
+                .requestActivityTransitionUpdates(ActivityTransitionRequest(ACTIVITY_TRANSITIONS), pendingIntent)
             true
         } catch (e: SecurityException) {
             unregister()
@@ -78,33 +78,35 @@ class PlayServicesActivityRecognition(private val context: Context) : ActivityRe
 
     private companion object {
         const val ACTION_TRANSITION = "com.jorge.locator.action.ACTIVITY_TRANSITION"
+    }
+}
 
-        val ENTERED = listOf(
-            DetectedActivity.STILL,
-            DetectedActivity.WALKING,
-            DetectedActivity.RUNNING,
-            DetectedActivity.ON_BICYCLE,
-            DetectedActivity.IN_VEHICLE,
-        )
+private val ENTERED = listOf(
+    DetectedActivity.STILL,
+    DetectedActivity.WALKING,
+    DetectedActivity.RUNNING,
+    DetectedActivity.ON_BICYCLE,
+    DetectedActivity.IN_VEHICLE,
+)
 
-        val TRANSITIONS = ENTERED.map { transition(it, ActivityTransition.ACTIVITY_TRANSITION_ENTER) } +
-            transition(DetectedActivity.STILL, ActivityTransition.ACTIVITY_TRANSITION_EXIT)
+/** The transitions registered: entering each known activity, and leaving `STILL`. */
+internal val ACTIVITY_TRANSITIONS: List<ActivityTransition> =
+    ENTERED.map { transition(it, ActivityTransition.ACTIVITY_TRANSITION_ENTER) } +
+        transition(DetectedActivity.STILL, ActivityTransition.ACTIVITY_TRANSITION_EXIT)
 
-        fun transition(type: Int, transition: Int): ActivityTransition =
-            ActivityTransition.Builder().setActivityType(type).setActivityTransition(transition).build()
+private fun transition(type: Int, transition: Int): ActivityTransition =
+    ActivityTransition.Builder().setActivityType(type).setActivityTransition(transition).build()
 
-        /** ENTER `X` is `X`; leaving `STILL` is some movement not yet known. */
-        fun toActivity(type: Int, transition: Int): Activity {
-            if (transition == ActivityTransition.ACTIVITY_TRANSITION_EXIT) return Activity.UNKNOWN
-            return when (type) {
-                DetectedActivity.STILL -> Activity.STILL
-                DetectedActivity.WALKING -> Activity.WALKING
-                DetectedActivity.RUNNING -> Activity.RUNNING
-                DetectedActivity.ON_BICYCLE -> Activity.ON_BICYCLE
-                DetectedActivity.IN_VEHICLE -> Activity.IN_VEHICLE
-                else -> Activity.UNKNOWN
-            }
-        }
+/** ENTER `X` is `X`; leaving `STILL` is some movement not yet known. */
+internal fun toActivity(type: Int, transition: Int): Activity {
+    if (transition == ActivityTransition.ACTIVITY_TRANSITION_EXIT) return Activity.UNKNOWN
+    return when (type) {
+        DetectedActivity.STILL -> Activity.STILL
+        DetectedActivity.WALKING -> Activity.WALKING
+        DetectedActivity.RUNNING -> Activity.RUNNING
+        DetectedActivity.ON_BICYCLE -> Activity.ON_BICYCLE
+        DetectedActivity.IN_VEHICLE -> Activity.IN_VEHICLE
+        else -> Activity.UNKNOWN
     }
 }
 

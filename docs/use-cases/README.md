@@ -142,6 +142,16 @@ Rastreo continuo del locator (`docs/specifications/locator-tracking/functional.m
 - [UC-TRACKING-005](locator-tracking/UC-TRACKING-005-rastreo-siempre-activo.md): rastreo siempre activo, también tras reiniciar el device.
 - [UC-TRACKING-006](locator-tracking/UC-TRACKING-006-actualizar-ahora-durante-el-rastreo.md): pedir un fix one-shot durante el rastreo.
 - [UC-TRACKING-007](locator-tracking/UC-TRACKING-007-verificar-el-rastreo.md): verificar el rastreo con tests de JVM y la lista manual.
+- [UC-TRACKING-008](locator-tracking/UC-TRACKING-008-pasar-a-quieto-por-falta-de-movimiento.md): pasar a quieto por falta de movimiento cuando el device ya estaba quieto al arrancar.
+
+## locator-hybrid-accuracy
+
+Precisión híbrida del rastreo (`docs/specifications/locator-hybrid-accuracy/functional.md`, `FR-HYBRID`).
+
+- [UC-HYBRID-001](locator-hybrid-accuracy/UC-HYBRID-001-pasar-a-alta-precision-con-mala-precision.md): pasar a alta precisión en movimiento tras una lectura con `acc` > 100 m.
+- [UC-HYBRID-002](locator-hybrid-accuracy/UC-HYBRID-002-volver-a-precision-equilibrada.md): volver a precisión equilibrada tras 3 lecturas seguidas con `acc` ≤ 50 m.
+- [UC-HYBRID-003](locator-hybrid-accuracy/UC-HYBRID-003-detenerse-en-alta-precision.md): detenerse en alta precisión sin dejar ninguna petición activa.
+- [UC-HYBRID-004](locator-hybrid-accuracy/UC-HYBRID-004-verificar-la-precision-hibrida.md): verificar la precisión híbrida con tests de JVM y la lista manual.
 
 ## retention
 

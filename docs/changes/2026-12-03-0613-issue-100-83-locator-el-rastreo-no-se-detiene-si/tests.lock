@@ -1,0 +1,9 @@
+6ac207c157ae068eb63c992edb216598986a52051959b9f09b89adafa34b00e1  apps/locator/app/src/test/java/com/jorge/locator/Fakes.kt
+f122a3277b7d7e4c285398118bdd1f7b6f404b85eee97abccbdd78066614c4e6  apps/locator/app/src/test/java/com/jorge/locator/service/ActivityTransitionMappingTest.kt
+1a056fbdb78b2cfae6f54ab8f0c50ee55ea02ea43c22aa5321476ef8861a34f6  apps/locator/app/src/test/java/com/jorge/locator/service/FusedRequestMappingTest.kt
+48279937d5ff235294862c6364ebc0fd46656301f30271779f4a99c0b709fd8b  apps/locator/app/src/test/java/com/jorge/locator/tracking/NoMovementTest.kt
+7bb680080ab2f602e0e1715b83fd06eded7e4c1e486da3cc3610552859eee4df  apps/locator/app/src/test/java/com/jorge/locator/tracking/OneShotTrackingTest.kt
+01674e4ffcedcfc96b3432ff71718e43690cb010bd8519586468449726d5904c  apps/locator/app/src/test/java/com/jorge/locator/tracking/PassiveTest.kt
+181e6c983d9600c672e6f9fb4fd96aaeeba367741618fde7abe6356afe012f94  apps/locator/app/src/test/java/com/jorge/locator/tracking/ResumeTest.kt
+1d06199680de3ed56f2c6a93ea68e20e25aaf70f9a88b6ba34357942f9e6b354  apps/locator/app/src/test/java/com/jorge/locator/tracking/StillTest.kt
+528d8e5634d49102f1609c7990e089946b703e4c425d8731a13765e130a07e92  server/rust-toolchain.toml

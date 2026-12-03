@@ -14,6 +14,7 @@ import com.jorge.locator.FakeLocationSource
 import com.jorge.locator.FakeNotificationSurface
 import com.jorge.locator.FakePermissionState
 import com.jorge.locator.FakeTrackingLocation
+import com.jorge.locator.foreground.BOOT
 import com.jorge.locator.foreground.DISMISSAL
 import com.jorge.locator.foreground.LocationServiceCore
 import com.jorge.locator.foreground.PREV_JSON
@@ -55,6 +56,7 @@ val P2 = Pos(10.001, 20.0)
 val P3 = Pos(10.0015, 20.0)
 val P4 = Pos(10.002, 20.0)
 val P5 = Pos(10.0025, 20.0)
+val P6 = Pos(10.003, 20.0)
 
 /** About 44.5 m from P0. */
 val NEAR0 = Pos(10.0004, 20.0)
@@ -68,6 +70,9 @@ val WITH_RECOGNITION = WITH_PERMISSIONS + ACTIVITY_RECOGNITION
 /** The moving request every case expects: balanced, at most 5 min, 50 m. */
 fun ActiveRequest.isMoving(kind: RequestKind = RequestKind.BALANCED): Boolean =
     this.kind == kind && intervalMs <= 300_000L && minDistanceM == 50.0
+
+/** The high-accuracy moving request (#84): HIGH, or GPS without Google Play services; at most 5 min, 50 m. */
+fun ActiveRequest.isHigh(kind: RequestKind = RequestKind.HIGH): Boolean = isMoving(kind)
 
 /**
  * One device running the location service with tracking: the real core, offline queue, sender and device id store
@@ -183,7 +188,8 @@ class TrackingHarness(
     }
 
     /** An active reading at [p], read at T0+[readAt] (now by default). */
-    fun active(p: Pos, readAt: Long = nowMs, prov: String = "fused") = active(reading(p, readAt, prov))
+    fun active(p: Pos, readAt: Long = nowMs, prov: String = "fused", acc: Double = 25.0) =
+        active(reading(p, readAt, prov, acc))
 
     fun active(reading: Reading) {
         tracking.deliver(reading)
@@ -196,15 +202,38 @@ class TrackingHarness(
         test.runCurrent()
     }
 
-    fun passive(p: Pos, readAt: Long = nowMs, prov: String = "gps") = passive(reading(p, readAt, prov))
+    fun passive(p: Pos, readAt: Long = nowMs, prov: String = "gps", acc: Double = 25.0) =
+        passive(reading(p, readAt, prov, acc))
 
     fun passive(reading: Reading) {
         tracking.deliverPassive(reading)
         test.runCurrent()
     }
 
-    fun reading(p: Pos, readAt: Long = nowMs, prov: String = "fused") =
-        Reading(lat = p.lat, lon = p.lon, acc = 25.0, prov = prov, timeMs = T0 + readAt)
+    fun reading(p: Pos, readAt: Long = nowMs, prov: String = "fused", acc: Double = 25.0) =
+        Reading(lat = p.lat, lon = p.lon, acc = acc, prov = prov, timeMs = T0 + readAt)
+
+    /**
+     * "Going high" (G, #84): boot start, active P0 with acc 40 at T0+60000 and P1 with acc 150 at T0+120000. Returns
+     * the kinds of the active requests open right after, so a case can check its precondition.
+     */
+    fun goHigh(): List<RequestKind> {
+        start(BOOT)
+        activeAt(60_000, P0, 40.0)
+        activeAt(120_000, P1, 150.0)
+        return openKinds()
+    }
+
+    /** Moves to T0+[ms] and delivers an active reading at [p] with [acc]. */
+    fun activeAt(ms: Long, p: Pos, acc: Double, prov: String = "fused") {
+        at(ms)
+        active(p, prov = prov, acc = acc)
+    }
+
+    fun serverAccs(): List<Double> = serverFixes().map { it.getValue("acc").jsonPrimitive.double }
+
+    /** The kinds of the active requests open now. */
+    fun openKinds(): List<RequestKind> = tracking.activeRequests.map { it.kind }
 
     fun loseNetwork() {
         connectivity.lose()
