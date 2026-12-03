@@ -43,8 +43,11 @@ While the service runs, tracking is always on; no command, setting or button swi
 - Still and moving come from activity recognition (Google Play services): `STILL` is still; any other activity, no
   data yet or no recognition at all counts as moving.
 - Moving: one balanced location request, at most every 2 min and 50 m. Without Google Play services it is a request to
-  the platform network provider. Tracking never asks for high accuracy, and its requests do not wait for an accurate
-  location (`waitForAccurateLocation` off), so tracking never switches GPS on.
+  the platform network provider. Requests do not wait for an accurate location (`waitForAccurateLocation` off).
+- Hybrid accuracy: tracking starts balanced. While moving, a reading of the moving request with accuracy worse than
+  100 m replaces it with a high-accuracy request (GPS; the platform `gps` provider without Google Play services), same
+  2 min and 50 m. After 3 readings in a row with accuracy of 50 m or better, or on going still, it returns to
+  balanced. The stop request is always balanced, so no high-accuracy request stays open while still.
 - On `STILL`: one balanced reading within 30 s is stored as the stop point, whatever its distance; then no active
   request stays open until movement resumes.
 - With recognition, 10 min in moving without a point at 50 m or more from the previous one go still as on `STILL`
@@ -356,3 +359,11 @@ Continuous tracking (real enrolment, `ACTIVITY_RECOGNITION` granted):
     `su -c dumpsys location` at about 1, 11 and 30 min: at 11 and 30 min no active request of `com.jorge.locator` is
     listed, and no `gps` or high-accuracy request of it appears in any of the three.
 52. Then walk 5 min: `su -c dumpsys location` lists a balanced active request of `com.jorge.locator`.
+
+Hybrid accuracy (Google Play services, `ACTIVITY_RECOGNITION` granted):
+
+53. In a car on a road without Wi-Fi nearby, when the status screen or panel shows a point with `acc` over 100 m, run
+    `su -c dumpsys location`: a high-accuracy (or `gps`) request of `com.jorge.locator` is listed, and on the panel
+    map the day trail after that point does not jump hundreds of metres.
+54. Then park and leave the device still; after the stop point appears, run `su -c dumpsys location`: no active
+    request of `com.jorge.locator` is listed (a passive one may appear), neither high accuracy nor other.

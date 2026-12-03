@@ -14,7 +14,9 @@ import kotlinx.coroutines.launch
  * Continuous tracking by movement. While moving, a balanced request stores a point every 50 m; on `STILL` one stop
  * point is taken and no active request stays open until movement resumes. Passive readings are stored at 50 m or more
  * from the last point; one in `STILL` also resumes moving. With recognition, 10 min in moving without a point at
- * 50 m or more from the previous one go still as on `STILL`. Points go only to [onPoint].
+ * 50 m or more from the previous one go still as on `STILL`. Hybrid accuracy: a moving reading worse than 100 m
+ * switches the moving request to high accuracy; 3 readings in a row of 50 m or better switch it back to balanced.
+ * Points go only to [onPoint].
  */
 class Tracker(
     private val location: TrackingLocation,
@@ -27,7 +29,10 @@ class Tracker(
     private enum class State { OFF, MOVING, STOPPING, STILL }
 
     private val kind = if (playServices) RequestKind.BALANCED else RequestKind.NETWORK
+    private val highKind = if (playServices) RequestKind.HIGH else RequestKind.GPS
     private var state = State.OFF
+    private var high = false
+    private var goodInRow = 0
     private var active: Subscription? = null
     private var passive: Subscription? = null
     private var stopTimeout: Job? = null
@@ -56,6 +61,8 @@ class Tracker(
         active = null
         passive?.close()
         passive = null
+        high = false
+        goodInRow = 0
         state = State.OFF
     }
 
@@ -76,6 +83,8 @@ class Tracker(
         noMovement?.cancel()
         noMovement = null
         active?.close()
+        high = false
+        goodInRow = 0
         val request = ActiveRequest(kind, STOP_INTERVAL_MS, 0.0)
         active = subscribe({ location.request(request, it) }, { active }, ::onStopReading)
         stopTimeout = scope.launch {
@@ -101,9 +110,36 @@ class Tracker(
         }
     }
 
+    /** Opens the balanced moving request: every start and every return to moving begins balanced. */
     private fun openMoving() {
-        val request = ActiveRequest(kind, MOVING_INTERVAL_MS, MIN_DISTANCE_M)
-        active = subscribe({ location.request(request, it) }, { active }, ::onFarReading)
+        openMovingRequest(kind)
+        high = false
+        goodInRow = 0
+    }
+
+    private fun openMovingRequest(k: RequestKind) {
+        val request = ActiveRequest(k, MOVING_INTERVAL_MS, MIN_DISTANCE_M)
+        active = subscribe({ location.request(request, it) }, { active }, ::onMovingReading)
+    }
+
+    /** Stores like any far reading, then applies the accuracy rule to the moving request. */
+    private fun onMovingReading(reading: Reading) {
+        onFarReading(reading)
+        if (state != State.MOVING || !reading.isValidPoint()) return
+        if (!high) {
+            if (reading.acc > BAD_ACC_M) {
+                active?.close()
+                openMovingRequest(highKind)
+                high = true
+                goodInRow = 0
+            }
+        } else {
+            goodInRow = if (reading.acc <= GOOD_ACC_M) goodInRow + 1 else 0
+            if (goodInRow >= GOOD_IN_ROW) {
+                active?.close()
+                openMoving()
+            }
+        }
     }
 
     /** Opens a subscription whose readings reach [handle] only while it is still [current]. */
@@ -155,5 +191,8 @@ class Tracker(
         const val STOP_TIMEOUT_MS = 30_000L
         const val MIN_DISTANCE_M = 50.0
         const val NO_MOVEMENT_MS = 600_000L
+        const val BAD_ACC_M = 100.0
+        const val GOOD_ACC_M = 50.0
+        const val GOOD_IN_ROW = 3
     }
 }
