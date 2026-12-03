@@ -118,6 +118,31 @@ The fixes of `{device}` with `from <= ts < to`, ordered by `ts` and, on equal `t
 | `404` | Valid range, but no device has that id. Body `unknown device`. |
 | `503` | The database fails. Body `database unavailable`. |
 
+## Stops by range: GET /locations/{device}/stops
+
+Served on the panel listener only; the device API has no such route (`404`).
+
+```sh
+curl -i 'http://127.0.0.1:8081/locations/phone-1/stops?from=1700000000000&to=1700086400000'
+```
+
+Query parameters as for `/locations/{device}`: `from` (included) and `to` (excluded), both required, decimal integers ≥ 0 in Unix ms.
+
+Only the fixes of `{device}` with `from <= ts < to` count, taken in `ts` order (then reception). A stop is a run of consecutive fixes all within 100 m (great-circle distance; `acc` is ignored) of the first fix of the run, with more than 10 min between the first and the last fix (exactly 10 min is not a stop). The search starts at the first fix; after a stop it continues at the fix after the stop's last fix, otherwise at the next fix, so two stops never share a fix. A stop starts at its first fix's `ts`, ends at its last fix's `ts` in the range (also when it is still going on), and is placed at its first fix's `lat`/`lon`.
+
+```json
+{ "stops": [ { "from": 1700000000000, "to": 1700001200000, "lat": 0.001, "lon": -0.002 } ] }
+```
+
+Stops are ordered by `from`; each has exactly `from`, `to`, `lat` and `lon`. The route changes no data, ignores the fingerprint header, and answers with `cache-control: no-store`.
+
+| Status | When |
+| --- | --- |
+| `200` | The device is enrolled (or revoked). `{"stops":[…]}`; `{"stops":[]}` when the range has no stop. |
+| `400` | Invalid `from` or `to`, as for `/locations/{device}`, checked before the device. Body `invalid range`. |
+| `404` | Valid range, but no device has that id (body `unknown device`); or the request reached the device API, which has no such route. |
+| `503` | The database fails. Body `database unavailable`. |
+
 ## Device status: GET /status/{device}
 
 Panel listener only; the device API has no such route (`404`). The panel has no login of its own: the edge's login protects it, as for `/locations/`.
@@ -304,7 +329,11 @@ Panel listener only. Open `http://127.0.0.1:8081/map/phone-1` in a browser. The 
 
 - the last fix of the day with a marker, a circle of radius `acc` metres, its local time (`HH:MM:SS`) and its `acc`;
 - the day's trace as a line through the fixes in `ts` order (no line with one fix);
-- the map fitted to the trace and the circle.
+- the map fitted to the trace and the circle;
+- one orange ring per stop of the day (from `/locations/{device}/stops`); clicking it shows «parado de HH:MM a HH:MM»;
+- one clickable point per fix of the day; clicking it (or the last-position marker) shows «HH:MM:SS · ±N m», its local time and its `acc` rounded to the metre.
+
+Times use the browser's time zone. If loading the fixes or the stops fails, the page shows the load error and draws nothing.
 
 A date picker and the previous- and next-day buttons change the day. The page says so when it is loading, when the day has no fixes, when the device does not exist and when loading fails.
 

@@ -38,6 +38,7 @@ class AndroidTrackingLocation(private val context: Context, private val playServ
                 val platformRequest = PlatformRequest.Builder(request.intervalMs)
                     .setMinUpdateDistanceMeters(request.minDistanceM.toFloat())
                     .setQuality(quality)
+                    .apply { request.minIntervalMs?.let { setMinUpdateIntervalMillis(it) } }
                     .build()
                 manager.requestLocationUpdates(
                     if (gps) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER,
@@ -91,4 +92,5 @@ internal fun ActiveRequest.toFusedRequest(): FusedRequest =
     )
         .setMinUpdateDistanceMeters(minDistanceM.toFloat())
         .setWaitForAccurateLocation(false)
+        .apply { minIntervalMs?.let { setMinUpdateIntervalMillis(it) } }
         .build()

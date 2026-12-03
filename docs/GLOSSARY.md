@@ -18,7 +18,7 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   activo y siempre con su notificación; se inicia al arrancar el device y desde un shell root, y la orden del shell
   pide además un fix one-shot que escribe la caché del último fix. Evitar *daemon*, *worker*.
 - **en reposo** (*idle*): el servicio de ubicación funciona sin ningún one-shot en curso; su notificación dice «Rastreo
-  activo». El rastreo continuo sigue funcionando en reposo. Evitar *inactivo*, *parado* (el servicio no está parado).
+  activo» («Rastreo reducido: batería baja» en rastreo reducido). El rastreo continuo sigue funcionando en reposo. Evitar *inactivo*, *parado* (el servicio no está parado).
 - **rastreo continuo** (*tracking*): lo que hace el locator, siempre que funciona el servicio de ubicación, para
   guardar puntos del rastreo sin que nadie los pida; no se puede apagar (ADR 0006). Evitar *seguimiento*, *tracking
   mode*. No es el fix one-shot.
@@ -35,6 +35,12 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **precisión híbrida** (*hybrid accuracy*): en movimiento, el rastreo pide ubicación con precisión equilibrada y pasa a
   alta precisión tras una lectura con `acc` > 100 m, hasta 3 lecturas seguidas con `acc` ≤ 50 m o hasta pasar a
   quieto. Evitar *modo GPS*, *boost*. No es la fuente de alta precisión del fix one-shot.
+- **rastreo reducido** (*reduced tracking*): modo del rastreo continuo con batería baja (menos de 15 % sin cargar,
+  hasta cargar o llegar a 20 %): en movimiento, petición equilibrada cada 15 min, nunca alta precisión ni GPS. Lo
+  decide solo la batería; el rastreo no se pausa. Su contrario es el **rastreo normal**. Evitar *modo ahorro*, *modo
+  batería*, *pausa*.
+- **cargando** (*charging*): el device conectado a la corriente (cargador, USB o inalámbrica), esté o no la batería
+  llena. Evitar *enchufado* en los textos de requisitos.
 - **lectura pasiva** (*passive reading*): lectura de ubicación que Android obtiene para otra app y entrega también al
   locator sin que la pida. Evitar *proveedor pasivo* en los textos.
 - **notificación del servicio** (*service notification*): la única notificación del locator, silenciosa, visible
@@ -83,6 +89,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **última vez visto**: `últimoContacto`, cuándo se supo por última vez del device.
 - **última posición**: el fix con el `ts` más alto del día seleccionado en el mapa. No es el último
   contacto. Evitar *posición actual*, *último fix* a secas.
+- **parada** (*stop*, del mapa): secuencia de fixes consecutivos de un día a 100 m o menos del **fix de partida** (su
+  primer fix) que abarca más de 10 min; el mapa la marca «parado de HH:MM a HH:MM». La calcula el server. No es el
+  punto de parada del locator ni el estado quieto. Evitar *estancia*, *visita*.
 - **día** (del mapa): día del calendario en la zona horaria del navegador, de 00:00 a 00:00 local.
   Evitar *fecha UTC*, *jornada*.
 

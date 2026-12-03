@@ -1,0 +1,26 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/tracking/Tracker.kt",
+    "line": 131,
+    "category": "simplify",
+    "body": "Duplicated code (baseline smell): the reduced branch of openMoving() repeats the body of openMovingRequest() (build ActiveRequest, subscribe with ::onMovingReading) with only the interval and min interval changed. Suggested fix: build the request once, e.g. `val request = if (reduced) ActiveRequest(kind, REDUCED_INTERVAL_MS, MIN_DISTANCE_M, REDUCED_INTERVAL_MS) else ActiveRequest(kind, MOVING_INTERVAL_MS, MIN_DISTANCE_M)` and pass it to a single `subscribe` helper shared with openMovingRequest.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/foreground/LocationServiceCore.kt",
+    "line": 52,
+    "category": "readability",
+    "body": "Data clump / redundant state (baseline smell): `watchingBattery` and `reduced` are both reset in stop() and Tracker also keeps its own `reduced` copy that is reset separately in Tracker.stop(). Two sources of truth for the mode must be kept in step by hand. Suggested fix: keep the mode in one place (core owns it and Tracker only reads it via setReduced), and drop the Tracker-side reset or document why both are needed.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/service/AndroidBatteryMonitor.kt",
+    "line": 23,
+    "category": "nit",
+    "body": "Swallowed RuntimeException twice: AndroidBatteryMonitor.start already catches RuntimeException and returns null, and LocationServiceCore.watchBattery wraps battery.start in another try/catch RuntimeException. Suggested fix: keep the guard in one layer (the Android adapter, per the BatteryMonitor contract 'returns null when unreadable') and remove the duplicate in the core.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

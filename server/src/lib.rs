@@ -11,6 +11,7 @@ pub mod locations;
 mod panel_assets;
 pub mod retention;
 pub mod status;
+mod stops;
 pub mod telemetry;
 
 use std::future::Future;
@@ -87,6 +88,7 @@ fn panel_routes(state: PanelState) -> Router {
         .route("/devices", get(device_list::list))
         .route("/locations/{device}", get(locations::list))
         .route("/locations/{device}/latest", get(locations::latest))
+        .route("/locations/{device}/stops", get(locations::stops))
         .route("/locations/{device}/refresh", post(commands::refresh))
         .route("/map/{device}", get(panel_assets::map_page))
         .route("/status/{device}", get(status::show))

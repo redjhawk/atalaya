@@ -33,6 +33,17 @@ Especificación: `docs/specifications/location-map/functional.md`.
 FR-MAP-026 (documentación en `server/README.md`) no tiene comportamiento visible en el panel y no
 pertenece a ningún caso de uso.
 
+## map-stops
+
+Paradas y detalle de cada punto en el mapa (`docs/specifications/map-stops/functional.md`, `FR-STOPS`).
+
+- [UC-STOPS-001](map-stops/UC-STOPS-001-consultar-paradas-por-rango.md): consultar las paradas de un device en un rango por `GET /locations/{device}/stops`.
+- [UC-STOPS-002](map-stops/UC-STOPS-002-ver-paradas-y-detalle-de-un-punto.md): ver las paradas del día y el detalle de un punto en el mapa.
+- [UC-STOPS-003](map-stops/UC-STOPS-003-paradas-al-cambiar-de-dia-o-actualizar.md): paradas y puntos al cambiar de día o tras «Actualizar ahora».
+
+FR-STOPS-019 (documentación de la ruta en `server/README.md`) no tiene comportamiento visible en el panel y no
+pertenece a ningún caso de uso.
+
 ## command
 
 Cola de comandos (`docs/specifications/command-queue/functional.md`, `FR-COMMAND`).
@@ -152,6 +163,17 @@ Precisión híbrida del rastreo (`docs/specifications/locator-hybrid-accuracy/fu
 - [UC-HYBRID-002](locator-hybrid-accuracy/UC-HYBRID-002-volver-a-precision-equilibrada.md): volver a precisión equilibrada tras 3 lecturas seguidas con `acc` ≤ 50 m.
 - [UC-HYBRID-003](locator-hybrid-accuracy/UC-HYBRID-003-detenerse-en-alta-precision.md): detenerse en alta precisión sin dejar ninguna petición activa.
 - [UC-HYBRID-004](locator-hybrid-accuracy/UC-HYBRID-004-verificar-la-precision-hibrida.md): verificar la precisión híbrida con tests de JVM y la lista manual.
+
+## locator-low-battery
+
+Rastreo reducido con batería baja (`docs/specifications/locator-low-battery/functional.md`, `FR-LOWBATT`).
+
+- [UC-LOWBATT-001](locator-low-battery/UC-LOWBATT-001-pasar-a-rastreo-reducido-en-movimiento.md): pasar a rastreo reducido en movimiento con menos de 15 % y sin cargar.
+- [UC-LOWBATT-002](locator-low-battery/UC-LOWBATT-002-volver-al-rastreo-normal.md): volver al rastreo normal al cargar o con 20 % o más.
+- [UC-LOWBATT-003](locator-low-battery/UC-LOWBATT-003-rastreo-reducido-estando-quieto.md): rastreo reducido estando quieto, al moverse y al detenerse.
+- [UC-LOWBATT-004](locator-low-battery/UC-LOWBATT-004-arrancar-con-bateria-baja.md): arrancar el servicio con batería baja.
+- [UC-LOWBATT-005](locator-low-battery/UC-LOWBATT-005-actualizar-ahora-en-rastreo-reducido.md): «Actualizar ahora» en rastreo reducido.
+- [UC-LOWBATT-006](locator-low-battery/UC-LOWBATT-006-verificar-el-rastreo-reducido.md): verificar el rastreo reducido con tests de JVM y la lista manual.
 
 ## retention
 

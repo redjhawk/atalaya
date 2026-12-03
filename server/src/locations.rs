@@ -1,6 +1,8 @@
 //! `GET /locations/{device}?from=&to=` on the panel: the fixes of one device
 //! with `from <= ts < to`, ordered by `ts` and then by reception; and
-//! `GET /locations/{device}/latest`: the fix received last. Read only;
+//! `GET /locations/{device}/latest`: the fix received last; and
+//! `GET /locations/{device}/stops?from=&to=`: the stops of the fixes in the
+//! range. Read only;
 //! served on the panel listener only.
 
 use axum::Json;
@@ -10,6 +12,8 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
+
+use crate::stops;
 
 /// The query string. Other parameters are ignored.
 #[derive(Deserialize)]
@@ -94,6 +98,72 @@ async fn fixes_in(
 ) -> Result<Vec<FixOut>, sqlx::Error> {
     sqlx::query_as(
         "SELECT lat, lon, acc, ts, prov FROM fixes \
+         WHERE device_id = ? AND ts >= ? AND ts < ? ORDER BY ts, id",
+    )
+    .bind(device)
+    .bind(range.from)
+    .bind(range.to)
+    .fetch_all(pool)
+    .await
+}
+
+#[derive(Serialize)]
+struct StopsOut {
+    stops: Vec<StopOut>,
+}
+
+#[derive(Serialize)]
+struct StopOut {
+    from: i64,
+    to: i64,
+    lat: f64,
+    lon: f64,
+}
+
+/// `GET /locations/{device}/stops?from=&to=`: the stops of the fixes in range.
+pub async fn stops(
+    State(pool): State<SqlitePool>,
+    Path(device): Path<String>,
+    query: Result<Query<RangeQuery>, QueryRejection>,
+) -> Response {
+    let Ok(Query(query)) = query else {
+        return invalid_range();
+    };
+    let Some(range) = Range::parse(query.from.as_deref(), query.to.as_deref()) else {
+        return invalid_range();
+    };
+    match device_exists(&pool, &device).await {
+        Ok(true) => {}
+        Ok(false) => return unknown_device(),
+        Err(_) => return database_unavailable(),
+    }
+    let points = match points_in(&pool, &device, &range).await {
+        Ok(points) => points,
+        Err(_) => return database_unavailable(),
+    };
+    let stops = stops::find(&points)
+        .into_iter()
+        .map(|s| StopOut {
+            from: s.from,
+            to: s.to,
+            lat: s.lat,
+            lon: s.lon,
+        })
+        .collect();
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(StopsOut { stops }),
+    )
+        .into_response()
+}
+
+async fn points_in(
+    pool: &SqlitePool,
+    device: &str,
+    range: &Range,
+) -> Result<Vec<stops::Point>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT lat, lon, ts FROM fixes \
          WHERE device_id = ? AND ts >= ? AND ts < ? ORDER BY ts, id",
     )
     .bind(device)
