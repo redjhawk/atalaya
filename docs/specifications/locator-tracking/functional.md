@@ -48,7 +48,8 @@ server en como mucho 1 min si hay red.
 
 - Cambios en el server, el panel o el contrato del lote: los puntos son fixes normales y la traza del día del mapa ya
   los muestra (`FR-MAP`).
-- Estado del rastreo en el panel.
+- Estado del rastreo en el panel: lo especifica `FR-TRKSTATUS` (#86), que además hace que el locator produzca una
+  muestra al arrancar el servicio y al cambiar el estado del rastreo.
 - Usar alta precisión cuando la precisión es mala: lo especifica `FR-HYBRID` (#84).
 - Modo reducido con batería baja: lo especifica `FR-LOWBATT` (#85).
 - Cambios en el fix one-shot, «Actualizar ahora» y la orden del shell root: siguen como en `FR-ONESHOT`,

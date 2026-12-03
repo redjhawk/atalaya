@@ -39,6 +39,11 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   hasta cargar o llegar a 20 %): en movimiento, petición equilibrada cada 15 min, nunca alta precisión ni GPS. Lo
   decide solo la batería; el rastreo no se pausa. Su contrario es el **rastreo normal**. Evitar *modo ahorro*, *modo
   batería*, *pausa*.
+- **estado del rastreo** (*tracking state*, campo `tracking`): lo que el locator informa en cada muestra sobre su
+  rastreo continuo: `moving`, `still` (con `since`, cuándo pasó a quieto), `reduced` o `no_permission`, con prioridad
+  `no_permission` > `reduced` > `still`/`moving`. El panel lo muestra como «Rastreo: …»; «parado desde» es solo el texto
+  del panel para `still`. Evitar *modo* (eso es rastreo normal o reducido), *estado del device* (eso es el bloque
+  entero).
 - **cargando** (*charging*): el device conectado a la corriente (cargador, USB o inalámbrica), esté o no la batería
   llena. Evitar *enchufado* en los textos de requisitos.
 - **lectura pasiva** (*passive reading*): lectura de ubicación que Android obtiene para otra app y entrega también al

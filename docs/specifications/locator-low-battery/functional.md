@@ -36,8 +36,8 @@ al rastreo normal.
   no cambian el modo del rastreo.
 - Pausar o apagar el rastreo con batería baja: el rastreo se reduce, nunca se pausa (ADR 0006).
 - Ajustar los umbrales (15 %, 20 %) o el intervalo (15 min) desde un ajuste, una orden o el server.
-- Cambios en el server, el panel o el contrato del lote: los puntos siguen siendo fixes normales. El panel no muestra
-  el modo del rastreo.
+- Cambios en el server, el panel o el contrato del lote: los puntos siguen siendo fixes normales. Desde #86 el panel
+  muestra el rastreo reducido en la línea «Rastreo: …» (`FR-TRKSTATUS`).
 - La pantalla de estado no muestra el modo del rastreo.
 - Cambios en el fix one-shot, «Actualizar ahora», `REQUEST_LOCATION` y la orden del shell root (`FR-ONESHOT`,
   `FR-REFRESH`, FR-TRACKING-016): siguen igual en rastreo reducido, con su fuente de alta precisión.
