@@ -16,6 +16,8 @@ import kotlinx.coroutines.launch
  * from the last point; one in `STILL` also resumes moving. With recognition, 10 min in moving without a point at
  * 50 m or more from the previous one go still as on `STILL`. Hybrid accuracy: a moving reading worse than 100 m
  * switches the moving request to high accuracy; 3 readings in a row of 50 m or better switch it back to balanced.
+ * Reduced tracking (low battery): the moving request asks every 15 min, the accuracy rule is off and the no-movement
+ * count is 30 min, re-armed by every stored point.
  * Points go only to [onPoint].
  */
 class Tracker(
@@ -39,6 +41,7 @@ class Tracker(
     private var noMovement: Job? = null
     private var recognizing = false
     private var last: Fix? = null
+    private var reduced = false
 
     /** Starts tracking; does nothing when already started. */
     fun start() {
@@ -50,9 +53,15 @@ class Tracker(
         armNoMovement()
     }
 
-    /** Switches between normal and reduced tracking (#85). Not implemented yet. */
-    @Suppress("UNUSED_PARAMETER")
-    fun setReduced(on: Boolean) = Unit
+    /** Switches between normal and reduced tracking; while moving, reopens the moving request in the new mode. */
+    fun setReduced(on: Boolean) {
+        if (on == reduced) return
+        reduced = on
+        if (state != State.MOVING) return
+        active?.close()
+        openMoving()
+        armNoMovement()
+    }
 
     fun stop() {
         recognition.stop()
@@ -67,6 +76,7 @@ class Tracker(
         passive = null
         high = false
         goodInRow = 0
+        reduced = false
         state = State.OFF
     }
 
@@ -109,14 +119,19 @@ class Tracker(
         if (!recognizing) return
         noMovement?.cancel()
         noMovement = scope.launch {
-            delay(NO_MOVEMENT_MS)
+            delay(if (reduced) REDUCED_NO_MOVEMENT_MS else NO_MOVEMENT_MS)
             if (state == State.MOVING) startStopping()
         }
     }
 
-    /** Opens the balanced moving request: every start and every return to moving begins balanced. */
+    /** Opens the moving request of the current mode: reduced, or balanced (normal tracking always begins balanced). */
     private fun openMoving() {
-        openMovingRequest(kind)
+        if (reduced) {
+            val request = ActiveRequest(kind, REDUCED_INTERVAL_MS, MIN_DISTANCE_M, REDUCED_INTERVAL_MS)
+            active = subscribe({ location.request(request, it) }, { active }, ::onMovingReading)
+        } else {
+            openMovingRequest(kind)
+        }
         high = false
         goodInRow = 0
     }
@@ -129,7 +144,7 @@ class Tracker(
     /** Stores like any far reading, then applies the accuracy rule to the moving request. */
     private fun onMovingReading(reading: Reading) {
         onFarReading(reading)
-        if (state != State.MOVING || !reading.isValidPoint()) return
+        if (reduced || state != State.MOVING || !reading.isValidPoint()) return
         if (!high) {
             if (reading.acc > BAD_ACC_M) {
                 active?.close()
@@ -163,7 +178,7 @@ class Tracker(
         if (prev != null && distanceM(prev.lat, prev.lon, reading.lat, reading.lon) < MIN_DISTANCE_M) return
         store(reading)
         when (state) {
-            State.MOVING -> if (prev != null) armNoMovement()
+            State.MOVING -> if (prev != null || reduced) armNoMovement()
             State.STILL -> resume()
             else -> Unit
         }
@@ -198,5 +213,7 @@ class Tracker(
         const val BAD_ACC_M = 100.0
         const val GOOD_ACC_M = 50.0
         const val GOOD_IN_ROW = 3
+        const val REDUCED_INTERVAL_MS = 900_000L
+        const val REDUCED_NO_MOVEMENT_MS = 1_800_000L
     }
 }

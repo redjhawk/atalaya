@@ -42,6 +42,7 @@ class LocationService : Service() {
     private lateinit var scope: CoroutineScope
     private lateinit var core: LocationServiceCore
     private lateinit var notifications: NotificationManager
+    private lateinit var battery: AndroidBatteryMonitor
     private var startedWithIntent = false
     private var inForeground = false
 
@@ -62,6 +63,7 @@ class LocationService : Service() {
             PlatformLocationSource(this)
         }
         val sender = (application as LocatorApplication).sender
+        battery = AndroidBatteryMonitor(this)
         core = LocationServiceCore(
             source,
             AndroidDeviceState(this),
@@ -73,7 +75,7 @@ class LocationService : Service() {
             AndroidTrackingLocation(this, withPlayServices),
             if (withPlayServices) PlayServicesActivityRecognition(this) else UnavailableActivityRecognition,
             withPlayServices,
-            AndroidBatteryMonitor(this),
+            battery,
             onReport = { sender.enqueue(it) },
             onPoint = { sender.enqueue(it) },
         )
@@ -102,6 +104,7 @@ class LocationService : Service() {
             stop()
             executor = null
         }
+        battery.stop()
         scope.cancel()
         super.onDestroy()
     }

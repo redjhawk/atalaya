@@ -11,8 +11,9 @@ no permission and has no actions. Texts are always in Spanish.
 
 ## Location service
 
-The service is always on as a location foreground service with one silent notification: «Rastreo activo» while idle,
-«Obteniendo la ubicación» during a one-shot. It has no buttons, no expanded text, no time and no position. When the
+The service is always on as a location foreground service with one silent notification: «Rastreo activo» while idle
+(«Rastreo reducido: batería baja» in reduced tracking, see "Continuous tracking"), «Obteniendo la ubicación» during a
+one-shot. It has no buttons, no expanded text, no time and no position. When the
 notification is swiped away it is shown again at once. The locator posts no other notification.
 
 - It starts at boot (`BOOT_COMPLETED`) without opening the app, and restarts by itself after Android kills the process
@@ -61,6 +62,13 @@ While the service runs, tracking is always on; no command, setting or button swi
 - `ACTIVITY_RECOGNITION` is granted by the agent (#82):
   `su -c pm grant com.jorge.locator android.permission.ACTIVITY_RECOGNITION`. Without it, tracking runs as always
   moving.
+- Reduced tracking (low battery): below 15 % and not charging, tracking goes reduced; charging or reaching 20 % returns
+  it to normal (between 15 % and 19 % the mode is kept). The battery alone decides; no command, setting or button
+  does. While reduced, the moving request asks balanced (network without Google Play services) at most every 15 min
+  and 50 m, hybrid accuracy is off (never GPS or high accuracy), and with recognition 30 min without a stored point go
+  still. Still, the stop point and passive readings work as in normal tracking, and points are sent at once as usual.
+  The notification reads «Rastreo reducido: batería baja» instead of «Rastreo activo». A one-shot («Actualizar
+  ahora») is unchanged. The mode is not stored: each service start decides it from the current battery.
 
 ## Permissions (deployment)
 
@@ -367,3 +375,16 @@ Hybrid accuracy (Google Play services, `ACTIVITY_RECOGNITION` granted):
     map the day trail after that point does not jump hundreds of metres.
 54. Then park and leave the device still; after the stop point appears, run `su -c dumpsys location`: no active
     request of `com.jorge.locator` is listed (a passive one may appear), neither high accuracy nor other.
+
+Reduced tracking (Google Play services, `ACTIVITY_RECOGNITION` granted; end every step with
+`su -c dumpsys battery reset`):
+
+55. With «Rastreo activo» shown, run `su -c dumpsys battery set level 10` and `su -c dumpsys battery unplug`: within
+    1 min the notification reads «Rastreo reducido: batería baja». Run `su -c dumpsys battery reset`: within 1 min it
+    reads «Rastreo activo» again. There is one notification throughout.
+56. Run `set level 14` and `unplug`: «Rastreo reducido: batería baja». Then `set level 17`: still «Rastreo reducido:
+    batería baja». Then `set level 20`: «Rastreo activo».
+57. In reduced tracking (step 55 before the reset), walking or in a car, run `su -c dumpsys location`: one request of
+    `com.jorge.locator` is listed, balanced with a 15 min interval; none of provider `gps` nor of high accuracy.
+58. In reduced tracking, press «Actualizar ahora» on the panel map: a new fix appears; the notification shows
+    «Obteniendo la ubicación» and then «Rastreo reducido: batería baja» again.

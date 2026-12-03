@@ -3,6 +3,7 @@ package com.jorge.locator.foreground
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
+import com.jorge.locator.location.Battery
 import com.jorge.locator.location.Clock
 import com.jorge.locator.location.DeviceState
 import com.jorge.locator.location.Fix
@@ -15,6 +16,7 @@ import com.jorge.locator.tracking.ActivityRecognition
 import com.jorge.locator.tracking.BatteryMonitor
 import com.jorge.locator.tracking.Tracker
 import com.jorge.locator.tracking.TrackingLocation
+import com.jorge.locator.tracking.reducedAfter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.launch
@@ -36,7 +38,7 @@ class LocationServiceCore(
     tracking: TrackingLocation,
     recognition: ActivityRecognition,
     playServices: Boolean,
-    @Suppress("UNUSED_PARAMETER") battery: BatteryMonitor,
+    private val battery: BatteryMonitor,
     onReport: (Report) -> Unit = {},
     onPoint: (Fix) -> Unit = {},
 ) {
@@ -46,6 +48,8 @@ class LocationServiceCore(
     private val tracker = Tracker(tracking, recognition, permissions, playServices, scope, onPoint)
     private var state = State.STOPPED
     private var watched: Deferred<Report>? = null
+    private var reduced = false
+    private var watchingBattery = false
 
     /**
      * Handles one start; no start ever stops a running service. A late dismissal of a stopped
@@ -76,6 +80,7 @@ class LocationServiceCore(
             stop()
             return null
         }
+        watchBattery()
         state = State.BUSY
         foreground()
         if (canRunIdle(permissions)) tracker.start()
@@ -94,6 +99,7 @@ class LocationServiceCore(
         when {
             state != State.STOPPED -> foreground()
             canRunIdle(permissions) -> {
+                watchBattery()
                 state = State.IDLE
                 foreground()
                 tracker.start()
@@ -120,8 +126,34 @@ class LocationServiceCore(
 
     private fun stop() {
         tracker.stop()
+        battery.stop()
+        watchingBattery = false
+        reduced = false
         state = State.STOPPED
         surface.stop()
+    }
+
+    /** Starts following the battery once per run; the first mode comes from the current battery, from normal. */
+    private fun watchBattery() {
+        if (watchingBattery) return
+        watchingBattery = true
+        val current = try {
+            battery.start(::onBattery)
+        } catch (e: RuntimeException) {
+            null
+        }
+        reduced = reducedAfter(false, current)
+        tracker.setReduced(reduced)
+    }
+
+    /** Applies a battery change at once; only a mode change touches the request and the notification. */
+    private fun onBattery(now: Battery?) {
+        if (state == State.STOPPED) return
+        val next = reducedAfter(reduced, now)
+        if (next == reduced) return
+        reduced = next
+        tracker.setReduced(next)
+        if (state == State.IDLE) surface.show(notification())
     }
 
     private fun foreground() {
@@ -130,7 +162,13 @@ class LocationServiceCore(
     }
 
     private fun notification(): ServiceNotification =
-        ServiceNotification(NOTIFICATION_ID, CHANNEL, if (state == State.BUSY) BUSY_TEXT else IDLE_TEXT)
+        ServiceNotification(NOTIFICATION_ID, CHANNEL, notificationText())
+
+    private fun notificationText(): String = when {
+        state == State.BUSY -> BUSY_TEXT
+        reduced -> REDUCED_TEXT
+        else -> IDLE_TEXT
+    }
 
     companion object {
         const val ACTION_BOOT = "com.jorge.locator.action.BOOT"
@@ -138,6 +176,7 @@ class LocationServiceCore(
         const val NOTIFICATION_ID = 1
         const val IDLE_TEXT = "Rastreo activo"
         const val BUSY_TEXT = "Obteniendo la ubicación"
+        const val REDUCED_TEXT = "Rastreo reducido: batería baja"
         val CHANNEL = Channel("location", "Ubicación", Importance.LOW)
 
         /** Location (fine or coarse) and notifications granted. */
