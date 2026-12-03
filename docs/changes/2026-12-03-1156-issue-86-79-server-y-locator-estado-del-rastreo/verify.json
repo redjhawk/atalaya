@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"step": "Rastreo reducido 1: el device envía un lote con una muestra con estado reduced (batería 12 %, sin cargar, datos móviles)", "status": "pass", "observed": "POST /telemetry/verify-phone -> 200 {\"fixes\":[],\"samples\":[\"vs-1\"]}"},
+    {"step": "Rastreo reducido 2: la persona del panel consulta el estado del device", "status": "pass", "observed": "GET :8081/status/verify-phone -> sample {ts:1700000000000, battery:{level:12,charging:false}, network:{type:mobile,signal:-90}, tracking:{state:reduced}}"},
+    {"step": "Rastreo reducido 3: el mapa del device muestra «Rastreo: reducido (batería baja)»", "status": "pass", "observed": "GET /map/verify-phone serves <p id=\"tracking\">; the served map.js fetches /status/{device} and fills that element with 'Rastreo: ' + 'reducido (batería baja)' for state reduced. No browser was available, so the rendering was checked by reading the served page and script, not seen on screen."},
+    {"step": "Quieto 1: el device envía una muestra más reciente con estado still y la hora en que pasó a quieto", "status": "pass", "observed": "POST -> 200 {\"fixes\":[],\"samples\":[\"vs-2\"]}"},
+    {"step": "Quieto 2: el estado trae still con esa misma hora", "status": "pass", "observed": "status sample tracking {state:still, since:1700000050000}, same as sent"},
+    {"step": "Locator antiguo 1: el device envía una muestra más reciente sin estado del rastreo", "status": "pass", "observed": "POST -> 200 {\"fixes\":[],\"samples\":[\"vs-3\"]}"},
+    {"step": "Locator antiguo 2: la muestra del estado no trae estado del rastreo", "status": "pass", "observed": "status sample {ts:1700000200000, battery:{level:13,charging:false}, network:{type:wifi,signal:-50}} with no tracking key"}
+  ],
+  "findings": []
+}

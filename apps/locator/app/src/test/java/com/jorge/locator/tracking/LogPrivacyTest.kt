@@ -1,5 +1,6 @@
 package com.jorge.locator.tracking
 
+import android.Manifest.permission.POST_NOTIFICATIONS
 import com.jorge.locator.foreground.BOOT
 import com.jorge.locator.foreground.SHELL
 import org.junit.Assert.assertEquals
@@ -47,5 +48,106 @@ class LogPrivacyTest : TrackingTestBase() {
         val found = listOf("10.0005", "10.001", "10.0015", "20.0", "1.234567", "2.345678", "91.0").filter { it in text }
 
         assertEquals(5 to emptyList<String>(), points to found)
+    }
+
+    @Test
+    fun `TC-206 switching accuracy up and down logs no coordinate`() {
+        val captured = ByteArrayOutputStream()
+        val out = System.out
+        val err = System.err
+        val capture = PrintStream(captured, true, "UTF-8")
+        val switches = try {
+            System.setOut(capture)
+            System.setErr(capture)
+            run {
+                val d = device()
+                d.start(BOOT)
+                listOf(10.0, 12.0, 150.0, 9.0, 11.0, 8.0, 200.0).forEachIndexed { k, acc ->
+                    d.at(60_000L + k * 120_000L)
+                    d.active(Pos(10.123 + 0.0005 * k, 20.456), acc = acc)
+                }
+                d.tracking.opened.map { it.kind }
+            }
+        } finally {
+            System.setOut(out)
+            System.setErr(err)
+        }
+        val text = captured.toString("UTF-8")
+        val found = listOf("10.12", "20.45").filter { it in text }
+
+        assertEquals(
+            listOf(RequestKind.BALANCED, RequestKind.HIGH, RequestKind.BALANCED, RequestKind.HIGH) to
+                emptyList<String>(),
+            switches to found,
+        )
+    }
+
+    @Test
+    fun `TC-241 entering and leaving reduced tracking logs no coordinate`() {
+        val captured = ByteArrayOutputStream()
+        val out = System.out
+        val err = System.err
+        val capture = PrintStream(captured, true, "UTF-8")
+        val shapes = try {
+            System.setOut(capture)
+            System.setErr(capture)
+            run {
+                val d = device()
+                d.reducedMoving()
+                val seen = mutableListOf(d.openShapes())
+                listOf(60_000L, 960_000L, 1_860_000L, 2_760_000L, 3_660_000L).forEachIndexed { k, t ->
+                    d.at(t)
+                    d.active(Pos(10.123 + 0.0005 * k, 20.456))
+                }
+                d.at(3_700_000)
+                d.battery(14, true)
+                seen += d.openShapes()
+                d.at(3_760_000)
+                d.battery(14, false)
+                seen += d.openShapes()
+                seen
+            }
+        } finally {
+            System.setOut(out)
+            System.setErr(err)
+        }
+        val text = captured.toString("UTF-8")
+        val found = listOf("10.12", "20.45").filter { it in text }
+
+        assertEquals(
+            listOf(listOf("reduced"), listOf("moving"), listOf("reduced")) to
+                emptyList<String>(),
+            shapes to found,
+        )
+    }
+
+    @Test
+    fun `TC-276 reporting the tracking state logs no coordinate`() {
+        val captured = ByteArrayOutputStream()
+        val out = System.out
+        val err = System.err
+        val capture = PrintStream(captured, true, "UTF-8")
+        val samples = try {
+            System.setOut(capture)
+            System.setErr(capture)
+            listOf<Pair<Array<String>, TrackingHarness.() -> Unit>>(
+                WITH_RECOGNITION to { stillThenFixRun() },
+                WITH_RECOGNITION to { reducedRun(still = true) },
+                arrayOf(POST_NOTIFICATIONS) to { withoutPermissionRun(SHELL) },
+            ).sumOf { (permissions, scenario) ->
+                run {
+                    val d = device(permissions = permissions)
+                    d.scenario()
+                    d.serverSamples().size
+                }
+            }
+        } finally {
+            System.setOut(out)
+            System.setErr(err)
+        }
+        val text = captured.toString("UTF-8")
+        val found = listOf("10.0", "20.0", "1.234567", "2.345678").filter { it in text }
+
+        assertEquals(true to emptyList<String>(), (samples >= 7) to found)
     }
 }

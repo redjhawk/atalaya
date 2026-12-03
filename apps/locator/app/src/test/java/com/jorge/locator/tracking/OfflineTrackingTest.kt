@@ -24,13 +24,14 @@ class OfflineTrackingTest : TrackingTestBase() {
         val outcome = run {
             val d = walkWithoutNetwork()
             d.at(800_000)
+            // Queued: the three points and the start sample of #86.
             val before = d.requests.size to d.count()
             d.networkComesBack()
             val ids = d.requests.flatMap { it.fixIds }
             listOf(before, d.serverLats(), ids.size == ids.toSet().size, d.count())
         }
 
-        assertEquals(listOf(0 to 3, listOf(10.0005, 10.001, 10.0015), true, 0), outcome)
+        assertEquals(listOf(0 to 4, listOf(10.0005, 10.001, 10.0015), true, 0), outcome)
     }
 
     @Test

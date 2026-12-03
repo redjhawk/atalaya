@@ -17,6 +17,9 @@ Issue #98 (part of #83) amends TS-TRACKING-001, TS-TRACKING-003 and TS-TRACKING-
 TS-TRACKING-032 (section "Late grant of activity recognition (#98)"). Its use case is UC-TRACKING-009; its test cases
 are `docs/changes/2026-12-03-0643-issue-98-83-tracker-arrancar-el-reconocimiento-d/testcases.md` (TC-188 – TC-197).
 
+Issue #86 gives `Tracker` a clock, `stillSince` and an `onStillChange` callback, and the core produces a sample on each
+tracking state change: `../tracking-status/technical.md` (TS-TRKSTATUS-010 – -017).
+
 Issue #84 (hybrid accuracy, `../locator-hybrid-accuracy/technical.md`) amends TS-TRACKING-004 (`RequestKind` gains
 `HIGH` and `GPS`, opened only by TS-HYBRID-002) and TS-TRACKING-025 (`toFusedRequest()` maps `HIGH` to
 `PRIORITY_HIGH_ACCURACY`; `BALANCED` stays balanced power). Where the rows below say tracking cannot ask for high

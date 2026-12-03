@@ -3,6 +3,9 @@
 Origen: issue #13 (padre #2, sobre #12). Identidad del device: `docs/specifications/telemetry-intake/functional.md` y
 ADR 0003.
 
+Issue #86 añade a la muestra el campo opcional `tracking` y sus reglas de entrada:
+`docs/specifications/tracking-status/functional.md` (`FR-TRKSTATUS`).
+
 ## Propósito
 
 El locator guarda fixes y muestras en su **cola offline** cuando no tiene red y los reenvía al reconectar. Para que

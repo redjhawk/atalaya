@@ -6,6 +6,9 @@ Functional specification: `functional.md` (this folder). Origin: issue #15 (pare
 Decisions: ADR 0003 (the fingerprint header is trusted on the device listener only; the panel never
 reads it).
 
+Issue #86 adds `sample.tracking` to the response and the `#tracking` line to the status block:
+`../tracking-status/technical.md` (TS-TRKSTATUS-005 – -009).
+
 ## Prerequisite: #12, #13 and #14 merged first
 
 This change reads what three unmerged changes deliver, and the code stages build on top of them. They
