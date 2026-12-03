@@ -144,6 +144,9 @@ const SNAPSHOT: &str = r#"(() => {
     markers: [],
     circles: [],
     lines: [],
+    stops: [],
+    points: [],
+    popup: '',
     bounds: null,
     attribution: '',
     scrollWidth: document.documentElement ? document.documentElement.scrollWidth : 0,
@@ -157,6 +160,14 @@ const SNAPSHOT: &str = r#"(() => {
   if (map && window.L) {
     const view = map.getBounds();
     map.eachLayer(layer => {
+      const kind = layer.options ? layer.options.className : undefined;
+      if (kind === 'stop-marker') {
+        const p = layer.getLatLng();
+        result.stops.push([p.lat, p.lng]);
+      } else if (kind === 'fix-point') {
+        const p = layer.getLatLng();
+        result.points.push({ lat: p.lat, lon: p.lng, ts: layer.options.atalayaTs ?? null });
+      }
       if (layer instanceof L.Marker) {
         const p = layer.getLatLng();
         result.markers.push([p.lat, p.lng]);
@@ -171,10 +182,46 @@ const SNAPSHOT: &str = r#"(() => {
     result.bounds = { south: view.getSouth(), west: view.getWest(),
       north: view.getNorth(), east: view.getEast() };
   }
+  const popup = document.querySelector('.leaflet-popup-content');
+  result.popup = popup ? popup.textContent.trim() : '';
   const attribution = document.querySelector('.leaflet-control-attribution');
   result.attribution = attribution ? attribution.textContent : '';
   return result;
 })()"#;
+
+/// Dispatches a real click on the stop marker at `LAT`, `LON` or on the
+/// point whose `atalayaTs` is `TS`, at the layer's position on the screen.
+const CLICK_LAYER: &str = r#"(() => {
+  const map = window.atalayaMap;
+  if (!map || !window.L) return false;
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  let found = null;
+  map.eachLayer(layer => {
+    const kind = layer.options ? layer.options.className : undefined;
+    if (found) return;
+    if (WANT === 'stop' && kind === 'stop-marker') {
+      const p = layer.getLatLng();
+      if (near(p.lat, LAT) && near(p.lng, LON)) found = layer;
+    } else if (WANT === 'point' && kind === 'fix-point' && layer.options.atalayaTs === TS) {
+      found = layer;
+    }
+  });
+  if (!found || !found.getElement || !found.getElement()) return false;
+  const at = map.latLngToContainerPoint(found.getLatLng());
+  const box = map.getContainer().getBoundingClientRect();
+  const init = { bubbles: true, cancelable: true, view: window,
+    clientX: box.left + at.x, clientY: box.top + at.y };
+  found.getElement().dispatchEvent(new MouseEvent('click', init));
+  return true;
+})()"#;
+
+/// A point of one fix on the map.
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+pub struct Point {
+    pub lat: f64,
+    pub lon: f64,
+    pub ts: Option<i64>,
+}
 
 /// Whether an element exists, is shown and is inside the viewport.
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
@@ -221,6 +268,12 @@ pub struct View {
     pub markers: Vec<(f64, f64)>,
     pub circles: Vec<Circle>,
     pub lines: Vec<Vec<(f64, f64)>>,
+    /// Stop markers (`className` `stop-marker`), at their positions.
+    pub stops: Vec<(f64, f64)>,
+    /// Points of fixes (`className` `fix-point`).
+    pub points: Vec<Point>,
+    /// The trimmed text of the open popup, or `''`.
+    pub popup: String,
     pub bounds: Option<Bounds>,
     pub attribution: String,
     pub scroll_width: f64,
@@ -241,9 +294,13 @@ impl View {
         self.boxes.get(id).is_some_and(|b| b.in_view)
     }
 
-    /// No marker, circle, line, time or accuracy is shown.
+    /// No marker, circle, line, stop, point, popup, time or accuracy is
+    /// shown.
     pub fn draws_nothing(&self) -> bool {
         self.markers.is_empty()
+            && self.stops.is_empty()
+            && self.points.is_empty()
+            && self.popup.is_empty()
             && self.circles.is_empty()
             && self.lines.is_empty()
             && !self.shown("last")
@@ -867,22 +924,30 @@ impl Browser {
         }
     }
 
-    /// Sends the held request whose URL contains `text` to the server, and
-    /// returns once its response has reached the page and the page has had
-    /// time to handle it.
+    /// Sends every held request whose URL contains `text` to the server (the
+    /// fixes and the stops of one day share the query string), and returns
+    /// once their responses have reached the page and the page has had time
+    /// to handle them.
     pub fn release(&mut self, text: &str) {
-        let at = self
-            .held
-            .iter()
-            .position(|held| held.url.contains(text))
-            .unwrap_or_else(|| panic!("no held request contains {text}: {:?}", self.held));
-        let held = self.held.remove(at);
-        self.resume(&held.request_id);
-        if let Some(network_id) = held.network_id {
-            let deadline = Instant::now() + PAGE_DEADLINE;
-            while !self.finished.contains(&network_id) {
-                if !self.handle_next(deadline) {
-                    panic!("the released request {} did not finish", held.url);
+        let (released, kept): (Vec<Held>, Vec<Held>) = std::mem::take(&mut self.held)
+            .into_iter()
+            .partition(|held| held.url.contains(text));
+        self.held = kept;
+        assert!(
+            !released.is_empty(),
+            "no held request contains {text}: {:?}",
+            self.held
+        );
+        for held in &released {
+            self.resume(&held.request_id);
+        }
+        let deadline = Instant::now() + PAGE_DEADLINE;
+        for held in &released {
+            if let Some(network_id) = &held.network_id {
+                while !self.finished.contains(network_id) {
+                    if !self.handle_next(deadline) {
+                        panic!("the released request {} did not finish", held.url);
+                    }
                 }
             }
         }
@@ -991,6 +1056,36 @@ impl Browser {
             Duration::from_secs(3),
             |view| view.last_seen == text,
         )
+    }
+
+    /// Clicks the stop marker at `lat`, `lon` as a pointer would.
+    pub fn click_stop(&mut self, lat: f64, lon: f64) {
+        let script = CLICK_LAYER
+            .replace("WANT", "'stop'")
+            .replace("LAT", &format!("{lat:?}"))
+            .replace("LON", &format!("{lon:?}"))
+            .replace("TS", "null");
+        assert_eq!(
+            self.eval(&script),
+            Some(Value::Bool(true)),
+            "a stop marker at {lat}, {lon} exists"
+        );
+        self.settle();
+    }
+
+    /// Clicks the point of the fix with `ts` as a pointer would.
+    pub fn click_point(&mut self, ts: i64) {
+        let script = CLICK_LAYER
+            .replace("WANT", "'point'")
+            .replace("LAT", "null")
+            .replace("LON", "null")
+            .replace("TS", &ts.to_string());
+        assert_eq!(
+            self.eval(&script),
+            Some(Value::Bool(true)),
+            "a point with ts {ts} exists"
+        );
+        self.settle();
     }
 
     /// Picks `date` (`YYYY-MM-DD`) in the date control, as a user would.
