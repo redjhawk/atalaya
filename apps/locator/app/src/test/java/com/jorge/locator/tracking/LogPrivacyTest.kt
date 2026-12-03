@@ -48,4 +48,36 @@ class LogPrivacyTest : TrackingTestBase() {
 
         assertEquals(5 to emptyList<String>(), points to found)
     }
+
+    @Test
+    fun `TC-206 switching accuracy up and down logs no coordinate`() {
+        val captured = ByteArrayOutputStream()
+        val out = System.out
+        val err = System.err
+        val capture = PrintStream(captured, true, "UTF-8")
+        val switches = try {
+            System.setOut(capture)
+            System.setErr(capture)
+            run {
+                val d = device()
+                d.start(BOOT)
+                listOf(10.0, 12.0, 150.0, 9.0, 11.0, 8.0, 200.0).forEachIndexed { k, acc ->
+                    d.at(60_000L + k * 120_000L)
+                    d.active(Pos(10.123 + 0.0005 * k, 20.456), acc = acc)
+                }
+                d.tracking.opened.map { it.kind }
+            }
+        } finally {
+            System.setOut(out)
+            System.setErr(err)
+        }
+        val text = captured.toString("UTF-8")
+        val found = listOf("10.12", "20.45").filter { it in text }
+
+        assertEquals(
+            listOf(RequestKind.BALANCED, RequestKind.HIGH, RequestKind.BALANCED, RequestKind.HIGH) to
+                emptyList<String>(),
+            switches to found,
+        )
+    }
 }

@@ -28,4 +28,21 @@ class FusedRequestMappingTest {
 
         assertEquals(300_000L to 50.0f, built.intervalMillis to built.minUpdateDistanceMeters)
     }
+
+    @Test
+    fun `TC-205 the high request maps to high accuracy with the moving interval and distance`() {
+        val built = ActiveRequest(RequestKind.HIGH, 120_000L, 50.0).toFusedRequest()
+
+        assertEquals(
+            listOf(100, 120_000L, 50.0f, false),
+            listOf(built.priority, built.intervalMillis, built.minUpdateDistanceMeters, built.isWaitForAccurateLocation),
+        )
+    }
+
+    @Test
+    fun `TC-205 the balanced moving request keeps balanced power`() {
+        val built = ActiveRequest(RequestKind.BALANCED, 120_000L, 50.0).toFusedRequest()
+
+        assertEquals(102 to false, built.priority to built.isWaitForAccurateLocation)
+    }
 }
