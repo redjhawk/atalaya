@@ -18,8 +18,9 @@ el server recibe los lotes (contrato de #13); la persona del panel ve la traza d
 
 1. El device está en movimiento y la notificación del servicio dice «Rastreo activo» (FR-TRACKING-024).
 2. El locator mantiene una petición de ubicación activa con precisión equilibrada (`PRIORITY_BALANCED_POWER_ACCURACY`),
-   intervalo de como mucho 5 min y distancia mínima de 50 m; nunca de alta precisión, sin esperar una ubicación
-   precisa (`waitForAccurateLocation` desactivado) y sin encender el GPS (FR-TRACKING-004, FR-TRACKING-027).
+   intervalo de como mucho 5 min y distancia mínima de 50 m, sin esperar una ubicación precisa
+   (`waitForAccurateLocation` desactivado) (FR-TRACKING-004, FR-TRACKING-027). Solo pasa a alta precisión tras una
+   lectura con mala precisión (UC-HYBRID-001).
 3. La fuente de ubicación entrega una lectura con proveedor `fused` y `lat`, `lon` y `acc` válidos (FR-TRACKING-012).
 4. El locator la guarda como punto del rastreo, con `lat`, `lon`, `acc`, `ts` (hora de la lectura) y `prov` de la
    lectura (FR-TRACKING-005).
