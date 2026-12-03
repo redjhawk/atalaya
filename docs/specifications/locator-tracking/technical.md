@@ -1,7 +1,7 @@
 # Technical specification: locator continuous tracking
 
 Functional specification: `functional.md` (this folder). Origin: issue #83 (parent #79). Use cases:
-`docs/use-cases/locator-tracking/` (UC-TRACKING-001 to UC-TRACKING-007). Test cases:
+`docs/use-cases/locator-tracking/` (UC-TRACKING-001 to UC-TRACKING-008). Test cases:
 `docs/changes/2026-12-02-2220-issue-83-79-locator-rastreo-continuo-por-movimie/testcases.md` (TC-126 – TC-173, and the
 #30 cases it redefines). Decisions: ADR 0005 (always on, never hidden), ADR 0006 (tracking has no switch). Amends
 TS-FGSERVICE-003, TS-FGSERVICE-014 and TS-FGSERVICE-015 of `../locator-foreground-service/technical.md` and
@@ -12,6 +12,13 @@ fused request without `waitForAccurateLocation`: TS-TRACKING-021 to TS-TRACKING-
 -008, -009, -011, -012 and -020. Use case UC-TRACKING-008. Test cases:
 `docs/changes/2026-12-03-0613-issue-100-83-locator-el-rastreo-no-se-detiene-si/testcases.md` (TC-174 – TC-187 and the
 #83 cases it redefines).
+
+Issue #98 (part of #83) amends TS-TRACKING-001, TS-TRACKING-003 and TS-TRACKING-008 and adds TS-TRACKING-028 to
+TS-TRACKING-032 (section "Late grant of activity recognition (#98)"). Its use case is UC-TRACKING-009; its test cases
+are `docs/changes/2026-12-03-0643-issue-98-83-tracker-arrancar-el-reconocimiento-d/testcases.md` (TC-188 – TC-197).
+
+Issue #86 gives `Tracker` a clock, `stillSince` and an `onStillChange` callback, and the core produces a sample on each
+tracking state change: `../tracking-status/technical.md` (TS-TRKSTATUS-010 – -017).
 
 Issue #84 (hybrid accuracy, `../locator-hybrid-accuracy/technical.md`) amends TS-TRACKING-004 (`RequestKind` gains
 `HIGH` and `GPS`, opened only by TS-HYBRID-002) and TS-TRACKING-025 (`toFusedRequest()` maps `HIGH` to
@@ -27,6 +34,7 @@ point also re-arms the no-movement count, which lasts 30 min) and TS-TRACKING-02
 
 None missing. #82 (the agent grants `ACTIVITY_RECOGNITION`) is merged on `main` (PR #90). #30 (`LocationServiceCore`),
 #27 (offline queue) and #31 (command fix) are on `main`. #100 builds on the `Tracker` of #83, which is on `main`.
+#98 depends on nothing else and builds on the same `Tracker`; no new dependency.
 
 No new dependency. `play-services-location` 21.3.0 is already an `implementation` dependency and contains both the
 fused location client and the activity recognition client (`ActivityRecognition`, `ActivityTransitionRequest`,
@@ -57,7 +65,7 @@ contract, the server, the agent and CI.
 
 | ID | FR | Requirement |
 | --- | --- | --- |
-| TS-TRACKING-001 | FR-TRACKING-001 | `Tracker` has `start()` and `stop()` only; neither `LocationServiceCore`, `LocationService`, `StatusScreen` nor any intent action, extra or command calls `stop()` except the core's own stop path (service stopping for missing permissions, ADR 0005). A fix start (any action or extras, `REQUEST_LOCATION`) never calls `stop()`, and `start()` on a started tracker does nothing, so no request is closed or reopened (TC-129). |
+| TS-TRACKING-001 | FR-TRACKING-001 | `Tracker` has `start()` and `stop()` only; neither `LocationServiceCore`, `LocationService`, `StatusScreen` nor any intent action, extra or command calls `stop()` except the core's own stop path (service stopping for missing permissions, ADR 0005). A fix start (any action or extras, `REQUEST_LOCATION`) never calls `stop()`, and `start()` on a started tracker opens, closes or reopens no request and no listener (TC-129); since #98 its only effect is the recognition attempt of TS-TRACKING-021. |
 | TS-TRACKING-002 | FR-TRACKING-002, FR-TRACKING-003 | The core calls `tracker.start()` each time it leaves `STOPPED` or ends a one-shot with `canRunIdle(permissions)` true (location and notifications): boot, restart (`null` intent), fix start, command fix. Without `canRunIdle` the tracker is never started, so the tracking provider records no request and no passive listener (TC-128). Every `surface.stop()` path calls `tracker.stop()` first. |
 | TS-TRACKING-003 | FR-TRACKING-002, FR-TRACKING-004, FR-TRACKING-025 | `start()` enters `MOVING` (no activity data counts as moving), opens the moving request and the passive listener, then starts recognition (TS-TRACKING-008) and, when recognition is on, arms the no-movement timer (TS-TRACKING-021). |
 | TS-TRACKING-004 | FR-TRACKING-004, FR-TRACKING-005, FR-TRACKING-006 | Moving request: `ActiveRequest(kind, intervalMs = MOVING_INTERVAL_MS = 120_000, minDistanceM = MIN_DISTANCE_M = 50.0)`, `kind = BALANCED` when `playServices`, else `NETWORK`. There is no high-accuracy kind in `RequestKind`; tracking cannot ask for one. |
@@ -76,6 +84,10 @@ contract, the server, the agent and CI.
 | TS-TRACKING-017 | FR-TRACKING-019 | `AndroidManifest.xml` adds `<uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />`. The manifest checker's allowed list becomes ten. `play-services-location` merges no `uses-permission` (the merged manifest of #30 already passes with nine), and the Play services `com.google.android.gms.permission.ACTIVITY_RECOGNITION` is not declared (it is only needed below API 29). |
 | TS-TRACKING-018 | FR-TRACKING-024 | `LocationServiceCore.IDLE_TEXT = "Rastreo activo"`; `BUSY_TEXT` unchanged. The core shows `IDLE_TEXT` at rest whatever the tracker's state; the tracker never touches the surface. `LocationService.satisfyForegroundContract` keeps using `IDLE_TEXT`. |
 | TS-TRACKING-019 | FR-TRACKING-020, FR-TRACKING-021 | `Tracker`, `TrackingLocation`, `ActivityRecognition`, `ActiveRequest`, `Activity` and the core have no `android.*` in their signatures. Timeouts use `delay` on the injected scope; tests run under `runTest` with `VirtualClock`. Test coordinates are the fake grid of the test cases. |
+| TS-TRACKING-028 | FR-TRACKING-028 | (#98) `start()` on a started tracker calls `tryRecognition()`. The core already calls `tracker.start()` on every order with `canRunIdle` (shell command, other start including the agent's, fix command `REQUEST_LOCATION`, «Actualizar ahora») and at each one-shot end, so a grant is used at the first order after it without waiting for the clock. A boot, restart or dismissal of a running service is not an order and does not call it. |
+| TS-TRACKING-029 | FR-TRACKING-028, FR-TRACKING-010 | (#98) Recognition check: while the tracker is started, not recognising and `playServices` is true, a job on the core scope runs `delay(RECOGNITION_CHECK_MS = 300_000)` then `tryRecognition()`, in a loop that ends once recognition runs. Launched at `start()` from `OFF`, so the marks fall at start + k·5 min and a grant at any time is used at most 5 min later. Not launched without Play services (TC-194). Cancelled by `stop()`. At most one such job exists. |
+| TS-TRACKING-030 | FR-TRACKING-029 | (#98) Starting recognition late only registers the activity listener: it opens, closes and reopens no request, keeps `state`, `active`, `passive` and `last`, and never touches the core state or the notification. `recognition.start` is called once per successful start (the `recognising` flag), so repeated orders and marks after the grant neither register twice nor give a second stop point. |
+| TS-TRACKING-031 | FR-TRACKING-028 | (#98) Every reading delivered to a current subscription (moving, stop or passive) also calls `tryRecognition()` before it is handled. Not needed by the JVM cases; it gives the device more wake-up points than the 5-min check (see Compatibility). |
 | TS-TRACKING-020 | FR-TRACKING-022, FR-TRACKING-023 | `apps/locator/README.md`: new "Continuous tracking" section, renamed idle text, permission list and commands, checklist steps (section `apps/locator/README.md` below). #100 adds to that section and to the checklist (TS-TRACKING-027). |
 | TS-TRACKING-021 | FR-TRACKING-025, FR-TRACKING-008, FR-TRACKING-010 | No-movement timer: `noMovement: Job?`, `NO_MOVEMENT_MS = 600_000`. `armNoMovement()` cancels the previous job and launches `scope.launch { delay(NO_MOVEMENT_MS); if (state == MOVING) startStopping() }`; it does nothing unless `recognizing`. It is armed on entering `MOVING` (`start()` after recognition starts, `resume()`) and re-armed by TS-TRACKING-022. It is cancelled on leaving `MOVING` (`startStopping()`) and in `stop()`. When it fires, the tracker goes still exactly as on `STILL` (TS-TRACKING-009, -010): stop request, 30 s stop timeout, then `STILL` with no active request. So with no report and no movement the last active request closes at most `NO_MOVEMENT_MS + STOP_TIMEOUT_MS` (10 min 30 s) after the start. |
 | TS-TRACKING-022 | FR-TRACKING-025 | The count restarts (`armNoMovement()`) only when, in `MOVING`, a moving or passive reading is stored and there was a previous point (`last != null`) at 50 m or more from it. The first point of the process (no `last`) and dropped readings (under 50 m or invalid) do not touch the timer. A reported activity while `MOVING` does not touch it either. |
@@ -84,6 +96,7 @@ contract, the server, the agent and CI.
 | TS-TRACKING-025 | FR-TRACKING-027, FR-TRACKING-004 | `AndroidTrackingLocation`: the fused request is built by `internal fun ActiveRequest.toFusedRequest(): com.google.android.gms.location.LocationRequest` = `Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, intervalMs).setMinUpdateDistanceMeters(minDistanceM.toFloat()).setWaitForAccurateLocation(false).build()`. `request()` uses it for every `BALANCED` request (moving and stop). The priority is a constant: no `ActiveRequest` can map to `PRIORITY_HIGH_ACCURACY`. The platform `NETWORK` request has no such flag and stays as is. |
 | TS-TRACKING-026 | FR-TRACKING-020 | Not used: reading the current activity once at start (issue option "initial state"). The timer alone meets FR-TRACKING-025, and a one-off read needs a second Play services registration (`requestActivityUpdates` with its own `PendingIntent` and receiver) that the JVM tests cannot reach. The `ActivityRecognition` seam does not change. |
 | TS-TRACKING-027 | FR-TRACKING-022, FR-TRACKING-023 | `apps/locator/README.md`, "Continuous tracking": the moving request does not wait for an accurate location (`waitForAccurateLocation` off; GPS never switched on by tracking); with recognition, 10 min in moving without a point at 50 m or more from the previous one go still as with `STILL` (stop point, then no active request; at most 10 min 30 s after a start already still); moving resumes on an activity other than `STILL`, on leaving `STILL`, or on a passive reading at 50 m or more from the last point; without recognition the timeout does not apply. Manual checklist: the steps of TC-186 (restart while on the table, `su -c dumpsys location` at about 1, 11 and 30 min: no active request of `com.jorge.locator` at 11 and 30 min, no `gps` or high-accuracy request in any) and TC-187 (walk 5 min: a balanced active request is listed). |
+| TS-TRACKING-032 | FR-TRACKING-030 | (#98) `apps/locator/README.md`: the late-grant sentence in "Continuous tracking" and checklist step 59 (section `apps/locator/README.md` below). |
 
 ## Components
 
@@ -133,6 +146,7 @@ class Tracker(
         const val STOP_TIMEOUT_MS = 30_000L
         const val MIN_DISTANCE_M = 50.0
         const val NO_MOVEMENT_MS = 600_000L // #100
+        const val RECOGNITION_CHECK_MS = 300_000L // #98
     }
 }
 
@@ -470,6 +484,96 @@ Notes:
   `setWaitForAccurateLocation(false)`.
 - **Risk**: low; `internal` keeps them out of any public API, and the adapters still have no JVM test beyond these
   mappings.
+
+## Late grant of activity recognition (#98)
+
+### Tiers
+
+| Tier | Change |
+| --- | --- |
+| Locator domain (`tracking`) | `Tracker` only: `recognising`, `recognitionCheck`, `tryRecognition()`, `start()` on a started tracker, `stop()`, readings (TS-TRACKING-028 – TS-TRACKING-031). |
+| Locator domain (`foreground`, `queue`, `location`) | Not affected: the core already calls `tracker.start()` on every order and at each one-shot end with `canRunIdle`; points, queue and `last.json` unchanged. |
+| Locator Android adapters (`service`), `LocationService` | Not affected: `PlayServicesActivityRecognition.start` already checks the permission itself and can be called again after returning `false` (it unregisters its receiver on failure). No new start action, extra, receiver or alarm. |
+| Locator manifest, persistence, UI, network | Not affected: no new permission, file, screen or text; the notification keeps its id and «Rastreo activo». |
+| Server, agent, panel | Not affected (`no-feature-path.md`). The agent still starts the service only when the locator is not running. |
+| CI | Not affected. |
+
+### Design notes
+
+- No Android event tells the locator about a runtime grant, so the tracker polls the permission: at each order (free,
+  already a `start()`), at each reading (TS-TRACKING-031) and every 5 min of the core scope's time
+  (TS-TRACKING-029). The JVM cases drive the 5-min mark with virtual time, the only time boundary they fake.
+- The check job lives on the core scope, so `stop()` and process death cancel it. It only exists with Play services
+  and while not recognising; without the grant it wakes every 5 min, reads one permission and goes back to sleep.
+- The grant never restarts tracking (TS-TRACKING-030): moving request, passive listener, last point and notification
+  stay as they are; the next `STILL` follows TS-TRACKING-009 and the next other activity TS-TRACKING-011.
+- Permission revoked while running stays out (UC-TRACKING-009 E2): Android kills the process and the restart begins
+  not recognising, with a new check job.
+
+### Compatibility and risk
+
+- On the device the core scope is `Dispatchers.Main.immediate`, whose `delay` counts uptime: time in CPU deep sleep
+  does not count. With the screen off and the device on a table the 5-min mark can come later than 5 min of wall
+  time. The moving request (every 2 min) and passive readings wake the process and reach TS-TRACKING-031, and any
+  order uses the grant at once. TC-196 checks the real behaviour after 10 min. If it fails on the reference device,
+  the fix is a wall-clock wake-up on the Android side (for example an inexact `ELAPSED_REALTIME_WAKEUP` alarm that
+  starts the service with an existing start action), which needs owner review because it adds a background wake-up;
+  it is not part of this change.
+- Battery: without the grant, one coroutine wake-up every 5 min while the service runs, only with Play services.
+- Existing installs: no migration; after the update the next service start (or process restart) launches the check.
+
+### Persistence and migrations
+
+None. `recognising` and the check job are in memory; a new process starts not recognising and tries again at
+`start()`.
+
+### Files to change
+
+| File | Change |
+| --- | --- |
+| `apps/locator/app/src/main/java/com/jorge/locator/tracking/Tracker.kt` | `recognising`, `recognitionCheck`, `tryRecognition()`, `RECOGNITION_CHECK_MS`; `start()`, `stop()` and the reading handlers as in the state table. |
+| `apps/locator/README.md` | "Continuous tracking": replace "Without it, tracking runs as always moving." by: without it tracking runs as always moving; when it is granted while the service already runs, it is used at the next order or at most 5 min later, without restarting anything. New checklist step 59 (TC-196). |
+
+`LocationServiceCore`, `LocationService`, the adapters, the queue and the manifest do not change.
+
+### Test files
+
+All under `apps/locator/app/src/test/java/com/jorge/locator/`.
+
+| File | Test cases | Level |
+| --- | --- | --- |
+| `tracking/LateGrantTest.kt` (new) | TC-188 – TC-195 | integration (JVM), `LocationServiceCore` through `TrackingHarness` |
+| `tracking/TrackingHarness.kt` | — | Helpers only if needed: recognition `FakeActivityRecognition(available = true)` with `ACTIVITY_RECOGNITION` missing from `FakePermissionState`; granting = `permissions.granted += ACTIVITY_RECOGNITION`, with no start, command or callback |
+| `tracking/StillTest.kt` | TC-146 | unchanged |
+| `apps/locator/README.md` | TC-197 | review |
+| — | TC-196 | manual device checklist (step 59) |
+| — | TC-173 | the Gradle build command (now also TC-188 – TC-195) |
+
+Notes for specific cases:
+
+- "Late-grant start" uses `playServices = true`, the fake recognition available, and the permission state without
+  `ACTIVITY_RECOGNITION`; the fake's `start` returns `true` once called, so the tracker must not call it before the
+  grant (it does not: `tryRecognition()` checks the permission first).
+- TC-188: the mark that uses the grant is T0+300000 (boot at T0); `STILL` at T0+360000 must find the tracker
+  recognising. "Interval at most 300000 ms" is `intervalMs == 120_000`.
+- TC-189 (c): the other start is a fix start; recognition is started by `tracker.start()` in `onFixStart`, before the
+  one-shot ends.
+- TC-190: "requests opened exactly 1" holds because `start()` on a started tracker opens nothing.
+- TC-191: after the first order `recognising` is true, so later orders and marks call nothing; the fake's `report`
+  reaches one listener.
+- TC-194: `playServices = false`, recognition unavailable; no check job is launched and no `STILL` reaches the tracker.
+- TC-195: twelve marks call `tryRecognition()`, each finds no permission; no request is opened or closed.
+- The core scope is the harness's child of `backgroundScope`, so the never-ending check job of TC-195 does not keep
+  `runTest` waiting.
+
+### Refactoring
+
+None.
+
+### Manual follow-ups
+
+1. Run checklist step 59 (TC-196) on the reference device before deployment; see "Compatibility and risk" for what
+   a failure means.
 
 ## Manual follow-ups
 

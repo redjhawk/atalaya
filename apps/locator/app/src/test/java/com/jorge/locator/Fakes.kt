@@ -49,6 +49,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 // Issue #85: TC-247, TC-248, TC-249 and TC-250 are the manual device checklist; TC-240, TC-244, TC-245 and TC-246 a
 // README, manifest, service and test-source check at review; TC-243 the Gradle build command itself.
+// Issue #86: TC-280 is the manual device checklist and a README check at review; TC-277 and TC-278 a test-source and
+// README check at review. TC-279 is automated in server/tests/tracking_status_readme.rs.
 
 /**
  * The battery: [start] keeps the callback and returns [current] (or throws when [throws]); [report] sets [current]
@@ -72,13 +74,15 @@ class FakeBatteryMonitor(var current: Battery? = Battery(80, false), var throws:
         listener?.invoke(battery)
     }
 }
+// Issue #98: TC-182 is the manual device checklist; TC-183 a README check at review; TC-173 (changed) the Gradle
+// build command itself; TC-146 (unchanged) keeps its test in StillTest.
 
 /**
  * The tracking location provider. Records every active request opened ([opened]) and every passive registration;
  * [deliver] hands a reading to the open active request, [deliverPassive] to the registered passive listener, and
  * [deliverLate] to the last active request opened even when it is already closed, as a slow provider can.
  */
-class FakeTrackingLocation : TrackingLocation {
+class FakeTrackingLocation(private val clock: Clock? = null) : TrackingLocation {
     private inner class Sub(val request: ActiveRequest?, val onReading: (Reading) -> Unit) : Subscription {
         var open = true
 
@@ -100,6 +104,9 @@ class FakeTrackingLocation : TrackingLocation {
     /** Every active request ever opened, in order. */
     val opened = mutableListOf<ActiveRequest>()
 
+    /** The clock time at which each request of [opened] was opened, when the fake has a clock. */
+    val openedAtMs = mutableListOf<Long>()
+
     var passiveRegistrations = 0
         private set
 
@@ -114,6 +121,7 @@ class FakeTrackingLocation : TrackingLocation {
         Sub(request, onReading).also {
             subs += it
             opened += request
+            clock?.let { c -> openedAtMs += c.nowMs() }
             events += TrackingEvent.Opened(request)
             maxActiveOpen = maxOf(maxActiveOpen, activeRequests.size)
         }

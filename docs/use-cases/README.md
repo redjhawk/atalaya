@@ -154,6 +154,7 @@ Rastreo continuo del locator (`docs/specifications/locator-tracking/functional.m
 - [UC-TRACKING-006](locator-tracking/UC-TRACKING-006-actualizar-ahora-durante-el-rastreo.md): pedir un fix one-shot durante el rastreo.
 - [UC-TRACKING-007](locator-tracking/UC-TRACKING-007-verificar-el-rastreo.md): verificar el rastreo con tests de JVM y la lista manual.
 - [UC-TRACKING-008](locator-tracking/UC-TRACKING-008-pasar-a-quieto-por-falta-de-movimiento.md): pasar a quieto por falta de movimiento cuando el device ya estaba quieto al arrancar.
+- [UC-TRACKING-009](locator-tracking/UC-TRACKING-008-usar-el-permiso-concedido-con-el-rastreo-activo.md): usar el reconocimiento de actividad concedido con el rastreo ya activo, sin reiniciar nada.
 
 ## locator-hybrid-accuracy
 
@@ -174,6 +175,17 @@ Rastreo reducido con batería baja (`docs/specifications/locator-low-battery/fun
 - [UC-LOWBATT-004](locator-low-battery/UC-LOWBATT-004-arrancar-con-bateria-baja.md): arrancar el servicio con batería baja.
 - [UC-LOWBATT-005](locator-low-battery/UC-LOWBATT-005-actualizar-ahora-en-rastreo-reducido.md): «Actualizar ahora» en rastreo reducido.
 - [UC-LOWBATT-006](locator-low-battery/UC-LOWBATT-006-verificar-el-rastreo-reducido.md): verificar el rastreo reducido con tests de JVM y la lista manual.
+
+## tracking-status
+
+Estado del rastreo en el panel (`docs/specifications/tracking-status/functional.md`, `FR-TRKSTATUS`).
+
+- [UC-TRKSTATUS-001](tracking-status/UC-TRKSTATUS-001-enviar-el-estado-del-rastreo-en-una-muestra.md): el device envía el estado del rastreo en una muestra del lote; locator antiguo, reenvío y `400`.
+- [UC-TRKSTATUS-002](tracking-status/UC-TRKSTATUS-002-consultar-el-estado-del-rastreo-por-ruta.md): consultar el estado del rastreo en `sample` de `GET /status/{device}`.
+- [UC-TRKSTATUS-003](tracking-status/UC-TRKSTATUS-003-ver-el-estado-del-rastreo-en-el-mapa.md): ver la línea «Rastreo: …» en el bloque de estado del mapa.
+- [UC-TRKSTATUS-004](tracking-status/UC-TRKSTATUS-004-informar-el-estado-al-arrancar-y-al-cambiar.md): el locator informa el estado al arrancar el servicio y al cambiar de estado.
+- [UC-TRKSTATUS-005](tracking-status/UC-TRKSTATUS-005-informar-sin-permiso-de-ubicacion.md): el one-shot sin permiso de ubicación informa `no_permission`.
+- [UC-TRKSTATUS-006](tracking-status/UC-TRKSTATUS-006-verificar-el-estado-del-rastreo.md): verificar con tests del server y de JVM, READMEs y la lista manual.
 
 ## retention
 

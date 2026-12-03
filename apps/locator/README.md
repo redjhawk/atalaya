@@ -61,7 +61,8 @@ While the service runs, tracking is always on; no command, setting or button swi
   the last one-shot. No coordinate is written to logs.
 - `ACTIVITY_RECOGNITION` is granted by the agent (#82):
   `su -c pm grant com.jorge.locator android.permission.ACTIVITY_RECOGNITION`. Without it, tracking runs as always
-  moving.
+  moving. When it is granted while the service already runs, it is used at the next order or at most 5 min later,
+  without restarting anything.
 - Reduced tracking (low battery): below 15 % and not charging, tracking goes reduced; charging or reaching 20 % returns
   it to normal (between 15 % and 19 % the mode is kept). The battery alone decides; no command, setting or button
   does. While reduced, the moving request asks balanced (network without Google Play services) at most every 15 min
@@ -69,6 +70,11 @@ While the service runs, tracking is always on; no command, setting or button swi
   still. Still, the stop point and passive readings work as in normal tracking, and points are sent at once as usual.
   The notification reads «Rastreo reducido: batería baja» instead of «Rastreo activo». A one-shot («Actualizar
   ahora») is unchanged. The mode is not stored: each service start decides it from the current battery.
+- Tracking state: each battery and network sample carries the tracking state, by priority `no_permission` (no
+  location permission), `reduced` (low battery), `still` (with `since`, when the stop began) and `moving`. The service
+  sends one sample with the state at start (the one-shot report on «Actualizar ahora»). After that it sends one on each
+  change: going still, moving again, a reduced mode change. It checks the location permission every 30 s while
+  running. State samples go through the offline queue like any sample. The panel shows the state of the latest sample.
 
 ## Permissions (deployment)
 
@@ -388,3 +394,20 @@ Reduced tracking (Google Play services, `ACTIVITY_RECOGNITION` granted; end ever
     `com.jorge.locator` is listed, balanced with a 15 min interval; none of provider `gps` nor of high accuracy.
 58. In reduced tracking, press «Actualizar ahora» on the panel map: a new fix appears; the notification shows
     «Obteniendo la ubicación» and then «Rastreo reducido: batería baja» again.
+59. Start the service (`BOOT` or «Actualizar ahora») and open the panel map: the status block reads «Rastreo: en
+    movimiento» (or «reducido (batería baja)» at low battery).
+60. Leave the phone still on a table for 10 min and reload the panel map: «Rastreo: parado desde HH:MM», the local time
+    the phone stopped. Walk again for a few minutes and reload: «Rastreo: en movimiento».
+61. Run `su -c dumpsys battery set level 14` and `su -c dumpsys battery unplug`, wait 1 min and reload the panel map:
+    «Rastreo: reducido (batería baja)». Run `su -c dumpsys battery reset`.
+62. Revoke the location permission in the system settings while the service runs and reload the panel map within
+    1 min: «Rastreo: sin permiso de ubicación», unless Android killed the process first. Grant it again.
+
+Late grant of activity recognition (Google Play services):
+
+63. Run `su -c pm revoke com.jorge.locator android.permission.ACTIVITY_RECOGNITION`, then
+    `su -c am start-foreground-service -n com.jorge.locator/.LocationService`. Run
+    `su -c pm grant com.jorge.locator android.permission.ACTIVITY_RECOGNITION` without opening the locator and leave
+    the device on a table. After 10 min, `su -c dumpsys location` lists no active request of `com.jorge.locator` (a
+    passive one may appear), today's map shows a stop point near the table, and only one notification of the locator
+    is visible, still «Rastreo activo».

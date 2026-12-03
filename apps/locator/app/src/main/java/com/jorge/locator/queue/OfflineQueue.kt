@@ -40,6 +40,7 @@ class OfflineQueue(private val dir: File, private val clock: Clock) : QueueStatu
                     s.ts,
                     WireBattery(s.battery.level, s.battery.charging),
                     WireNetwork(s.network.type, s.network.signal),
+                    s.tracking?.let { WireTracking(it.state, it.since) },
                 ),
             )
         } catch (e: IOException) {

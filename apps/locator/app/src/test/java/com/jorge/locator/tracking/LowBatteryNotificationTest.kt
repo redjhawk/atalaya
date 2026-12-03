@@ -7,6 +7,7 @@ import com.jorge.locator.foreground.LocationServiceCore
 import com.jorge.locator.foreground.SHELL
 import com.jorge.locator.foreground.noPosition
 import com.jorge.locator.location.HI_FIX_JSON
+import com.jorge.locator.location.T0
 import com.jorge.locator.queue.json
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonPrimitive
@@ -89,7 +90,10 @@ class LowBatteryNotificationTest : TrackingTestBase() {
             val before = d.tracking.activeRequests.size
             d.start(SHELL)
             d.at(240_000 + 60_000)
-            val noLocation = d.requests.count { it.fixes.isEmpty() && it.samples.isNotEmpty() }
+            // Only the one-shot's report: the state samples of #86 are all taken before the shell command.
+            val noLocation = d.requests.count { r ->
+                r.fixes.isEmpty() && r.sampleTs.any { it >= T0 + 240_000 }
+            }
             listOf(before, d.tracking.activeRequests.size, noLocation, d.surface.visibleTexts)
         }
 

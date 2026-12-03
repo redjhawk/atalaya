@@ -1,6 +1,7 @@
 package com.jorge.locator.tracking
 
 import android.Manifest.permission.ACTIVITY_RECOGNITION
+import com.jorge.locator.location.Clock
 import com.jorge.locator.location.Fix
 import com.jorge.locator.location.Reading
 import com.jorge.locator.location.toFix
@@ -18,7 +19,8 @@ import kotlinx.coroutines.launch
  * switches the moving request to high accuracy; 3 readings in a row of 50 m or better switch it back to balanced.
  * Reduced tracking (low battery): the moving request asks every 15 min, the accuracy rule is off and the no-movement
  * count is 30 min, re-armed by every stored point.
- * Points go only to [onPoint].
+ * Points go only to [onPoint]. [stillSince] is the instant the current stop began, set when the stop-point request
+ * opens and cleared on resume or stop; each change while running is told to [onStillChange].
  */
 class Tracker(
     private val location: TrackingLocation,
@@ -26,8 +28,14 @@ class Tracker(
     private val permissions: PermissionState,
     private val playServices: Boolean,
     private val scope: CoroutineScope,
+    private val clock: Clock,
     private val onPoint: (Fix) -> Unit,
+    private val onStillChange: () -> Unit = {},
 ) {
+    /** When the current stop began (the stop-point request opened); `null` while moving or off. */
+    var stillSince: Long? = null
+        private set
+
     private enum class State { OFF, MOVING, STOPPING, STILL }
 
     private val kind = if (playServices) RequestKind.BALANCED else RequestKind.NETWORK
@@ -40,17 +48,38 @@ class Tracker(
     private var stopTimeout: Job? = null
     private var noMovement: Job? = null
     private var recognizing = false
+    private var recognitionCheck: Job? = null
     private var last: Fix? = null
     private var reduced = false
 
-    /** Starts tracking; does nothing when already started. */
+    /** Starts tracking; when already started, only tries recognition again (a late grant). */
     fun start() {
-        if (state != State.OFF) return
+        if (state != State.OFF) {
+            tryRecognition()
+            return
+        }
         state = State.MOVING
         openMoving()
         passive = subscribe(location::listenPassive, { passive }, ::onFarReading)
-        recognizing = playServices && permissions.isGranted(ACTIVITY_RECOGNITION) && recognition.start(::onActivity)
+        tryRecognition()
         armNoMovement()
+        if (!recognizing && playServices) launchRecognitionCheck()
+    }
+
+    /** Starts recognition when not running yet and granted now; only registers the activity listener. */
+    private fun tryRecognition() {
+        if (recognizing || !playServices || !permissions.isGranted(ACTIVITY_RECOGNITION)) return
+        recognizing = recognition.start(::onActivity)
+    }
+
+    /** Tries recognition every [RECOGNITION_CHECK_MS] until it runs: Android announces no runtime grant. */
+    private fun launchRecognitionCheck() {
+        recognitionCheck = scope.launch {
+            while (!recognizing) {
+                delay(RECOGNITION_CHECK_MS)
+                tryRecognition()
+            }
+        }
     }
 
     /** Switches between normal and reduced tracking; while moving, reopens the moving request in the new mode. */
@@ -64,6 +93,8 @@ class Tracker(
     }
 
     fun stop() {
+        recognitionCheck?.cancel()
+        recognitionCheck = null
         recognition.stop()
         recognizing = false
         noMovement?.cancel()
@@ -77,6 +108,7 @@ class Tracker(
         high = false
         goodInRow = 0
         reduced = false
+        stillSince = null
         state = State.OFF
     }
 
@@ -106,12 +138,20 @@ class Tracker(
             settle()
         }
         state = State.STOPPING
+        if (stillSince == null) {
+            stillSince = clock.nowMs()
+            onStillChange()
+        }
     }
 
     private fun resume() {
         openMoving()
         state = State.MOVING
         armNoMovement()
+        if (stillSince != null) {
+            stillSince = null
+            onStillChange()
+        }
     }
 
     /** Restarts the no-movement count; only with recognition, which is what can report movement again. */
@@ -168,7 +208,12 @@ class Tracker(
         handle: (Reading) -> Unit,
     ): Subscription {
         lateinit var sub: Subscription
-        sub = open { reading -> if (current() === sub) handle(reading) }
+        sub = open { reading ->
+            if (current() === sub) {
+                tryRecognition()
+                handle(reading)
+            }
+        }
         return sub
     }
 
@@ -215,5 +260,6 @@ class Tracker(
         const val GOOD_IN_ROW = 3
         const val REDUCED_INTERVAL_MS = 900_000L
         const val REDUCED_NO_MOVEMENT_MS = 1_800_000L
+        const val RECOGNITION_CHECK_MS = 300_000L
     }
 }

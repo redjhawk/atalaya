@@ -1,0 +1,50 @@
+[
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/Fakes.kt",
+    "line": 77,
+    "category": "readability",
+    "body": "Stray traceability note ('Issue #98: TC-182 is the manual device checklist; ...') dropped between FakeBatteryMonitor and the next fake's KDoc, with no blank line separating it. It documents nothing about the fakes and refers to a ticket, which belongs in the change folder (testcases.md), not in shared test code. Suggested fix: remove the comment; keep the TC mapping in docs/changes/.../testcases.md.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/tracking/Tracker.kt",
+    "line": 213,
+    "category": "simplify",
+    "body": "Divergent change / hidden side effect: `subscribe` is a generic guard that forwards a reading only from the current subscription, and now also calls `tryRecognition()` on every reading. A permission check is coupled into the reading pipeline, so the subscription helper changes for a recognition concern. Suggested fix: keep `subscribe` as a pure guard and call `tryRecognition()` explicitly in the reading handlers that need it (or rely on `start()` and the periodic check), naming the trigger where it happens.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/tracking/Tracker.kt",
+    "line": 67,
+    "category": "readability",
+    "body": "`start()` launches the recognition check only on the first start, inline after `armNoMovement()` with its own condition (`!recognizing && playServices`), while `tryRecognition()` repeats `playServices` in its guard. Suggested fix: let `launchRecognitionCheck()` own its precondition (return when recognizing or no Play services) so the rule lives in one place, mirroring how `armNoMovement()` is called unconditionally.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/tracking/LateGrantTest.kt",
+    "line": 36,
+    "category": "test",
+    "body": "factory-testing-rules (one behaviour per assertion, readable failures): `stillAfterLateGrant()` returns a `Pair<TrackingHarness, List<Any>>` of heterogeneous observations, and TC-174 asserts a positional `List<Any>` of five unrelated values. A failure prints an anonymous list that does not say which behaviour broke, and the `List<Any>` loses types. Suggested fix: return a small data class with named fields (e.g. `movingBeforeStill`, `lats`, `timestamps`, `afterStop`, `running`) and assert it, or split into named assertions.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/tracking/LateGrantTest.kt",
+    "line": 91,
+    "category": "test",
+    "body": "Branching on the case name inside the test (`if (name == \"other start\") emptyList() else ...`) makes the expected shape depend on a string compare in test logic. Suggested fix: carry the expectation with each order in the table (e.g. `Triple(name, order, servesOneShot)`) or split the other-start case into its own test.",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/tracking/LateGrantTest.kt",
+    "line": 52,
+    "category": "nit",
+    "body": "Mysterious name: `collapsed()` removes consecutive duplicates. Suggested fix: rename to `withoutConsecutiveRepeats()` or add a one-line KDoc, like the other helpers in this file have.",
+    "axis": "standards",
+    "id": "R1-06"
+  }
+]

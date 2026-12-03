@@ -1,5 +1,6 @@
 package com.jorge.locator.tracking
 
+import android.Manifest.permission.POST_NOTIFICATIONS
 import com.jorge.locator.foreground.BOOT
 import com.jorge.locator.foreground.SHELL
 import org.junit.Assert.assertEquals
@@ -118,5 +119,35 @@ class LogPrivacyTest : TrackingTestBase() {
                 emptyList<String>(),
             shapes to found,
         )
+    }
+
+    @Test
+    fun `TC-276 reporting the tracking state logs no coordinate`() {
+        val captured = ByteArrayOutputStream()
+        val out = System.out
+        val err = System.err
+        val capture = PrintStream(captured, true, "UTF-8")
+        val samples = try {
+            System.setOut(capture)
+            System.setErr(capture)
+            listOf<Pair<Array<String>, TrackingHarness.() -> Unit>>(
+                WITH_RECOGNITION to { stillThenFixRun() },
+                WITH_RECOGNITION to { reducedRun(still = true) },
+                arrayOf(POST_NOTIFICATIONS) to { withoutPermissionRun(SHELL) },
+            ).sumOf { (permissions, scenario) ->
+                run {
+                    val d = device(permissions = permissions)
+                    d.scenario()
+                    d.serverSamples().size
+                }
+            }
+        } finally {
+            System.setOut(out)
+            System.setErr(err)
+        }
+        val text = captured.toString("UTF-8")
+        val found = listOf("10.0", "20.0", "1.234567", "2.345678").filter { it in text }
+
+        assertEquals(true to emptyList<String>(), (samples >= 7) to found)
     }
 }
