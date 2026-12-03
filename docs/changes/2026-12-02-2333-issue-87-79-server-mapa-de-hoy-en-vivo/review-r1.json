@@ -1,0 +1,34 @@
+[
+  {
+    "file": "server/tests/refresh_browser.rs",
+    "line": 396,
+    "category": "test",
+    "body": "TC-149 (FR-LIVEMAP-013) says: \"The existing «Actualizar ahora» cases TC-040 to TC-051 (`refresh_browser.rs`) keep passing unchanged.\" The diff changes them: `failed_request` (TC-044/TC-050 helpers) and `failing_checks` now hold the periodic poll with `browser.route(POLL_PATH, Rule::Hold)`. With the poll held, these cases no longer prove that the refresh wait works as before beside a running poll; they would pass even if a poll answer interfered with the map or the refresh indicator while the wait is in progress. Suggested fix: either keep these cases unchanged and make them pass beside the live poll (e.g. assert on the refresh indicator and on the fix the wait selects, which a poll answer showing the same fix does not contradict), or change TC-149 in testcases.md to say the cases are adapted and add a case where the poll answers (not held) during a failed/recovering refresh wait.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/tests/refresh_browser.rs",
+    "line": 675,
+    "category": "test",
+    "body": "Same as the finding on line 396 for `failing_checks` (TC-050): TC-149 requires TC-040 to TC-051 to pass unchanged, but the helper now holds the periodic poll, so TC-050 no longer exercises the refresh wait's checks with the poll running (FR-LIVEMAP-013: \"La espera del fix nuevo de «Actualizar ahora» funciona igual que antes ... La consulta periódica no cambia su indicador\"). Suggested fix: as above, run the case without holding the poll, or record the adaptation in TC-149 and cover the unheld interaction in a new case.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/static/map.js",
+    "line": 212,
+    "category": "simplify",
+    "body": "Duplicated code (baseline smell): the pair `clearTimeout(pollTimer); pollTimer = null;` appears in load() (l.120), armPoll() (l.162) and the visibilitychange handler (l.212). Extract a `stopPoll()` helper and call it from the three places, so the poll timer's reset lives in one spot.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/static/map.js",
+    "line": 199,
+    "category": "simplify",
+    "body": "Duplicated code (baseline smell): applyPoll repeats the tail of load() — `layers.clearLayers(); draw(...); setState(s); showRefresh(s); dayState = s` — in both branches. A small `show(state, fixes)` used by load() and applyPoll() would keep the three display updates from drifting apart (shotgun surgery when a new display state is added).",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]
