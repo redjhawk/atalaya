@@ -8,6 +8,9 @@ issue, 2026-12-02) y la exclusión de #30 «mientras el servicio está en reposo
 Issue #100 (parte de #83) añade el paso a quieto por falta de movimiento (FR-TRACKING-025, FR-TRACKING-026) y prohíbe
 que el rastreo espere una ubicación precisa (FR-TRACKING-027): el reconocimiento de actividad solo informa de
 transiciones y no avisa si el device ya estaba quieto al arrancar el servicio.
+Issue #84 (parte de #79) añade la precisión híbrida (`docs/specifications/locator-hybrid-accuracy/functional.md`,
+`FR-HYBRID`): en movimiento, tras una lectura con `acc` > 100 m, la petición pasa a alta precisión. Corrige
+FR-TRACKING-004, FR-TRACKING-027, el punto 14 de FR-TRACKING-020 y el criterio de aceptación 12.
 
 ## Propósito
 
@@ -42,7 +45,7 @@ server en como mucho 1 min si hay red.
 - Cambios en el server, el panel o el contrato del lote: los puntos son fixes normales y la traza del día del mapa ya
   los muestra (`FR-MAP`).
 - Estado del rastreo en el panel.
-- Usar la fuente de alta precisión cuando la precisión es mala (caso de uso siguiente de #79).
+- Usar alta precisión cuando la precisión es mala: lo especifica `FR-HYBRID` (#84).
 - Modo reducido con batería baja.
 - Cambios en el fix one-shot, «Actualizar ahora» y la orden del shell root: siguen como en `FR-ONESHOT`,
   `FR-FGSERVICE` y `FR-REFRESH`.
@@ -101,9 +104,10 @@ server en como mucho 1 min si hay red.
 ## En movimiento
 
 - **FR-TRACKING-004**: En movimiento, el locator mantiene una petición de ubicación activa con precisión equilibrada
-  (`PRIORITY_BALANCED_POWER_ACCURACY` con Google Play services), nunca de alta precisión, con un intervalo de como
-  mucho 5 min y una distancia mínima de 50 m. Sin Google Play services, la petición va a la ubicación por red de la
-  plataforma (`LocationManager` con `NETWORK_PROVIDER`) con el mismo intervalo y la misma distancia mínima.
+  (`PRIORITY_BALANCED_POWER_ACCURACY` con Google Play services), con un intervalo de como mucho 5 min y una distancia
+  mínima de 50 m. Sin Google Play services, la petición va a la ubicación por red de la plataforma (`LocationManager`
+  con `NETWORK_PROVIDER`) con el mismo intervalo y la misma distancia mínima. Solo pasa a alta precisión según la
+  precisión híbrida (FR-HYBRID-002 a FR-HYBRID-008).
 - **FR-TRACKING-005**: Cada lectura que entrega esa petición se guarda como un punto del rastreo. Mientras el device se
   desplaza, entre dos puntos seguidos no pasan más de 5 min (salvo que la fuente de ubicación no dé lecturas), y dos
   puntos seguidos de esa petición están a 50 m o más uno del otro.
@@ -111,8 +115,9 @@ server en como mucho 1 min si hay red.
   puntos del rastreo.
 - **FR-TRACKING-027**: Ninguna petición del rastreo (la de FR-TRACKING-004 ni la del punto de parada de
   FR-TRACKING-007) espera a tener una ubicación precisa: con Google Play services, la petición en movimiento se hace
-  con `waitForAccurateLocation` desactivado. Fuera de un fix one-shot, `dumpsys location` en el device no muestra
-  ninguna petición del proveedor `gps` ni de alta precisión hecha para `com.jorge.locator`.
+  con `waitForAccurateLocation` desactivado. Fuera de un fix one-shot y de la alta precisión de FR-HYBRID-008,
+  `dumpsys location` en el device no muestra ninguna petición del proveedor `gps` ni de alta precisión hecha para
+  `com.jorge.locator`.
 
 ## Quieto
 
@@ -208,7 +213,8 @@ server en como mucho 1 min si hay red.
       (FR-TRACKING-009, FR-TRACKING-026);
   13. sin reconocimiento de actividad, 10 min sin movimiento no cierran la petición en movimiento (FR-TRACKING-010);
   14. la petición en movimiento con Google Play services se construye sin esperar una ubicación precisa
-      (`waitForAccurateLocation` desactivado) y ninguna petición del rastreo es de alta precisión (FR-TRACKING-027).
+      (`waitForAccurateLocation` desactivado) y ninguna petición del rastreo es de alta precisión fuera de la precisión
+      híbrida (FR-TRACKING-027, `FR-HYBRID`).
 - **FR-TRACKING-021**: Las coordenadas de los tests y ejemplos son ficticias.
 
 ## Documentación
@@ -232,7 +238,8 @@ server en como mucho 1 min si hay red.
     nombran «Atalaya activo» pasan a decir «Rastreo activo»;
   - con el device ya sobre la mesa, reiniciar el servicio (o el device) y no tocarlo: como mucho 11 min después,
     `dumpsys location` no muestra peticiones activas del locator, y en ningún momento muestra una petición del
-    proveedor `gps` del locator fuera de un fix one-shot (FR-TRACKING-025, FR-TRACKING-027).
+    proveedor `gps` del locator fuera de un fix one-shot y de la precisión híbrida en movimiento (FR-TRACKING-025,
+    FR-TRACKING-027, FR-HYBRID-008).
 
 ## Flujos
 
@@ -275,5 +282,5 @@ del mapa que ya existe; en el device, la pantalla de estado cuenta los puntos pe
 11. Si el servicio arranca con el device ya quieto, como mucho 10 min y 30 s después no queda ninguna petición activa
     del locator aunque el reconocimiento de actividad no informe de nada; al moverse, vuelve la petición en movimiento
     (FR-TRACKING-009, FR-TRACKING-025, FR-TRACKING-026).
-12. El rastreo nunca enciende el GPS: ninguna de sus peticiones espera una ubicación precisa ni es de alta precisión
-    (FR-TRACKING-027).
+12. Ninguna petición del rastreo espera una ubicación precisa, y el rastreo solo pide alta precisión en movimiento
+    según la precisión híbrida, nunca estando quieto (FR-TRACKING-027, `FR-HYBRID`).
