@@ -1,0 +1,26 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/tracking/Tracker.kt",
+    "line": 151,
+    "category": "simplify",
+    "body": "Duplicated code (baseline smell): `noMovement?.cancel(); noMovement = null` is repeated in stop() and startStopping(), next to the same pattern for stopTimeout. Suggest a small private `cancelNoMovement()` helper (or `noMovement = noMovement?.let { it.cancel(); null }`) used in both places.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/service/FusedRequestMappingTest.kt",
+    "line": 22,
+    "category": "readability",
+    "body": "Mysterious name / magic number (baseline smell): the expected priority is the literal `102`. Use `Priority.PRIORITY_BALANCED_POWER_ACCURACY` so the assertion reads as the requirement (balanced power) rather than an opaque integer.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/service/FusedRequestMappingTest.kt",
+    "line": 12,
+    "category": "test",
+    "body": "factory-testing-rules (tests prove behaviour, not a copy of the implementation): `recorded` hand-copies the Tracker's moving/stop request values (120_000/50.0 and 1_000/0.0) and claims they are 'the requests the provider recorded in TC-174', but nothing ties them to what Tracker actually opens; if Tracker's constants change this test still passes. Either derive the requests from a tracking run (e.g. the fake provider's `opened` list) or drop the claim and keep one representative request.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]
