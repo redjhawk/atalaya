@@ -50,15 +50,6 @@
   /** The selected local day as { y, m, d } (m from 1). */
   let day = fromDate(new Date());
   let seq = 0;
-  /** The fixes of the selected day the page shows, ordered by `ts`. */
-  let track = [];
-  // The stops of the day shown, kept so a live poll can redraw them with the trace.
-  let dayStops = [];
-  /** How the selected day's display ended, or null while loading. */
-  let dayState = null;
-  let pollTimer = null;
-  let polling = false;
-  const POLL_EVERY = 30000;
 
   function fromDate(date) {
     return { y: date.getFullYear(), m: date.getMonth() + 1, d: date.getDate() };
@@ -148,19 +139,17 @@
     }
     L.marker([last.lat, last.lon]).bindPopup(popupText(fixText(last))).addTo(layers);
     const bounds = L.latLngBounds(points).extend(circle.getBounds());
-    // No animation: a live redraw refits at once, so the frame is never left
-    // half-way when the next poll redraws.
-    map.fitBounds(bounds, { padding: [24, 24], maxZoom: 18, animate: false });
+    map.fitBounds(bounds, { padding: [24, 24], maxZoom: 18 });
 
     byId('last-time').textContent = formatTime(last.ts);
     byId('last-acc').textContent = Math.round(last.acc) + ' m';
     lastEl.hidden = false;
   }
 
-  async function fetchFixes(from, to, init) {
+  async function fetchFixes(from, to) {
     const url =
       '/locations/' + encodeURIComponent(deviceId) + '?from=' + from + '&to=' + to;
-    const response = await fetch(url, init);
+    const response = await fetch(url);
     if (response.status === 404) return { state: 'unknown-device' };
     if (response.status !== 200) return { state: 'error' };
     const body = await response.json();
@@ -188,9 +177,6 @@
   async function load() {
     seq += 1;
     const mine = seq;
-    clearTimeout(pollTimer);
-    pollTimer = null;
-    dayState = null;
     layers.clearLayers();
     map.closePopup();
     lastEl.hidden = true;
@@ -208,84 +194,8 @@
     if (state === 'fixes') draw(fixes.fixes, stops);
     setState(state);
     showRefresh(state);
-    track = state === 'fixes' ? fixes.fixes : [];
-    dayStops = state === 'fixes' || state === 'empty' ? stops : [];
-    dayState = state;
-    armPoll();
     return state;
   }
-
-  // Live map: while today is shown and the tab is visible, asks every 30 s for
-  // the fixes after the last one shown and adds them.
-
-  function sameDay(a, b) {
-    return a.y === b.y && a.m === b.m && a.d === b.d;
-  }
-
-  function isLive() {
-    return (
-      document.visibilityState === 'visible' &&
-      dayState !== null &&
-      dayState !== 'unknown-device' &&
-      sameDay(day, fromDate(new Date()))
-    );
-  }
-
-  function armPoll() {
-    clearTimeout(pollTimer);
-    pollTimer = null;
-    if (isLive() && !polling) pollTimer = setTimeout(onPollTimer, POLL_EVERY);
-  }
-
-  function onPollTimer() {
-    pollTimer = null;
-    poll();
-  }
-
-  async function poll() {
-    if (polling || !isLive()) return;
-    polling = true;
-    const mine = seq;
-    const from = track.length
-      ? track[track.length - 1].ts + 1
-      : new Date(day.y, day.m - 1, day.d).getTime();
-    const to = new Date(day.y, day.m - 1, day.d + 1).getTime();
-    let result;
-    try {
-      result = await fetchFixes(from, to, { cache: 'no-store' });
-    } catch {
-      result = null;
-    }
-    polling = false;
-    if (mine !== seq) {
-      if (pollTimer === null) armPoll();
-      return;
-    }
-    applyPoll(result);
-    armPoll();
-  }
-
-  /** Shows a poll's answer; a failed poll changes nothing. */
-  function applyPoll(result) {
-    if (result && result.state === 'fixes') {
-      track = track.concat(result.fixes);
-      layers.clearLayers();
-      draw(track, dayStops);
-      dayState = 'fixes';
-      setState('fixes');
-      showRefresh('fixes');
-    } else if (result && result.state === 'empty' && dayState === 'error') {
-      dayState = 'empty';
-      setState('empty');
-      showRefresh('empty');
-    }
-  }
-
-  document.addEventListener('visibilitychange', () => {
-    clearTimeout(pollTimer);
-    pollTimer = null;
-    if (document.visibilityState === 'visible') poll();
-  });
 
   function select(next) {
     day = next;

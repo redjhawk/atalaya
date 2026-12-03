@@ -40,3 +40,7 @@ El mapa (#13, #14) carga los fixes del día una vez al abrir. Decisión Q6 de #7
 
 Pasos 1 y 5 del feature path: **saltarlos en la verificación**. Necesitan un navegador. Los cubre el test de navegador **TC-130** (`server/tests/live_map_browser.rs::tc_130_a_fix_sent_through_the_device_api_appears_without_reloading`), que hace ese mismo recorrido en Chromium dentro de la suite. Los pasos 2 a 4 ya pasaron con curl.
 
+### redjhawk at 2026-12-03T16:24:52Z
+
+Note for the tests stage: main now has #88 (PR #105, stops on the map). I merged it into this branch and resolved `server/static/map.js` (a live poll redraws the trace with the day's stops). The whole server suite passes except **TC-144** (`tc_144_an_unknown_device_never_polls`): a load now makes two requests, `/locations/{device}?from…` and `/locations/{device}/stops?from…`, so `requests_to("/locations/")` counts 2 with no poll at all. Count only the fixes requests of the device (e.g. the `/locations/device-inexistente?` prefix); the property, no poll for an unknown device, stays the same.
+
