@@ -33,8 +33,8 @@ comprueba con `dumpsys location` en un shell root que no hay peticiones activas.
 - **A1. Sin Google Play services**: el device nunca pasa a quieto y no hay punto de parada; el rastreo sigue en
   movimiento con la ubicación por red (FR-TRACKING-010, UC-TRACKING-001 A1 y A2).
 - **A2. Sin permiso `ACTIVITY_RECOGNITION`**: igual que A1. Si el agente lo concede después, el reconocimiento de
-  actividad se usa como muy tarde desde el siguiente arranque del servicio, y desde entonces sigue el flujo principal
-  (FR-TRACKING-010).
+  actividad se usa sin reiniciar el servicio, como mucho 5 min después, y desde entonces sigue el flujo principal
+  (FR-TRACKING-010, UC-TRACKING-008).
 - **A3. Sin red al detenerse**: el punto de parada espera en la cola (UC-TRACKING-004).
 
 ## Flujos de error

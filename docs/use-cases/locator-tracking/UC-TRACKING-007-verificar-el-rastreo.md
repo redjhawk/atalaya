@@ -18,10 +18,14 @@ de referencia.
    apagarlo, estados quieto y en movimiento, la petición en movimiento (precisión equilibrada, 5 min, 50 m; por red
    sin Google Play services), el punto de parada, ninguna petición activa estando quieto, las lecturas pasivas, el
    envío por la cola offline, el permiso `ACTIVITY_RECOGNITION` que concede el agente y la notificación «Rastreo
-   activo» (FR-TRACKING-022).
+   activo» (FR-TRACKING-022). También dice que, si el permiso de reconocimiento de actividad llega con el servicio
+   ya funcionando, se usa como mucho 5 min después sin reiniciar nada (FR-TRACKING-027).
 2. Ejecuta `assembleDebug lintDebug testDebugUnitTest`. Los tests de JVM pasan con fakes del reconocimiento de
    actividad, de la fuente de ubicación y del reloj, y el servidor HTTP de prueba local, sin esperar tiempo real, y
-   cubren los 10 puntos de FR-TRACKING-020.
+   cubren los 11 puntos de FR-TRACKING-020. El punto 11 arranca el rastreo sin el permiso de reconocimiento de
+   actividad, lo concede después y comprueba que, tras avanzar el reloj como mucho 5 min o tras una orden al servicio,
+   el siguiente `STILL` deja el punto de parada y no queda ninguna petición activa, con una sola petición activa
+   mientras está en movimiento (FR-TRACKING-025, FR-TRACKING-026).
 3. El test del manifiesto acepta `ACTIVITY_RECOGNITION` y falla con cualquier otro permiso fuera de la lista
    (FR-TRACKING-019).
 4. Las coordenadas de tests y ejemplos son ficticias (FR-TRACKING-021).
@@ -34,7 +38,10 @@ de referencia.
    4. reinicia el device sin abrir el locator y camina: aparecen puntos nuevos;
    5. revisa `logcat` del locator durante el paseo: no aparece ninguna coordenada (FR-TRACKING-018);
    6. ve «Rastreo activo» quieto y en movimiento, «Obteniendo la ubicación» durante un fix pedido desde un shell root
-      y de nuevo «Rastreo activo» al terminar.
+      y de nuevo «Rastreo activo» al terminar;
+   7. con el servicio arrancado desde un shell root sin el permiso de reconocimiento de actividad, lo concede desde
+      el shell root sin tocar el locator y deja el device sobre la mesa: pasados 10 min, `dumpsys location` no muestra
+      peticiones activas del locator y en el mapa hay un punto de parada (FR-TRACKING-027, UC-TRACKING-008).
 
 ## Flujos alternativos
 
@@ -56,4 +63,5 @@ Ninguno.
 
 ## Requisitos cubiertos
 
-FR-TRACKING-018, FR-TRACKING-019, FR-TRACKING-020, FR-TRACKING-021, FR-TRACKING-022, FR-TRACKING-023.
+FR-TRACKING-018, FR-TRACKING-019, FR-TRACKING-020, FR-TRACKING-021, FR-TRACKING-022, FR-TRACKING-023,
+FR-TRACKING-027.
