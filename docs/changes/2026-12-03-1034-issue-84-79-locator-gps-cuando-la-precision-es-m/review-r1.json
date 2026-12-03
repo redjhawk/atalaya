@@ -1,0 +1,26 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/tracking/Tracker.kt",
+    "line": 120,
+    "category": "readability",
+    "body": "Mysterious name (baseline smell): parameter `k` in `openMovingRequest(k: RequestKind)`. Rename to `requestKind` (or `kind`, shadowing is avoidable with `movingKind`).",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/tracking/Tracker.kt",
+    "line": 86,
+    "category": "simplify",
+    "body": "Duplicated code (baseline smell): the pair `high = false; goodInRow = 0` is repeated in stop(), the stopping transition, openMoving() and (as `high = true; goodInRow = 0`) in onMovingReading. Extract a small `resetAccuracy()` helper, or fold the two fields into one nullable/`Int` state (e.g. `goodInRow: Int?` where null means balanced) so a reset is one assignment.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/service/AndroidTrackingLocation.kt",
+    "line": 83,
+    "category": "simplify",
+    "body": "Primitive obsession / repeated switches (baseline smell): `RequestKind` now encodes two independent dimensions (fused vs platform, balanced vs high) as four flat values, so callers rebuild them with `FUSED_KINDS`, `HIGH_KINDS` and `kind == RequestKind.HIGH` checks, and Tracker picks `kind`/`highKind` from `playServices` separately. Consider giving the enum properties (e.g. `enum class RequestKind(val fused: Boolean, val high: Boolean)`) so the sets and the conditional in toFusedRequest disappear.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

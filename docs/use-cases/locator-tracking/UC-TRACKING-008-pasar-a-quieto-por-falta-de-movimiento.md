@@ -27,7 +27,8 @@ activas.
 6. Como mucho 10 min y 30 s después del arranque, el locator no tiene ninguna petición de ubicación activa, y sigue
    sin tenerla mientras el device no se mueva; solo escucha lecturas pasivas (FR-TRACKING-008, FR-TRACKING-025).
 7. En ningún momento `dumpsys location` muestra una petición del proveedor `gps` ni de alta precisión hecha para
-   `com.jorge.locator` fuera de un fix one-shot (FR-TRACKING-027).
+   `com.jorge.locator` fuera de un fix one-shot y de la precisión híbrida en movimiento (FR-TRACKING-027,
+   UC-HYBRID-001); estando quieto, nunca (FR-HYBRID-006).
 8. La notificación sigue diciendo «Rastreo activo» (FR-TRACKING-024).
 9. La persona coge el device y echa a andar. El reconocimiento de actividad informa de que el device deja `STILL`, o
    de una actividad que no es `STILL`; el device pasa a en movimiento, el locator vuelve a la petición de
@@ -57,7 +58,7 @@ activas.
 
 - Con el device quieto desde el arranque, como mucho 10 min y 30 s después no hay ninguna petición de ubicación
   activa del locator.
-- El rastreo nunca ha encendido el GPS fuera de un fix one-shot.
+- El rastreo nunca ha encendido el GPS fuera de un fix one-shot y de la precisión híbrida en movimiento.
 - Al moverse el device, vuelve la petición en movimiento.
 
 ## Requisitos cubiertos

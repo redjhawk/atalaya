@@ -13,6 +13,11 @@ fused request without `waitForAccurateLocation`: TS-TRACKING-021 to TS-TRACKING-
 `docs/changes/2026-12-03-0613-issue-100-83-locator-el-rastreo-no-se-detiene-si/testcases.md` (TC-174 – TC-187 and the
 #83 cases it redefines).
 
+Issue #84 (hybrid accuracy, `../locator-hybrid-accuracy/technical.md`) amends TS-TRACKING-004 (`RequestKind` gains
+`HIGH` and `GPS`, opened only by TS-HYBRID-002) and TS-TRACKING-025 (`toFusedRequest()` maps `HIGH` to
+`PRIORITY_HIGH_ACCURACY`; `BALANCED` stays balanced power). Where the rows below say tracking cannot ask for high
+accuracy, the hybrid accuracy specification prevails.
+
 ## Prerequisites
 
 None missing. #82 (the agent grants `ACTIVITY_RECOGNITION`) is merged on `main` (PR #90). #30 (`LocationServiceCore`),
