@@ -5,6 +5,8 @@ Origen: issue #83 (parte de #79; decisiones Q1, Q2 y Q3 de #79). Se apoya en el 
 (`docs/specifications/locator-offline-queue/functional.md`) y el permiso que concede el agente
 (`docs/specifications/agent-permissions/functional.md`, #82). Corrige FR-FGSERVICE-007 (permisos del manifiesto), el texto en reposo de FR-FGSERVICE-012 (respuesta del owner en la
 issue, 2026-12-02) y la exclusión de #30 «mientras el servicio está en reposo no pide ubicación». Decisiones: ADR 0005 y ADR 0006.
+La issue #98 (parte de #83) corrige FR-TRACKING-010 y añade FR-TRACKING-025 a FR-TRACKING-027: el permiso de
+reconocimiento de actividad concedido con el rastreo ya activo se usa sin reiniciar el servicio.
 
 ## Propósito
 
@@ -51,6 +53,10 @@ server en como mucho 1 min si hay red.
   los dos estados (FR-TRACKING-024).
 - La comprobación manual del agente en `agent/README.md`, que busca «Atalaya activo»: la actualiza el owner fuera de
   este cambio.
+- Retirar el permiso de reconocimiento de actividad con el servicio funcionando: Android mata el proceso del locator
+  y el servicio vuelve como en FR-FGSERVICE-017 y FR-TRACKING-002. #98 no lo cambia.
+- Cambios en el agente: sigue arrancando el servicio solo cuando el locator no funciona (FR-AGENTPERM); el locator
+  no depende de esa orden para notar el permiso.
 - La geovalla de respaldo de #79 es una técnica que la implementación puede usar para detectar antes la vuelta al
   movimiento; no es un requisito observable de esta especificación.
 
@@ -113,7 +119,17 @@ server en como mucho 1 min si hay red.
   `STILL`, el device pasa a en movimiento y el locator vuelve a la petición de FR-TRACKING-004.
 - **FR-TRACKING-010**: Sin permiso de reconocimiento de actividad, o sin Google Play services, el device nunca está
   quieto: el rastreo funciona siempre en movimiento (FR-TRACKING-004). Si el permiso se concede después (lo hace el
-  agente, #82), el reconocimiento de actividad se usa a partir del siguiente arranque del servicio como muy tarde.
+  agente, #82), se aplica FR-TRACKING-025, sin esperar al siguiente arranque del servicio (corregido por #98).
+- **FR-TRACKING-025** (#98): Si el permiso de reconocimiento de actividad se concede mientras el servicio de ubicación
+  ya funciona y el rastreo ya está activo, con Google Play services, el locator empieza a usar el reconocimiento de
+  actividad sin reiniciar el servicio ni el device, sin abrir el locator y sin que nadie le dé ninguna orden: como
+  mucho 5 min después de concederse, medidos con el reloj, o antes si entretanto el servicio recibe una orden
+  (arranque desde un shell root o desde el agente, fix one-shot, `REQUEST_LOCATION` o «Actualizar ahora»). Desde ese
+  momento el rastreo se comporta como en FR-TRACKING-007 a FR-TRACKING-009: el siguiente `STILL` deja el punto de
+  parada y cierra la petición de ubicación activa, y el device ya no queda en movimiento para siempre.
+- **FR-TRACKING-026** (#98): Conceder el permiso con el rastreo ya activo no reinicia el rastreo ni lo interrumpe: no
+  aparece otra notificación, no se pierde ni se duplica ningún punto ya guardado y no queda abierta más de una
+  petición de ubicación activa del rastreo a la vez.
 
 ## Lecturas pasivas
 
@@ -173,7 +189,12 @@ server en como mucho 1 min si hay red.
      (FR-TRACKING-001, FR-TRACKING-016, FR-TRACKING-017);
   9. el manifiesto declara `ACTIVITY_RECOGNITION` y nada fuera de la lista (FR-TRACKING-019);
   10. la notificación dice «Rastreo activo» en reposo (al arrancar, quieto y en movimiento), «Obteniendo la ubicación»
-      durante un one-shot y de nuevo «Rastreo activo» al terminarlo (FR-TRACKING-024).
+      durante un one-shot y de nuevo «Rastreo activo» al terminarlo (FR-TRACKING-024);
+  11. con el rastreo arrancado sin el permiso de reconocimiento de actividad y el permiso concedido después, sin
+      ninguna orden, tras avanzar el reloj como mucho 5 min el siguiente `STILL` deja el punto de parada y no queda
+      ninguna petición activa; y lo mismo, sin avanzar el reloj, si tras la concesión llega una orden al servicio;
+      en los dos casos sigue habiendo una sola petición activa mientras está en movimiento (FR-TRACKING-025,
+      FR-TRACKING-026).
 - **FR-TRACKING-021**: Las coordenadas de los tests y ejemplos son ficticias.
 
 ## Documentación
@@ -194,6 +215,11 @@ server en como mucho 1 min si hay red.
   - ver la notificación «Rastreo activo» con el device quieto y en movimiento, «Obteniendo la ubicación» durante un fix
     pedido desde un shell root y de nuevo «Rastreo activo» al terminar. Los puntos de la lista de FR-FGSERVICE-011 que
     nombran «Atalaya activo» pasan a decir «Rastreo activo».
+- **FR-TRACKING-027** (#98): `apps/locator/README.md` dice que, si el permiso de reconocimiento de actividad llega con
+  el servicio ya funcionando, se usa como mucho 5 min después sin reiniciar nada (FR-TRACKING-025), y su lista de comprobación manual añade, en el device de referencia: con el
+  servicio arrancado desde un shell root sin el permiso de reconocimiento de actividad, concederlo desde el shell root
+  sin tocar el locator, dejar el device sobre la mesa y, pasados 10 min, `dumpsys location` no muestra peticiones
+  activas del locator y en el mapa hay un punto de parada.
 
 ## Flujos
 
@@ -206,6 +232,9 @@ server en como mucho 1 min si hay red.
   duplicados.
 - **Otra app pide ubicación**: llega una lectura pasiva a 50 m o más del último punto; se guarda como punto.
 - **Reinicio del device**: el servicio arranca solo y el rastreo empieza en movimiento.
+- **Permiso concedido tarde** (#98): el servicio arranca antes de que el agente conceda el reconocimiento de actividad
+  y el rastreo va en movimiento; el agente concede el permiso; como mucho 5 min después el locator empieza a usar el
+  reconocimiento de actividad y, al llegar `STILL`, guarda el punto de parada y deja de pedir ubicación.
 
 No hay pantallas, estados de carga ni mensajes de error nuevos. La persona del device ve «Rastreo activo» en la
 notificación del servicio. La persona del panel ve los puntos en la traza del día
@@ -229,3 +258,7 @@ del mapa que ya existe; en el device, la pantalla de estado cuenta los puntos pe
    comprobación manual (FR-TRACKING-022, FR-TRACKING-023).
 10. La notificación dice «Rastreo activo» en reposo y «Obteniendo la ubicación» durante un one-shot; ya no dice
     «Atalaya activo» (FR-TRACKING-024).
+11. Con el permiso de reconocimiento de actividad concedido después de arrancar el servicio, sin reiniciar nada ni dar
+    ninguna orden, el device sobre la mesa deja un punto de parada y no tiene peticiones activas del locator como
+    mucho 5 min después de la concesión más lo que tarde el reconocimiento en informar de `STILL` (FR-TRACKING-025,
+    FR-TRACKING-026, FR-TRACKING-027).
