@@ -6,6 +6,8 @@ Functional specification: `functional.md` (this folder). Origin: issue #85 (pare
 Decision: ADR 0006 (tracking has no switch; reduced tracking is decided by the battery alone). Builds on
 `../locator-tracking/technical.md` (#83, #100) and `../locator-hybrid-accuracy/technical.md` (#84) and amends
 TS-TRACKING-018, TS-TRACKING-022, TS-TRACKING-025 and TS-HYBRID-002 (see "Amended technical requirements").
+Issue #86 amends TS-LOWBATT-003: a mode change also reports the tracking state (`../tracking-status/technical.md`,
+TS-TRKSTATUS-012).
 
 ## Prerequisites
 
