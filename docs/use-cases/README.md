@@ -156,6 +156,17 @@ Rastreo reducido con batería baja (`docs/specifications/locator-low-battery/fun
 - [UC-LOWBATT-005](locator-low-battery/UC-LOWBATT-005-actualizar-ahora-en-rastreo-reducido.md): «Actualizar ahora» en rastreo reducido.
 - [UC-LOWBATT-006](locator-low-battery/UC-LOWBATT-006-verificar-el-rastreo-reducido.md): verificar el rastreo reducido con tests de JVM y la lista manual.
 
+## tracking-status
+
+Estado del rastreo en el panel (`docs/specifications/tracking-status/functional.md`, `FR-TRKSTATUS`).
+
+- [UC-TRKSTATUS-001](tracking-status/UC-TRKSTATUS-001-enviar-el-estado-del-rastreo-en-una-muestra.md): el device envía el estado del rastreo en una muestra del lote; locator antiguo, reenvío y `400`.
+- [UC-TRKSTATUS-002](tracking-status/UC-TRKSTATUS-002-consultar-el-estado-del-rastreo-por-ruta.md): consultar el estado del rastreo en `sample` de `GET /status/{device}`.
+- [UC-TRKSTATUS-003](tracking-status/UC-TRKSTATUS-003-ver-el-estado-del-rastreo-en-el-mapa.md): ver la línea «Rastreo: …» en el bloque de estado del mapa.
+- [UC-TRKSTATUS-004](tracking-status/UC-TRKSTATUS-004-informar-el-estado-al-arrancar-y-al-cambiar.md): el locator informa el estado al arrancar el servicio y al cambiar de estado.
+- [UC-TRKSTATUS-005](tracking-status/UC-TRKSTATUS-005-informar-sin-permiso-de-ubicacion.md): el one-shot sin permiso de ubicación informa `no_permission`.
+- [UC-TRKSTATUS-006](tracking-status/UC-TRKSTATUS-006-verificar-el-estado-del-rastreo.md): verificar con tests del server y de JVM, READMEs y la lista manual.
+
 ## retention
 
 - [UC-RETENTION-001 Purga periódica](retention/UC-RETENTION-001-purga-periodica.md)
