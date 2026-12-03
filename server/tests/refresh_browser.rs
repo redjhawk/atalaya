@@ -20,6 +20,11 @@ use tempfile::TempDir;
 const DEVICE: &str = EJEMPLO;
 const REFRESH_PATH: &str = "/locations/device-ejemplo/refresh";
 const LATEST_PATH: &str = "/locations/device-ejemplo/latest";
+/// The periodic poll of today's map after `EARLIER` (#87). Cases that watch
+/// the page for longer than its 30 s hold it, so that only the refresh wait
+/// can move the map (a held poll leaves the map as it is); TC-149 is these
+/// cases passing unchanged beside the poll.
+const POLL_PATH: &str = "/locations/device-ejemplo?from=1794985200001&to=1795042800000";
 
 const SENDING: &str = "Enviando la petición…";
 const SENT: &str = "Petición enviada al device. Esperando el fix nuevo…";
@@ -388,6 +393,7 @@ fn tc_043_device_disconnected_the_page_says_the_request_stays_pending() {
 /// then lets the device send a fix and watches the page for 15 s.
 fn failed_request(fail: impl FnOnce(&mut Browser), recover: impl FnOnce(&mut Browser)) {
     let (live, mut browser) = given();
+    browser.route(POLL_PATH, Rule::Hold);
     fail(&mut browser);
 
     browser.click("refresh");
@@ -666,6 +672,7 @@ fn tc_049_a_fix_received_after_the_press_counts_even_with_the_device_clock_behin
 /// the new fix, then work again.
 fn failing_checks(fail: impl FnOnce(&mut Browser), recover: impl FnOnce(&mut Browser)) {
     let (live, mut browser) = given();
+    browser.route(POLL_PATH, Rule::Hold);
     browser.click("refresh");
     browser.wait_refresh("pending");
 
