@@ -294,11 +294,6 @@
     'unknown-device': '',
   };
   const NETWORK_TEXT = { wifi: 'WiFi', mobile: 'Datos móviles', none: 'Sin red' };
-  const TRACKING_TEXT = {
-    moving: 'en movimiento',
-    reduced: 'reducido (batería baja)',
-    no_permission: 'sin permiso de ubicación',
-  };
   const MINUTE = 60000;
   const HOUR = 60 * MINUTE;
   const DAY = 24 * HOUR;
@@ -355,21 +350,6 @@
     signalEl.hidden = type === 'none';
   }
 
-  /** Local `HH:MM` of a Unix ms time. */
-  function formatClock(ms) {
-    const time = new Date(ms);
-    return pad(time.getHours()) + ':' + pad(time.getMinutes());
-  }
-
-  /** The «Rastreo: …» line of a sample's tracking state, or null when there is none to show. */
-  function trackingLine(tracking) {
-    if (!tracking || typeof tracking !== 'object') return null;
-    if (tracking.state === 'still') {
-      return Number.isFinite(tracking.since) ? 'Rastreo: parado desde ' + formatClock(tracking.since) : null;
-    }
-    return Object.hasOwn(TRACKING_TEXT, tracking.state) ? 'Rastreo: ' + TRACKING_TEXT[tracking.state] : null;
-  }
-
   function renderDeviceStatus() {
     const { state, body } = deviceStatus;
     const message = byId('device-status-message');
@@ -380,10 +360,6 @@
     if (state === 'ok') renderSample(body.sample);
     byId('battery').hidden = state !== 'ok';
     byId('network').hidden = state !== 'ok';
-    const line = state === 'ok' ? trackingLine(body.sample.tracking) : null;
-    const trackingEl = byId('tracking');
-    trackingEl.textContent = line ?? '';
-    trackingEl.hidden = line === null;
     byId('last-seen').hidden = state !== 'ok' && state !== 'no-samples';
     renderLastSeen();
   }

@@ -130,8 +130,10 @@ class MovingTest : TrackingTestBase() {
     fun `TC-137 an unconfirmed point is retried with the same client id`() {
         val outcome = run {
             val d = device(permissions = WITH_PERMISSIONS)
-            d.responses.answer(status(503))
+            // The boot start sample (#86) is confirmed first; the 503 then falls on the request carrying P0.
             d.start(BOOT)
+            d.at(30_000)
+            d.responses.answer(status(503))
             d.at(60_000)
             d.active(P0)
             d.at(600_000)

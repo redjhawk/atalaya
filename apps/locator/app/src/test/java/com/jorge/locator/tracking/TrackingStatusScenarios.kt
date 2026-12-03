@@ -57,6 +57,13 @@ fun TrackingHarness.backToMovingRun(passive: Boolean) {
     at(3_600_000)
     if (passive) passive(P1) else report(Activity.WALKING)
     at(3_660_000)
+    // Points 55.6 m apart every 10 min at most keep the no-movement timer (#100) from stopping the run.
+    at(3_900_000)
+    active(P2)
+    at(4_500_000)
+    active(P3)
+    at(5_100_000)
+    active(P4)
     at(5_400_000)
     report(Activity.STILL)
     at(5_460_000)
@@ -119,8 +126,13 @@ fun TrackingHarness.offlineRun() {
     report(Activity.STILL)
     at(900_000)
     report(Activity.WALKING)
+    // Points 55.6 m apart every 10 min at most keep the no-movement timer (#100) from stopping the run.
+    at(1_100_000)
+    active(P1)
     at(1_200_000)
     responses.answer(status(503))
     networkComesBack()
+    at(1_600_000)
+    active(P2)
     at(1_800_000)
 }

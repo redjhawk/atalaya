@@ -18,7 +18,6 @@ class OneShot(
     private val clock: Clock,
     private val scope: CoroutineScope,
     private val onReport: (Report) -> Unit = {},
-    private val tracking: () -> TrackingState? = { null },
 ) {
     private var inFlight: Deferred<Report>? = null
 
@@ -32,7 +31,7 @@ class OneShot(
     private suspend fun runOnce(): Report {
         val deadline = clock.nowMs() + TIME_LIMIT_MS
         val fix = locate(deadline)
-        val report = Report(fix, device.sampleAt(clock.nowMs(), tracking()))
+        val report = Report(fix, sampleNow())
         cache.write(fix)
         onReport(report)
         return report
@@ -53,6 +52,17 @@ class OneShot(
         val known = last.valueBy(remaining)
         if (known != null && clock.nowMs() - known.timeMs <= MAX_LAST_KNOWN_AGE_MS) return known.toFix()
         return net.valueBy(remaining)?.toFix(prov = "network")
+    }
+
+    private fun sampleNow(): Sample {
+        val battery = device.battery()
+        val network = device.network()
+        val signal = network.signal?.takeIf { network.type != Network.NONE && it in -150..0 }
+        return Sample(
+            ts = clock.nowMs(),
+            battery = battery.copy(level = battery.level.coerceIn(0, 100)),
+            network = network.copy(signal = signal),
+        )
     }
 
     companion object {

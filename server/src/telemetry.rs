@@ -115,8 +115,8 @@ async fn store(
     for sample in &batch.samples {
         sqlx::query(
             "INSERT INTO samples (device_id, client_id, ts, battery_level, battery_charging, \
-             network_type, network_signal, tracking_state, tracking_since, received_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (device_id, client_id) DO NOTHING",
+             network_type, network_signal, received_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (device_id, client_id) DO NOTHING",
         )
         .bind(device)
         .bind(&sample.id)
@@ -125,8 +125,6 @@ async fn store(
         .bind(i64::from(sample.charging))
         .bind(sample.network_type.as_str())
         .bind(sample.signal)
-        .bind(sample.tracking.map(batch::Tracking::state))
-        .bind(sample.tracking.and_then(batch::Tracking::since))
         .bind(received_at)
         .execute(&mut *tx)
         .await?;
