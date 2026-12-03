@@ -9,14 +9,15 @@ mapa) lo cubren los tests automáticos de FR-LIVEMAP-001 a FR-LIVEMAP-013, no es
 
 ## Ver avanzar el recorrido de hoy
 
-1. La persona del panel abre el mapa del device. Ve hoy seleccionado, la traza de hoy y la última
-   posición en el fix más reciente, con su hora y su precisión.
-2. El mapa pide los fixes de hoy al server: la consulta de fixes del device para hoy devuelve los fixes
-   de ejemplo enviados hasta ahora.
-3. El device envía por el device API un fix nuevo de hoy, con `ts` posterior a los anteriores y en otro
-   punto ficticio. El server lo acepta.
-4. La consulta de fixes del device desde justo después del `ts` de la última posición mostrada hasta el
-   fin de hoy, la misma que hace la consulta periódica, devuelve solo ese fix nuevo.
-5. Sin recargar la página, como mucho unos 30 s después, la persona del panel ve el marcador y su
-   círculo en el punto del fix nuevo, la hora y la precisión de ese fix, y la traza de hoy que termina
-   en él.
+Lo que se ve en el navegador (abrir el mapa con hoy, la traza y la última posición; y, sin recargar, en unos 30 s,
+el marcador, el círculo, la hora y la precisión del fix nuevo con la traza que termina en él) lo recorre en Chromium
+el test **TC-130** (`server/tests/live_map_browser.rs`), dentro de la suite. Aquí se verifica lo que el sistema en
+marcha sirve a esa página:
+
+1. La página del mapa del device se sirve en el panel: `GET /map/{device}` responde `200`.
+2. El mapa pide los fixes de hoy al server: la consulta de fixes del device para hoy devuelve los fixes de ejemplo
+   enviados hasta ahora.
+3. El device envía por el device API un fix nuevo de hoy, con `ts` posterior a los anteriores y en otro punto
+   ficticio. El server lo acepta.
+4. La consulta de fixes del device desde justo después del `ts` de la última posición mostrada hasta el fin de hoy,
+   la misma que hace la consulta periódica, devuelve solo ese fix nuevo.
