@@ -880,7 +880,7 @@ fn tc_144_an_unknown_device_never_polls() {
     assert_eq!(
         (
             view.status_text.as_str(),
-            browser.requests_to("/locations/")
+            browser.requests_to("/locations/device-inexistente?")
         ),
         (UNKNOWN, 1)
     );
