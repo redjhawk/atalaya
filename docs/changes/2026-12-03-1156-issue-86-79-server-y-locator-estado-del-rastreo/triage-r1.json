@@ -1,0 +1,16 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Type-safety refinement; the constants are used consistently and no wrong value or behaviour is reported.",
+    "followup": "note",
+    "todo": "**Problem:** `TrackingState.state` is a free `String` with companion constants; the `since` only with STILL invariant lives in KDoc.\n\n**Suggested work:** Use an enum with `@SerialName` wire values, or a sealed type where only `Still` carries `since`.\n\n**Where:** `apps/locator/app/src/main/java/com/jorge/locator/location/Report.kt:8`"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Naming/readability concern about a side effect in `stateForSample()`; no incorrect behaviour is identified.",
+    "followup": "note",
+    "todo": "**Problem:** `stateForSample()` reads like a query but mutates `lastSent`, hidden behind the `tracking` lambda passed to OneShot.\n\n**Suggested work:** Rename after the effect or set `lastSent` where the report is emitted.\n\n**Where:** `apps/locator/app/src/main/java/com/jorge/locator/foreground/LocationServiceCore.kt:179`"
+  }
+]

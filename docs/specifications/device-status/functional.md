@@ -8,6 +8,9 @@ Origen: issue #15 (padre #2). Depende de trabajo aún sin fusionar en `main`:
   rama de #13). Este documento usa su formato de muestra y sus reglas de entrada.
 - #14: página del mapa `GET /map/{device}` (`docs/specifications/location-map/functional.md`, rama de #14).
 
+Issue #86 amplía FR-STATUS-003 (`sample.tracking`) y FR-STATUS-011 (línea «Rastreo: …»):
+`docs/specifications/tracking-status/functional.md` (`FR-TRKSTATUS`).
+
 ## Propósito
 
 Junto al mapa, la persona del panel ve el **estado del device**: su batería, su red y hace cuánto se supo de él por

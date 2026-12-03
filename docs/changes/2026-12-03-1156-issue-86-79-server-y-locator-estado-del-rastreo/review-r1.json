@@ -1,0 +1,18 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/location/Report.kt",
+    "line": 8,
+    "category": "simplify",
+    "body": "Primitive obsession (baseline smell): `TrackingState.state` is a free `String` with companion constants, so any string compiles and the `since only with STILL` invariant lives only in a KDoc. Suggest an enum (`MOVING, STILL, REDUCED, NO_PERMISSION`) with `@SerialName` values on the wire type, or a sealed type where only `Still` carries `since`.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/foreground/LocationServiceCore.kt",
+    "line": 179,
+    "category": "readability",
+    "body": "`stateForSample()` reads as a query but also mutates `lastSent`. It is passed to OneShot as the `tracking` lambda, so a side effect is hidden behind a getter-like call. Suggest naming it after the effect (for example `markSent()`) or setting `lastSent` where the report is emitted.",
+    "axis": "standards",
+    "id": "R1-02"
+  }
+]

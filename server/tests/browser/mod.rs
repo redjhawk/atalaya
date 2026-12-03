@@ -107,13 +107,14 @@ const STATUS_SNAPSHOT: &str = r#"(() => {
     pageText: visibleText(document.body),
     message: visibleText(byId('device-status-message')),
     lastSeen: visibleText(byId('last-seen-text')),
+    tracking: visibleText(byId('tracking')),
     boxes: {},
     scrollWidth: document.documentElement ? document.documentElement.scrollWidth : 0,
     innerWidth: innerWidth,
   };
   for (const id of ['device-status', 'device-status-message', 'battery', 'battery-level',
     'battery-charging', 'network', 'network-type', 'network-signal', 'last-seen',
-    'last-seen-text', 'map']) {
+    'last-seen-text', 'tracking', 'map']) {
     result.boxes[id] = box(byId(id));
   }
   return result;
@@ -323,6 +324,8 @@ pub struct StatusView {
     pub message: String,
     /// The visible text of `#last-seen-text`.
     pub last_seen: String,
+    /// The visible text of `#tracking`.
+    pub tracking: String,
     pub boxes: HashMap<String, Area>,
     pub scroll_width: f64,
     pub inner_width: f64,

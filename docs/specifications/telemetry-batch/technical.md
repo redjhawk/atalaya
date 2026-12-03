@@ -5,6 +5,9 @@ Test cases: `docs/changes/2026-11-28-1657-issue-13-server-telemetria-completa-lo
 Identity, listeners and the transaction pattern: `docs/specifications/telemetry-intake/technical.md`
 (TS-TELEMETRY-001…008, updated by this change). Decision: ADR 0003 (unchanged).
 
+Issue #86 adds the optional sample field `tracking`, its input rules and two `samples` columns:
+`../tracking-status/technical.md` (TS-TRKSTATUS-001 – -004).
+
 **Hard to undo**: this change adds a schema migration (see "Persistence and migration"), so the merge is left to a
 human. The identity check is not changed, but it is in the request path this change rewrites; review it as a
 device-identification change (AGENTS.md rule 6).
