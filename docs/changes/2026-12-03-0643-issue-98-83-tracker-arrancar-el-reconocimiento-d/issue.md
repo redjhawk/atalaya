@@ -21,3 +21,7 @@ Part of #83
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-03T16:44:25Z
+
+Merge conflict resolved on the branch (commit 3cbe253): kept both sides in the docs (hybrid accuracy / low battery from main, late grant from #98) and both comment blocks plus `FakeBatteryMonitor` in `Fakes.kt`. Resume.
+

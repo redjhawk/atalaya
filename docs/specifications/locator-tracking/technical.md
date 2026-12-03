@@ -93,7 +93,7 @@ contract, the server, the agent and CI.
 | TS-TRACKING-025 | FR-TRACKING-027, FR-TRACKING-004 | `AndroidTrackingLocation`: the fused request is built by `internal fun ActiveRequest.toFusedRequest(): com.google.android.gms.location.LocationRequest` = `Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, intervalMs).setMinUpdateDistanceMeters(minDistanceM.toFloat()).setWaitForAccurateLocation(false).build()`. `request()` uses it for every `BALANCED` request (moving and stop). The priority is a constant: no `ActiveRequest` can map to `PRIORITY_HIGH_ACCURACY`. The platform `NETWORK` request has no such flag and stays as is. |
 | TS-TRACKING-026 | FR-TRACKING-020 | Not used: reading the current activity once at start (issue option "initial state"). The timer alone meets FR-TRACKING-025, and a one-off read needs a second Play services registration (`requestActivityUpdates` with its own `PendingIntent` and receiver) that the JVM tests cannot reach. The `ActivityRecognition` seam does not change. |
 | TS-TRACKING-027 | FR-TRACKING-022, FR-TRACKING-023 | `apps/locator/README.md`, "Continuous tracking": the moving request does not wait for an accurate location (`waitForAccurateLocation` off; GPS never switched on by tracking); with recognition, 10 min in moving without a point at 50 m or more from the previous one go still as with `STILL` (stop point, then no active request; at most 10 min 30 s after a start already still); moving resumes on an activity other than `STILL`, on leaving `STILL`, or on a passive reading at 50 m or more from the last point; without recognition the timeout does not apply. Manual checklist: the steps of TC-186 (restart while on the table, `su -c dumpsys location` at about 1, 11 and 30 min: no active request of `com.jorge.locator` at 11 and 30 min, no `gps` or high-accuracy request in any) and TC-187 (walk 5 min: a balanced active request is listed). |
-| TS-TRACKING-032 | FR-TRACKING-030 | (#98) `apps/locator/README.md`: the late-grant sentence in "Continuous tracking" and checklist step 51 (section `apps/locator/README.md` below). |
+| TS-TRACKING-032 | FR-TRACKING-030 | (#98) `apps/locator/README.md`: the late-grant sentence in "Continuous tracking" and checklist step 59 (section `apps/locator/README.md` below). |
 
 ## Components
 
@@ -529,7 +529,7 @@ None. `recognising` and the check job are in memory; a new process starts not re
 | File | Change |
 | --- | --- |
 | `apps/locator/app/src/main/java/com/jorge/locator/tracking/Tracker.kt` | `recognising`, `recognitionCheck`, `tryRecognition()`, `RECOGNITION_CHECK_MS`; `start()`, `stop()` and the reading handlers as in the state table. |
-| `apps/locator/README.md` | "Continuous tracking": replace "Without it, tracking runs as always moving." by: without it tracking runs as always moving; when it is granted while the service already runs, it is used at the next order or at most 5 min later, without restarting anything. New checklist step 51 (TC-196). |
+| `apps/locator/README.md` | "Continuous tracking": replace "Without it, tracking runs as always moving." by: without it tracking runs as always moving; when it is granted while the service already runs, it is used at the next order or at most 5 min later, without restarting anything. New checklist step 59 (TC-196). |
 
 `LocationServiceCore`, `LocationService`, the adapters, the queue and the manifest do not change.
 
@@ -543,7 +543,7 @@ All under `apps/locator/app/src/test/java/com/jorge/locator/`.
 | `tracking/TrackingHarness.kt` | — | Helpers only if needed: recognition `FakeActivityRecognition(available = true)` with `ACTIVITY_RECOGNITION` missing from `FakePermissionState`; granting = `permissions.granted += ACTIVITY_RECOGNITION`, with no start, command or callback |
 | `tracking/StillTest.kt` | TC-146 | unchanged |
 | `apps/locator/README.md` | TC-197 | review |
-| — | TC-196 | manual device checklist (step 51) |
+| — | TC-196 | manual device checklist (step 59) |
 | — | TC-173 | the Gradle build command (now also TC-188 – TC-195) |
 
 Notes for specific cases:
@@ -569,7 +569,7 @@ None.
 
 ### Manual follow-ups
 
-1. Run checklist step 51 (TC-196) on the reference device before deployment; see "Compatibility and risk" for what
+1. Run checklist step 59 (TC-196) on the reference device before deployment; see "Compatibility and risk" for what
    a failure means.
 
 ## Manual follow-ups

@@ -106,16 +106,6 @@ class ManifestTest {
     }
 
     @Test
-    fun `TC-242 reading the battery adds no permission to the ten allowed`() {
-        val declared = declaredPermissions(mergedXml())
-
-        assertEquals(
-            ALLOWED_PERMISSIONS.toSet() to emptyList<String>(),
-            declared to declared.filter { "BATTERY" in it },
-        )
-    }
-
-    @Test
     fun `TC-159 merged manifest declares the ten permissions including activity recognition`() {
         val expected = listOf(
             "ACCESS_FINE_LOCATION",

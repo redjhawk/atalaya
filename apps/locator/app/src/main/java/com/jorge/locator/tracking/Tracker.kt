@@ -40,17 +40,38 @@ class Tracker(
     private var stopTimeout: Job? = null
     private var noMovement: Job? = null
     private var recognizing = false
+    private var recognitionCheck: Job? = null
     private var last: Fix? = null
     private var reduced = false
 
-    /** Starts tracking; does nothing when already started. */
+    /** Starts tracking; when already started, only tries recognition again (a late grant). */
     fun start() {
-        if (state != State.OFF) return
+        if (state != State.OFF) {
+            tryRecognition()
+            return
+        }
         state = State.MOVING
         openMoving()
         passive = subscribe(location::listenPassive, { passive }, ::onFarReading)
-        recognizing = playServices && permissions.isGranted(ACTIVITY_RECOGNITION) && recognition.start(::onActivity)
+        tryRecognition()
         armNoMovement()
+        if (!recognizing && playServices) launchRecognitionCheck()
+    }
+
+    /** Starts recognition when not running yet and granted now; only registers the activity listener. */
+    private fun tryRecognition() {
+        if (recognizing || !playServices || !permissions.isGranted(ACTIVITY_RECOGNITION)) return
+        recognizing = recognition.start(::onActivity)
+    }
+
+    /** Tries recognition every [RECOGNITION_CHECK_MS] until it runs: Android announces no runtime grant. */
+    private fun launchRecognitionCheck() {
+        recognitionCheck = scope.launch {
+            while (!recognizing) {
+                delay(RECOGNITION_CHECK_MS)
+                tryRecognition()
+            }
+        }
     }
 
     /** Switches between normal and reduced tracking; while moving, reopens the moving request in the new mode. */
@@ -64,6 +85,8 @@ class Tracker(
     }
 
     fun stop() {
+        recognitionCheck?.cancel()
+        recognitionCheck = null
         recognition.stop()
         recognizing = false
         noMovement?.cancel()
@@ -168,7 +191,12 @@ class Tracker(
         handle: (Reading) -> Unit,
     ): Subscription {
         lateinit var sub: Subscription
-        sub = open { reading -> if (current() === sub) handle(reading) }
+        sub = open { reading ->
+            if (current() === sub) {
+                tryRecognition()
+                handle(reading)
+            }
+        }
         return sub
     }
 
@@ -215,5 +243,6 @@ class Tracker(
         const val GOOD_IN_ROW = 3
         const val REDUCED_INTERVAL_MS = 900_000L
         const val REDUCED_NO_MOVEMENT_MS = 1_800_000L
+        const val RECOGNITION_CHECK_MS = 300_000L
     }
 }

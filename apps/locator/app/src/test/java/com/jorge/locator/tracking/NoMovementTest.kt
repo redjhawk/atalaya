@@ -46,7 +46,6 @@ class NoMovementTest : TrackingTestBase() {
         assertEquals(listOf(expected, expected), outcomes)
     }
 
-    /** TC-185 (#84): the run delivers only readings with `acc` 25, so hybrid accuracy never opens a high request. */
     @Test
     fun `TC-185 every request recorded through moving, stop and timeout is balanced`() {
         val kinds = listOf(false, true).flatMap { stillAtStart(it).second }.map { it.kind }.distinct()
