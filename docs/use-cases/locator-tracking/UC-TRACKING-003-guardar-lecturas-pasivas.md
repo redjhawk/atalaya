@@ -21,14 +21,16 @@ locator.
 4. La lectura está a 50 m o más del último punto del rastreo guardado; el locator la guarda como punto del rastreo con
    los valores de la lectura (FR-TRACKING-011).
 5. El punto entra en la cola y se envía como en UC-TRACKING-001, pasos 5 y 6 (FR-TRACKING-013, FR-TRACKING-014).
-6. El estado del rastreo no cambia: si estaba quieto, sigue sin peticiones activas (FR-TRACKING-008).
+6. Si estaba en movimiento, sigue en movimiento. Si estaba quieto, el device pasa a en movimiento y el locator vuelve
+   a la petición de UC-TRACKING-001, paso 2 (FR-TRACKING-026).
 
 ## Flujos alternativos
 
 - **A1. No hay ningún punto guardado**: la primera lectura pasiva válida se guarda sin comparar distancias
   (FR-TRACKING-011).
 - **A2. Lectura cercana**: en el paso 4 la lectura está a menos de 50 m del último punto; no se guarda ni entra en la
-  cola (FR-TRACKING-011).
+  cola, y el estado del rastreo no cambia: si estaba quieto, sigue sin peticiones activas (FR-TRACKING-011,
+  FR-TRACKING-026).
 
 ## Flujos de error
 
@@ -42,4 +44,5 @@ locator.
 
 ## Requisitos cubiertos
 
-FR-TRACKING-008, FR-TRACKING-011, FR-TRACKING-012, FR-TRACKING-013, FR-TRACKING-014, FR-TRACKING-018.
+FR-TRACKING-008, FR-TRACKING-011, FR-TRACKING-012, FR-TRACKING-013, FR-TRACKING-014, FR-TRACKING-018,
+FR-TRACKING-026.

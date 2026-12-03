@@ -43,9 +43,15 @@ While the service runs, tracking is always on; no command, setting or button swi
 - Still and moving come from activity recognition (Google Play services): `STILL` is still; any other activity, no
   data yet or no recognition at all counts as moving.
 - Moving: one balanced location request, at most every 2 min and 50 m. Without Google Play services it is a request to
-  the platform network provider. Tracking never asks for high accuracy.
+  the platform network provider. Tracking never asks for high accuracy, and its requests do not wait for an accurate
+  location (`waitForAccurateLocation` off), so tracking never switches GPS on.
 - On `STILL`: one balanced reading within 30 s is stored as the stop point, whatever its distance; then no active
   request stays open until movement resumes.
+- With recognition, 10 min in moving without a point at 50 m or more from the previous one go still as on `STILL`
+  (stop point, then no active request). A start while already still closes its last active request at most 10 min
+  30 s later. Without recognition this timeout does not apply.
+- Moving resumes on any activity other than `STILL`, on leaving `STILL`, or on a passive reading at 50 m or more from
+  the last point.
 - Passive readings (from other apps) are stored when they are 50 m or more from the last point.
 - Points enter the offline queue as fixes without sample and are sent at once when there is network. `last.json` stays
   the last one-shot. No coordinate is written to logs.
@@ -346,3 +352,7 @@ Continuous tracking (real enrolment, `ACTIVITY_RECOGNITION` granted):
     coordinate digits of a point on the map: none is found.
 50. The notification shows «Rastreo activo» while still and while walking; during a one-shot it shows «Obteniendo la
     ubicación» and then «Rastreo activo» again. No button, action or setting pauses or stops tracking.
+51. With the device on a table, run `su -c kill -9 $(pidof com.jorge.locator)` and leave it still. Run
+    `su -c dumpsys location` at about 1, 11 and 30 min: at 11 and 30 min no active request of `com.jorge.locator` is
+    listed, and no `gps` or high-accuracy request of it appears in any of the three.
+52. Then walk 5 min: `su -c dumpsys location` lists a balanced active request of `com.jorge.locator`.

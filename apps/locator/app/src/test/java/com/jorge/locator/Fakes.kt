@@ -41,6 +41,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 // TC-172 a README and test-source check at review; TC-173 the Gradle build command itself. The catalogue names TC-084
 // and TC-110 only as the end of the earlier locator ranges (TC-084 keeps its #30 test), and TC-111 and TC-125 only as
 // the bounds of the server and agent catalogues, which this locator change does not touch.
+// Issue #100: TC-186 and TC-187 are the manual device checklist; TC-170 and TC-171 (changed) a README check at review;
+// TC-173 (changed) the Gradle build command itself.
 
 /**
  * The tracking location provider. Records every active request opened ([opened]) and every passive registration;

@@ -134,7 +134,8 @@ Rastreo continuo del locator (`docs/specifications/locator-tracking/functional.m
 - [UC-TRACKING-005](locator-tracking/UC-TRACKING-005-rastreo-siempre-activo.md): rastreo siempre activo, también tras reiniciar el device.
 - [UC-TRACKING-006](locator-tracking/UC-TRACKING-006-actualizar-ahora-durante-el-rastreo.md): pedir un fix one-shot durante el rastreo.
 - [UC-TRACKING-007](locator-tracking/UC-TRACKING-007-verificar-el-rastreo.md): verificar el rastreo con tests de JVM y la lista manual.
-- [UC-TRACKING-008](locator-tracking/UC-TRACKING-008-usar-el-permiso-concedido-con-el-rastreo-activo.md): usar el reconocimiento de actividad concedido con el rastreo ya activo, sin reiniciar nada.
+- [UC-TRACKING-008](locator-tracking/UC-TRACKING-008-pasar-a-quieto-por-falta-de-movimiento.md): pasar a quieto por falta de movimiento cuando el device ya estaba quieto al arrancar.
+- [UC-TRACKING-009](locator-tracking/UC-TRACKING-008-usar-el-permiso-concedido-con-el-rastreo-activo.md): usar el reconocimiento de actividad concedido con el rastreo ya activo, sin reiniciar nada.
 
 ## retention
 

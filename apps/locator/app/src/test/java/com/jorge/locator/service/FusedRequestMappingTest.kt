@@ -1,0 +1,31 @@
+package com.jorge.locator.service
+
+import com.jorge.locator.tracking.ActiveRequest
+import com.jorge.locator.tracking.RequestKind
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class FusedRequestMappingTest {
+    private val moving = ActiveRequest(RequestKind.BALANCED, 300_000L, 50.0)
+
+    /** The moving and stop requests the tracking provider records in TC-174. */
+    private val recorded = listOf(
+        ActiveRequest(RequestKind.BALANCED, 120_000L, 50.0),
+        ActiveRequest(RequestKind.BALANCED, 1_000L, 0.0),
+    )
+
+    @Test
+    fun `TC-184 no tracking request waits for an accurate location and all are balanced power`() {
+        val built = (listOf(moving) + recorded).map { it.toFusedRequest() }
+
+        val flags = built.map { it.isWaitForAccurateLocation to it.priority }
+        assertEquals(List(3) { false to 102 }, flags)
+    }
+
+    @Test
+    fun `TC-184 the moving request keeps its interval and minimum update distance`() {
+        val built = moving.toFusedRequest()
+
+        assertEquals(300_000L to 50.0f, built.intervalMillis to built.minUpdateDistanceMeters)
+    }
+}
