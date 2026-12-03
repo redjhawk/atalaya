@@ -9,7 +9,24 @@
     error: 'No se han podido cargar los fixes.',
   };
 
-  const byId = (id) => document.getElementById(id);
+  const STOP_STYLE = {
+    radius: 12,
+    color: '#c0392b',
+    weight: 3,
+    fillColor: '#f39c12',
+    fillOpacity: 0.35,
+    className: 'stop-marker',
+  };
+  const POINT_STYLE = {
+    radius: 5,
+    color: '#1f4e8c',
+    weight: 2,
+    fillColor: '#ffffff',
+    fillOpacity: 1,
+    className: 'fix-point',
+  };
+
+  const byId =(id) => document.getElementById(id);
   const statusEl = byId('status');
   const lastEl = byId('last');
   const dayEl = byId('day');
@@ -17,7 +34,9 @@
   const deviceId = decodeURIComponent(location.pathname.slice('/map/'.length));
   byId('device').textContent = deviceId;
 
-  const map = L.map('map').setView([0, 0], 2);
+  // No fade: a closed popup leaves the page at once, so a day load never
+  // shows the text of the previous day.
+  const map = L.map('map', { fadeAnimation: false }).setView([0, 0], 2);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution:
@@ -72,14 +91,53 @@
     return pad(time.getHours()) + ':' + pad(time.getMinutes()) + ':' + pad(time.getSeconds());
   }
 
-  function draw(fixes) {
+  /** Local `HH:MM` of a Unix ms time, seconds dropped. */
+  function formatHourMinute(ms) {
+    const time = new Date(ms);
+    return pad(time.getHours()) + ':' + pad(time.getMinutes());
+  }
+
+  function isStop(stop) {
+    return (
+      stop !== null &&
+      typeof stop === 'object' &&
+      ['from', 'to', 'lat', 'lon'].every((key) => Number.isFinite(stop[key]))
+    );
+  }
+
+  /** A popup content builder that never parses `text` as HTML. */
+  function popupText(text) {
+    return () => {
+      const span = document.createElement('span');
+      span.textContent = text;
+      return span;
+    };
+  }
+
+  function fixText(fix) {
+    return formatTime(fix.ts) + ' · ±' + Math.round(fix.acc) + ' m';
+  }
+
+  function draw(fixes, stops) {
     const points = fixes.map((fix) => [fix.lat, fix.lon]);
     const last = fixes[fixes.length - 1];
-    L.marker([last.lat, last.lon]).addTo(layers);
     const circle = L.circle([last.lat, last.lon], { radius: last.acc }).addTo(layers);
     if (points.length >= 2) {
       L.polyline(points).addTo(layers);
     }
+    for (const stop of stops) {
+      L.circleMarker([stop.lat, stop.lon], STOP_STYLE)
+        .bindPopup(
+          popupText('parado de ' + formatHourMinute(stop.from) + ' a ' + formatHourMinute(stop.to)),
+        )
+        .addTo(layers);
+    }
+    for (const fix of fixes) {
+      L.circleMarker([fix.lat, fix.lon], { ...POINT_STYLE, atalayaTs: fix.ts })
+        .bindPopup(popupText(fixText(fix)))
+        .addTo(layers);
+    }
+    L.marker([last.lat, last.lon]).bindPopup(popupText(fixText(last))).addTo(layers);
     const bounds = L.latLngBounds(points).extend(circle.getBounds());
     map.fitBounds(bounds, { padding: [24, 24], maxZoom: 18 });
 
@@ -101,6 +159,17 @@
     return { state: body.fixes.length === 0 ? 'empty' : 'fixes', fixes: body.fixes };
   }
 
+  /** The stops of the range, or null on any status or body but a valid 200. */
+  async function fetchStops(from, to) {
+    const url =
+      '/locations/' + encodeURIComponent(deviceId) + '/stops?from=' + from + '&to=' + to;
+    const response = await fetch(url);
+    if (response.status !== 200) return null;
+    const body = await response.json();
+    if (!body || !Array.isArray(body.stops) || !body.stops.every(isStop)) return null;
+    return body.stops;
+  }
+
   /**
    * Loads and draws the selected day. Resolves to the state it ended in, or
    * null when a newer load superseded it.
@@ -109,22 +178,23 @@
     seq += 1;
     const mine = seq;
     layers.clearLayers();
+    map.closePopup();
     lastEl.hidden = true;
     setState('loading');
 
     const from = new Date(day.y, day.m - 1, day.d).getTime();
     const to = new Date(day.y, day.m - 1, day.d + 1).getTime();
-    let result;
-    try {
-      result = await fetchFixes(from, to);
-    } catch {
-      result = { state: 'error' };
-    }
+    const [fixes, stops] = await Promise.all([
+      fetchFixes(from, to).catch(() => ({ state: 'error' })),
+      fetchStops(from, to).catch(() => null),
+    ]);
     if (mine !== seq) return null;
-    if (result.state === 'fixes') draw(result.fixes);
-    setState(result.state);
-    showRefresh(result.state);
-    return result.state;
+    let state = fixes.state;
+    if ((state === 'fixes' || state === 'empty') && stops === null) state = 'error';
+    if (state === 'fixes') draw(fixes.fixes, stops);
+    setState(state);
+    showRefresh(state);
+    return state;
   }
 
   function select(next) {

@@ -1,0 +1,7 @@
+{"steps": [
+{"step": "1. El device envía un lote con siete fixes (cuatro en A 10:00-10:20, dos en B 11:00/11:08, uno en A 11:30)", "status": "pass", "observed": "POST /telemetry/verify-phone -> 200 {\"fixes\":[\"v1\",...,\"v7\"],\"samples\":[]}"},
+{"step": "2. Consultar paradas en el rango del día: exactamente una, de 10:00 a 10:20 en A", "status": "pass", "observed": "200 {\"stops\":[{\"from\":1796205600000,\"to\":1796206800000,\"lat\":40.0,\"lon\":-3.0}]}; la estancia de 8 min en B no aparece"},
+{"step": "3. Consultar paradas en el rango 10:00-10:10: lista vacía", "status": "pass", "observed": "200 {\"stops\":[]}"},
+{"step": "4. Consultar fixes del día: siete, en orden de tiempo, con ts y acc", "status": "pass", "observed": "200 with 7 fixes ordered by ts, each with ts and acc (10.0..16.0)"},
+{"step": "5. Abrir la página del mapa del device", "status": "pass", "observed": "GET /map/verify-phone on panel -> 200 text/html; charset=utf-8"}
+], "findings": []}

@@ -4,6 +4,7 @@
 - [telemetry-intake](specifications/telemetry-intake/functional.md): recepción de telemetría por el device API, autenticada por huella (`FR-TELEMETRY`).
 - [telemetry-batch](specifications/telemetry-batch/functional.md): lote de fixes y muestras de batería y red en `POST /telemetry/{device}`, sin duplicar reenvíos (`FR-TELEMETRY-BATCH`).
 - [location-map](specifications/location-map/functional.md): mapa del panel con la última posición y la traza por día, y consulta de fixes por rango (`FR-MAP`).
+- [map-stops](specifications/map-stops/functional.md): paradas del día en el mapa (fixes consecutivos a 100 m o menos del fix de partida durante más de 10 min) con «parado de HH:MM a HH:MM», consulta de paradas por rango y hora y precisión de cada punto al pulsarlo (`FR-STOPS`).
 - [command-queue](specifications/command-queue/functional.md): cola de comandos; forzar actualización desde el panel, consulta y ack del device (`FR-COMMAND`).
 - [device-status](specifications/device-status/functional.md): estado del device en el panel junto al mapa: batería, red y última vez visto (`FR-STATUS`).
 - [device-list](specifications/device-list/functional.md): listado de devices en la raíz del panel; cada uno abre su mapa y el mapa vuelve al listado (`FR-DEVLIST`).

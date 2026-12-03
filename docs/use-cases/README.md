@@ -33,6 +33,17 @@ Especificación: `docs/specifications/location-map/functional.md`.
 FR-MAP-026 (documentación en `server/README.md`) no tiene comportamiento visible en el panel y no
 pertenece a ningún caso de uso.
 
+## map-stops
+
+Paradas y detalle de cada punto en el mapa (`docs/specifications/map-stops/functional.md`, `FR-STOPS`).
+
+- [UC-STOPS-001](map-stops/UC-STOPS-001-consultar-paradas-por-rango.md): consultar las paradas de un device en un rango por `GET /locations/{device}/stops`.
+- [UC-STOPS-002](map-stops/UC-STOPS-002-ver-paradas-y-detalle-de-un-punto.md): ver las paradas del día y el detalle de un punto en el mapa.
+- [UC-STOPS-003](map-stops/UC-STOPS-003-paradas-al-cambiar-de-dia-o-actualizar.md): paradas y puntos al cambiar de día o tras «Actualizar ahora».
+
+FR-STOPS-019 (documentación de la ruta en `server/README.md`) no tiene comportamiento visible en el panel y no
+pertenece a ningún caso de uso.
+
 ## command
 
 Cola de comandos (`docs/specifications/command-queue/functional.md`, `FR-COMMAND`).

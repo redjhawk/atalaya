@@ -1,0 +1,26 @@
+[
+  {
+    "file": "server/static/map.js",
+    "line": 29,
+    "category": "nit",
+    "body": "Formatting slip introduced in an unchanged line: `const byId =(id) => document.getElementById(id);` lost the space after `=`, unlike every other arrow declaration in the file (e.g. `const pad = ...`). Restore `const byId = (id) => ...`.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/locations.rs",
+    "line": 144,
+    "category": "simplify",
+    "body": "Duplicated code / data clump: `StopOut` repeats the four fields of `stops::Stop` (from, to, lat, lon) and the handler copies them field by field. Derive `Serialize` on `stops::Stop` and serialize `stops::find(&points)` directly (`StopsOut { stops: Vec<stops::Stop> }`), removing `StopOut` and the map.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/stops.rs",
+    "line": 8,
+    "category": "readability",
+    "body": "The module doc says `Pure: ordered points in, stops out`, yet `Point` derives `sqlx::FromRow`, tying the pure module to the persistence layer (divergent change: a query change touches the algorithm module). Keep the row type in `locations.rs` (or map rows to `Point` there) so `stops.rs` has no sqlx dependency, matching its stated seam (codebase-design skill: deep module with a narrow interface).",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]
