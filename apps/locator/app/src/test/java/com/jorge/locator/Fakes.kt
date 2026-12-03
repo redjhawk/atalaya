@@ -43,6 +43,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 // the bounds of the server and agent catalogues, which this locator change does not touch.
 // Issue #100: TC-186 and TC-187 are the manual device checklist; TC-170 and TC-171 (changed) a README check at review;
 // TC-173 (changed) the Gradle build command itself.
+// Issue #98: TC-182 is the manual device checklist; TC-183 a README check at review; TC-173 (changed) the Gradle
+// build command itself; TC-146 (unchanged) keeps its test in StillTest.
 
 /**
  * The tracking location provider. Records every active request opened ([opened]) and every passive registration;
