@@ -16,6 +16,7 @@ import com.jorge.locator.status.PermissionState
 import com.jorge.locator.tracking.ActiveRequest
 import com.jorge.locator.tracking.Activity
 import com.jorge.locator.tracking.ActivityRecognition
+import com.jorge.locator.tracking.BatteryMonitor
 import com.jorge.locator.tracking.Subscription
 import com.jorge.locator.tracking.TrackingLocation
 import kotlinx.coroutines.awaitCancellation
@@ -45,6 +46,32 @@ import java.util.concurrent.CopyOnWriteArrayList
 // TC-173 (changed) the Gradle build command itself.
 // Issue #84: TC-211 and TC-212 are the manual device checklist; TC-208, TC-209 and TC-210 a README and test-source
 // check at review; TC-207 the Gradle build command itself.
+
+// Issue #85: TC-247, TC-248, TC-249 and TC-250 are the manual device checklist; TC-240, TC-244, TC-245 and TC-246 a
+// README, manifest, service and test-source check at review; TC-243 the Gradle build command itself.
+
+/**
+ * The battery: [start] keeps the callback and returns [current] (or throws when [throws]); [report] sets [current]
+ * and calls the callback while started; [stop] drops it. `null` is an unreadable battery.
+ */
+class FakeBatteryMonitor(var current: Battery? = Battery(80, false), var throws: Boolean = false) : BatteryMonitor {
+    private var listener: ((Battery?) -> Unit)? = null
+
+    override fun start(onChange: (Battery?) -> Unit): Battery? {
+        if (throws) throw IllegalStateException("battery unreadable")
+        listener = onChange
+        return current
+    }
+
+    override fun stop() {
+        listener = null
+    }
+
+    fun report(battery: Battery?) {
+        current = battery
+        listener?.invoke(battery)
+    }
+}
 
 /**
  * The tracking location provider. Records every active request opened ([opened]) and every passive registration;

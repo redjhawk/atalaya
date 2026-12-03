@@ -145,6 +145,17 @@ Precisión híbrida del rastreo (`docs/specifications/locator-hybrid-accuracy/fu
 - [UC-HYBRID-003](locator-hybrid-accuracy/UC-HYBRID-003-detenerse-en-alta-precision.md): detenerse en alta precisión sin dejar ninguna petición activa.
 - [UC-HYBRID-004](locator-hybrid-accuracy/UC-HYBRID-004-verificar-la-precision-hibrida.md): verificar la precisión híbrida con tests de JVM y la lista manual.
 
+## locator-low-battery
+
+Rastreo reducido con batería baja (`docs/specifications/locator-low-battery/functional.md`, `FR-LOWBATT`).
+
+- [UC-LOWBATT-001](locator-low-battery/UC-LOWBATT-001-pasar-a-rastreo-reducido-en-movimiento.md): pasar a rastreo reducido en movimiento con menos de 15 % y sin cargar.
+- [UC-LOWBATT-002](locator-low-battery/UC-LOWBATT-002-volver-al-rastreo-normal.md): volver al rastreo normal al cargar o con 20 % o más.
+- [UC-LOWBATT-003](locator-low-battery/UC-LOWBATT-003-rastreo-reducido-estando-quieto.md): rastreo reducido estando quieto, al moverse y al detenerse.
+- [UC-LOWBATT-004](locator-low-battery/UC-LOWBATT-004-arrancar-con-bateria-baja.md): arrancar el servicio con batería baja.
+- [UC-LOWBATT-005](locator-low-battery/UC-LOWBATT-005-actualizar-ahora-en-rastreo-reducido.md): «Actualizar ahora» en rastreo reducido.
+- [UC-LOWBATT-006](locator-low-battery/UC-LOWBATT-006-verificar-el-rastreo-reducido.md): verificar el rastreo reducido con tests de JVM y la lista manual.
+
 ## retention
 
 - [UC-RETENTION-001 Purga periódica](retention/UC-RETENTION-001-purga-periodica.md)

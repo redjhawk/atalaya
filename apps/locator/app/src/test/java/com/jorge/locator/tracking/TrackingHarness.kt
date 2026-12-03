@@ -7,6 +7,7 @@ import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.ACTIVITY_RECOGNITION
 import android.Manifest.permission.POST_NOTIFICATIONS
 import com.jorge.locator.FakeActivityRecognition
+import com.jorge.locator.FakeBatteryMonitor
 import com.jorge.locator.FakeConnectivity
 import com.jorge.locator.FakeDeviceApiAddress
 import com.jorge.locator.FakeDeviceState
@@ -20,6 +21,7 @@ import com.jorge.locator.foreground.LocationServiceCore
 import com.jorge.locator.foreground.PREV_JSON
 import com.jorge.locator.foreground.StartIntent
 import com.jorge.locator.foreground.hiAfter5s
+import com.jorge.locator.location.Battery
 import com.jorge.locator.location.LastFixCache
 import com.jorge.locator.location.Reading
 import com.jorge.locator.location.T0
@@ -64,6 +66,12 @@ val NEAR0 = Pos(10.0004, 20.0)
 /** About 44.5 m from P1 and about 100 m from P0. */
 val FAR1 = Pos(10.0009, 20.0)
 
+/** The #85 grid of positions about 11 m apart: `NEARk` = (10.0 + 0.0001·k, 20.0); all within 50 m of P0 for k ≤ 4. */
+fun near(k: Int) = Pos(10.0 + 0.0001 * k, 20.0)
+
+/** The idle text in reduced tracking (#85). */
+const val LOW = "Rastreo reducido: batería baja"
+
 val WITH_PERMISSIONS = arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, POST_NOTIFICATIONS)
 val WITH_RECOGNITION = WITH_PERMISSIONS + ACTIVITY_RECOGNITION
 
@@ -73,6 +81,26 @@ fun ActiveRequest.isMoving(kind: RequestKind = RequestKind.BALANCED): Boolean =
 
 /** The high-accuracy moving request (#84): HIGH, or GPS without Google Play services; at most 5 min, 50 m. */
 fun ActiveRequest.isHigh(kind: RequestKind = RequestKind.HIGH): Boolean = isMoving(kind)
+
+/** The reduced moving request (#85): the base kind, every 15 min at the fastest, 50 m. */
+fun ActiveRequest.isReduced(kind: RequestKind = RequestKind.BALANCED): Boolean =
+    this.kind == kind && intervalMs == 900_000L && minIntervalMs == 900_000L && minDistanceM == 50.0
+
+/** The stop-point request (FR-TRACKING-007): the base kind, every second, no minimum distance. */
+fun ActiveRequest.isStop(kind: RequestKind = RequestKind.BALANCED): Boolean =
+    this.kind == kind && intervalMs == 1_000L && minDistanceM == 0.0
+
+/** The request as the #85 cases name it: "reduced", "moving", "high", "stop", or the request itself. */
+fun ActiveRequest.shape(): String {
+    val base = kind == RequestKind.BALANCED || kind == RequestKind.NETWORK
+    return when {
+        base && isReduced(kind) -> "reduced"
+        base && isStop(kind) -> "stop"
+        base && isMoving(kind) -> "moving"
+        kind == RequestKind.HIGH || kind == RequestKind.GPS -> "high"
+        else -> toString()
+    }
+}
 
 /**
  * One device running the location service with tracking: the real core, offline queue, sender and device id store
@@ -94,6 +122,9 @@ class TrackingHarness(
     val connectivity = FakeConnectivity()
     private val address = FakeDeviceApiAddress(server.url("/"))
     val surface = FakeNotificationSurface()
+
+    /** The battery, at B(80, unplugged) unless a case sets it; kept across [restartInNewProcess]. */
+    val battery = FakeBatteryMonitor()
 
     lateinit var tracking: FakeTrackingLocation
         private set
@@ -137,6 +168,7 @@ class TrackingHarness(
             tracking,
             recognition,
             playServices,
+            battery,
             onReport = { sender.enqueue(it) },
             onPoint = { sender.enqueue(it) },
         )
@@ -181,6 +213,28 @@ class TrackingHarness(
     }
 
     val nowMs: Long get() = clock.nowMs() - T0
+
+    /** The battery reports [level] % and whether it is [charging]. */
+    fun battery(level: Int, charging: Boolean) {
+        battery.report(Battery(level, charging))
+        test.runCurrent()
+    }
+
+    /** The battery stops being readable. */
+    fun unreadableBattery() {
+        battery.report(null)
+        test.runCurrent()
+    }
+
+    /** "Reduced moving" (R, #85): boot start at B(80, unplugged); at T0+60000 the battery reports B(14, unplugged). */
+    fun reducedMoving() {
+        start(BOOT)
+        at(60_000)
+        battery(14, false)
+    }
+
+    /** The open active requests, named by [shape]. */
+    fun openShapes(): List<String> = tracking.activeRequests.map { it.shape() }
 
     fun report(activity: Activity) {
         recognition.report(activity)

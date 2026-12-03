@@ -219,6 +219,21 @@ class CommandChannelTest {
     }
 
     @Test
+    fun `TC-239 a SET_TRACKING_MODE message runs nothing on the device`() {
+        val (side, socket) = connected()
+
+        socket.send("""{"id":12,"type":"SET_TRACKING_MODE","payload":{"mode":"reduced"},"status":"sent","created_at":1764000000000}""")
+        val first = side.nextMessage()
+        socket.send("""{"id":13,"type":"SET_TRACKING_MODE","payload":{"mode":"normal"},"status":"sent","created_at":1764000000000}""")
+        val second = side.nextMessage()
+
+        assertEquals(
+            listOf("""{"id":12,"status":"error"}""", """{"id":13,"status":"error"}""", 0),
+            listOf(first, second, fixes.get()),
+        )
+    }
+
+    @Test
     fun `a message that is not a command is ignored and the connection stays`() {
         val (side, socket) = connected()
 

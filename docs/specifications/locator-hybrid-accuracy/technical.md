@@ -6,6 +6,9 @@ Functional specification: `functional.md` (this folder). Origin: issue #84 (pare
 Builds on `../locator-tracking/technical.md` (#83, #100) and amends TS-TRACKING-004, TS-TRACKING-016 and
 TS-TRACKING-025 there (see "Amended technical requirements").
 
+Issue #85 (`../locator-low-battery/technical.md`) amends TS-HYBRID-002: the accuracy rule runs only in normal
+tracking, never in reduced tracking (TS-LOWBATT-009). That closes manual follow-up 3 below.
+
 ## Prerequisites
 
 None missing. #83 (`Tracker`, `TrackingLocation`, `AndroidTrackingLocation`) and #100 (no-movement timer,

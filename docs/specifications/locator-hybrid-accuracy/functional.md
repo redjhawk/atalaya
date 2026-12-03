@@ -27,8 +27,8 @@ con alta precisión hasta que la precisión vuelve a ser buena o el device se qu
 ## Exclusiones
 
 - Ajustar los umbrales tras medir el consumo (100 m, 50 m y 3 lecturas son los de partida).
-- Modo reducido con batería baja: todavía no existe. La regla de #84 «en modo reducido nunca se usa GPS» la recoge la
-  especificación del modo reducido cuando se haga; este cambio no añade ningún modo ni lee la batería.
+- Modo reducido con batería baja: lo especifica `FR-LOWBATT` (#85). En rastreo reducido la precisión híbrida no se
+  aplica y el rastreo nunca usa alta precisión ni GPS (FR-LOWBATT-009, FR-LOWBATT-010).
 - Cambios en el server, el panel o el contrato del lote: los puntos siguen siendo fixes normales.
 - Cambios en el fix one-shot, «Actualizar ahora» y la orden del shell root (`FR-ONESHOT`, `FR-TRACKING-016`).
 - Cambios en el estado quieto o en movimiento, la falta de movimiento, el punto de parada, las lecturas pasivas, la

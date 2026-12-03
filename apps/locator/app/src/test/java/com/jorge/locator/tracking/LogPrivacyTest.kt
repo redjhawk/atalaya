@@ -80,4 +80,43 @@ class LogPrivacyTest : TrackingTestBase() {
             switches to found,
         )
     }
+
+    @Test
+    fun `TC-241 entering and leaving reduced tracking logs no coordinate`() {
+        val captured = ByteArrayOutputStream()
+        val out = System.out
+        val err = System.err
+        val capture = PrintStream(captured, true, "UTF-8")
+        val shapes = try {
+            System.setOut(capture)
+            System.setErr(capture)
+            run {
+                val d = device()
+                d.reducedMoving()
+                val seen = mutableListOf(d.openShapes())
+                listOf(60_000L, 960_000L, 1_860_000L, 2_760_000L, 3_660_000L).forEachIndexed { k, t ->
+                    d.at(t)
+                    d.active(Pos(10.123 + 0.0005 * k, 20.456))
+                }
+                d.at(3_700_000)
+                d.battery(14, true)
+                seen += d.openShapes()
+                d.at(3_760_000)
+                d.battery(14, false)
+                seen += d.openShapes()
+                seen
+            }
+        } finally {
+            System.setOut(out)
+            System.setErr(err)
+        }
+        val text = captured.toString("UTF-8")
+        val found = listOf("10.12", "20.45").filter { it in text }
+
+        assertEquals(
+            listOf(listOf("reduced"), listOf("moving"), listOf("reduced")) to
+                emptyList<String>(),
+            shapes to found,
+        )
+    }
 }

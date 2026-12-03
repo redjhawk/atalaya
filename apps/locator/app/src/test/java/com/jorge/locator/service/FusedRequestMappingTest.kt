@@ -40,6 +40,22 @@ class FusedRequestMappingTest {
     }
 
     @Test
+    fun `TC-215 the reduced request maps to balanced power every 15 min at the fastest without waiting`() {
+        val built = ActiveRequest(RequestKind.BALANCED, 900_000L, 50.0, 900_000L).toFusedRequest()
+
+        assertEquals(
+            listOf(102, 900_000L, 900_000L, 50.0f, false),
+            listOf(
+                built.priority,
+                built.intervalMillis,
+                built.minUpdateIntervalMillis,
+                built.minUpdateDistanceMeters,
+                built.isWaitForAccurateLocation,
+            ),
+        )
+    }
+
+    @Test
     fun `TC-205 the balanced moving request keeps balanced power`() {
         val built = ActiveRequest(RequestKind.BALANCED, 120_000L, 50.0).toFusedRequest()
 
