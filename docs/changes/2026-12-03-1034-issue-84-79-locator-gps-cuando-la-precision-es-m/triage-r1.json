@@ -1,0 +1,5 @@
+[
+  {"id": "R1-01", "blocking": false, "reason": "Naming only; a single-letter parameter in a short private function has no behavioural effect.", "followup": "note", "todo": "Rename parameter `k` in `openMovingRequest` to `requestKind` in apps/locator/app/src/main/java/com/jorge/locator/tracking/Tracker.kt:120."},
+  {"id": "R1-02", "blocking": false, "reason": "Duplicated two-field reset is a simplification, not a defect; behaviour is correct as written.", "followup": "note", "todo": "Extract a `resetAccuracy()` helper or fold `high`/`goodInRow` into one state in apps/locator/app/src/main/java/com/jorge/locator/tracking/Tracker.kt:86."},
+  {"id": "R1-03", "blocking": false, "reason": "Design suggestion for RequestKind properties; current flat enum with sets works and is tested.", "followup": "note", "todo": "Give `RequestKind` `fused`/`high` properties to replace `FUSED_KINDS`/`HIGH_KINDS` sets, in apps/locator/app/src/main/java/com/jorge/locator/service/AndroidTrackingLocation.kt:83."}
+]
