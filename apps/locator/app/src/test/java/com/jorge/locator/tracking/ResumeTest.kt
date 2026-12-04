@@ -75,11 +75,11 @@ class ResumeTest : TrackingTestBase() {
     }
 
     @Test
-    fun `TC-185 every request recorded through resume by activity or by passive reading is balanced`() {
+    fun `TC-185 every request recorded through resume by activity or by passive reading is high accuracy`() {
         val recorded = resumeActivities.flatMap { resumeAfterTimeout(it).second } +
             listOf(true, false).flatMap { passiveResume(it).second }
 
-        assertEquals(listOf(RequestKind.BALANCED), recorded.map { it.kind }.distinct())
+        assertEquals(listOf(RequestKind.HIGH), recorded.map { it.kind }.distinct())
     }
 
     @Test

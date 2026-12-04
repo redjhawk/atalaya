@@ -76,31 +76,30 @@ const val LOW = "Rastreo reducido: batería baja"
 val WITH_PERMISSIONS = arrayOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION, POST_NOTIFICATIONS)
 val WITH_RECOGNITION = WITH_PERMISSIONS + ACTIVITY_RECOGNITION
 
-/** The moving request every case expects: balanced, at most 5 min, 50 m. */
-fun ActiveRequest.isMoving(kind: RequestKind = RequestKind.BALANCED): Boolean =
-    this.kind == kind && intervalMs <= 300_000L && minDistanceM == 50.0
+/** The moving request of normal tracking (#112): high accuracy with Play services, at most 5 min, 50 m. */
+fun ActiveRequest.isMoving(kind: RequestKind = RequestKind.HIGH): Boolean =
+    this.kind == kind && intervalMs <= 300_000L && minDistanceM == 50.0 && minIntervalMs == null
 
-/** The high-accuracy moving request (#84): HIGH, or GPS without Google Play services; at most 5 min, 50 m. */
-fun ActiveRequest.isHigh(kind: RequestKind = RequestKind.HIGH): Boolean = isMoving(kind)
+/** The high-accuracy moving request (#112): HIGH, at most 5 min, 50 m. */
+fun ActiveRequest.isHigh(): Boolean = isMoving(RequestKind.HIGH)
 
 /** The reduced moving request (#85): the base kind, every 15 min at the fastest, 50 m. */
 fun ActiveRequest.isReduced(kind: RequestKind = RequestKind.BALANCED): Boolean =
     this.kind == kind && intervalMs == 900_000L && minIntervalMs == 900_000L && minDistanceM == 50.0
 
-/** The stop-point request (FR-TRACKING-007): the base kind, every second, no minimum distance. */
-fun ActiveRequest.isStop(kind: RequestKind = RequestKind.BALANCED): Boolean =
+/** The stop-point request (FR-TRACKING-007): every second, no minimum distance; HIGH in normal tracking (#112). */
+fun ActiveRequest.isStop(kind: RequestKind = RequestKind.HIGH): Boolean =
     this.kind == kind && intervalMs == 1_000L && minDistanceM == 0.0
 
-/** The request as the #85 cases name it: "reduced", "moving", "high", "stop", or the request itself. */
-fun ActiveRequest.shape(): String {
-    val base = kind == RequestKind.BALANCED || kind == RequestKind.NETWORK
-    return when {
-        base && isReduced(kind) -> "reduced"
-        base && isStop(kind) -> "stop"
-        base && isMoving(kind) -> "moving"
-        kind == RequestKind.HIGH || kind == RequestKind.GPS -> "high"
-        else -> toString()
-    }
+/**
+ * The request as the #85 cases name it: "reduced" (balanced every 15 min), "moving" (HIGH, normal tracking), "stop"
+ * (HIGH in normal tracking, balanced in reduced tracking, #112), or the request itself.
+ */
+fun ActiveRequest.shape(): String = when {
+    isReduced(RequestKind.BALANCED) || isReduced(RequestKind.NETWORK) -> "reduced"
+    isStop(RequestKind.HIGH) || isStop(RequestKind.BALANCED) || isStop(RequestKind.NETWORK) -> "stop"
+    isMoving(RequestKind.HIGH) || isMoving(RequestKind.NETWORK) -> "moving"
+    else -> toString()
 }
 
 /**
@@ -270,17 +269,6 @@ class TrackingHarness(
 
     fun reading(p: Pos, readAt: Long = nowMs, prov: String = "fused", acc: Double = 25.0) =
         Reading(lat = p.lat, lon = p.lon, acc = acc, prov = prov, timeMs = T0 + readAt)
-
-    /**
-     * "Going high" (G, #84): boot start, active P0 with acc 40 at T0+60000 and P1 with acc 150 at T0+120000. Returns
-     * the kinds of the active requests open right after, so a case can check its precondition.
-     */
-    fun goHigh(): List<RequestKind> {
-        start(BOOT)
-        activeAt(60_000, P0, 40.0)
-        activeAt(120_000, P1, 150.0)
-        return openKinds()
-    }
 
     /** Moves to T0+[ms] and delivers an active reading at [p] with [acc]. */
     fun activeAt(ms: Long, p: Pos, acc: Double, prov: String = "fused") {

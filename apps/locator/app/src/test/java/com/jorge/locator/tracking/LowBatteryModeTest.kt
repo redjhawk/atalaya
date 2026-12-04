@@ -62,7 +62,7 @@ class LowBatteryModeTest : TrackingTestBase() {
             listOf(
                 reduced,
                 d.tracking.activeRequests.map { it.isReduced(RequestKind.NETWORK) },
-                d.tracking.opened.none { it.kind == RequestKind.GPS },
+                d.tracking.opened.all { it.kind == RequestKind.NETWORK },
                 d.serverLats(),
                 d.serverAccs(),
             )

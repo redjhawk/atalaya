@@ -194,7 +194,7 @@ class LowBatteryStillTest : TrackingTestBase() {
             d.at(120_000)
             val early = d.openShapes()
             d.at(7_260_000)
-            listOf(early, d.openShapes(), d.tracking.opened.none { it.isStop() })
+            listOf(early, d.openShapes(), d.tracking.opened.none { it.shape() == "stop" })
         }
 
         assertEquals(listOf(listOf("reduced"), listOf("reduced"), true), outcome)

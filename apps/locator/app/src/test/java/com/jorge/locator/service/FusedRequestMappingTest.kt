@@ -56,6 +56,34 @@ class FusedRequestMappingTest {
     }
 
     @Test
+    fun `TC-018 the high accuracy moving request maps to priority 100, 5 min, 50 m, without waiting`() {
+        val built = ActiveRequest(RequestKind.HIGH, 300_000L, 50.0).toFusedRequest()
+
+        assertEquals(
+            listOf(100, 300_000L, 50.0f, false),
+            listOf(built.priority, built.intervalMillis, built.minUpdateDistanceMeters, built.isWaitForAccurateLocation),
+        )
+    }
+
+    @Test
+    fun `TC-018 the reduced request maps to priority 102 every 15 min`() {
+        val built = ActiveRequest(RequestKind.BALANCED, 900_000L, 50.0, 900_000L).toFusedRequest()
+
+        assertEquals(102 to 900_000L, built.priority to built.intervalMillis)
+    }
+
+    @Test
+    fun `TC-018 the stop point maps to high accuracy in normal tracking and balanced in reduced tracking`() {
+        val normal = ActiveRequest(RequestKind.HIGH, 1_000L, 0.0).toFusedRequest()
+        val reduced = ActiveRequest(RequestKind.BALANCED, 1_000L, 0.0).toFusedRequest()
+
+        assertEquals(
+            listOf(100 to false, 102 to false),
+            listOf(normal, reduced).map { it.priority to it.isWaitForAccurateLocation },
+        )
+    }
+
+    @Test
     fun `TC-205 the balanced moving request keeps balanced power`() {
         val built = ActiveRequest(RequestKind.BALANCED, 120_000L, 50.0).toFusedRequest()
 

@@ -21,7 +21,7 @@ class StillTest : TrackingTestBase() {
     }
 
     @Test
-    fun `TC-139 still leaves one balanced stop point and no active request for an hour`() {
+    fun `TC-139 still leaves one high accuracy stop point and no active request for an hour`() {
         val outcome = run {
             val d = device()
             d.start(BOOT)
@@ -41,7 +41,7 @@ class StillTest : TrackingTestBase() {
 
         assertEquals(
             listOf(
-                listOf(RequestKind.BALANCED),
+                listOf(RequestKind.HIGH),
                 listOf(10.0, 10.0004),
                 1_000_000_103_000L,
                 listOf(listOf(0, true)),
@@ -162,7 +162,7 @@ class StillTest : TrackingTestBase() {
                 d.start(BOOT)
                 d.at(60_000)
                 d.report(Activity.STILL)
-                val kind = if (playServices) RequestKind.BALANCED else RequestKind.NETWORK
+                val kind = if (playServices) RequestKind.HIGH else RequestKind.NETWORK
                 val seen = (0L..3_600_000L step 300_000L).map {
                     d.at(it)
                     d.tracking.activeRequests.map { r -> r.isMoving(kind) }

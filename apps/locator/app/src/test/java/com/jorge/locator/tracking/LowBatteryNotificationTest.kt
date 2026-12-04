@@ -15,7 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LowBatteryNotificationTest : TrackingTestBase() {
-    private val highKinds = setOf(RequestKind.HIGH, RequestKind.GPS)
+    private val highKinds = setOf(RequestKind.HIGH)
 
     private fun TrackingHarness.hiFixes() =
         serverFixes().filter { it.getValue("lat").jsonPrimitive.double == 1.234567 }
