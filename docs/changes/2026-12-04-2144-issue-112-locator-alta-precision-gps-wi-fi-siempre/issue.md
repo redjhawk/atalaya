@@ -40,3 +40,7 @@ Locator (`apps/locator/`).
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-04T22:10:14Z
+
+Blocked by a factory bug, not by this change: with components declared, `factory setup` runs no component's `project_setup`, so the runner never fetched the locator's Gradle dependencies. Reported upstream: redjhawk/customfactory#67. This issue resumes once the factory is fixed and updated here.
+
