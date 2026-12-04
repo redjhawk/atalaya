@@ -37,27 +37,27 @@ load_config() {
   FACTORY_DOCS=${FACTORY_DOCS:-docs}
   FACTORY_API_CONTRACT=${FACTORY_API_CONTRACT:-}
   FACTORY_LABEL=${FACTORY_LABEL:-ai-dev}
-  FACTORY_STACK=${FACTORY_STACK:-"(not described: read the README and the build files)"}
-  FACTORY_TEST_HINT=${FACTORY_TEST_HINT:-"(see project_tests in .factory/config.sh)"}
-  FACTORY_TEST_FILE_PATTERN=${FACTORY_TEST_FILE_PATTERN:-'(_test\.go|\.(test|spec)\.[cm]?[jt]sx?|_test\.py|test_[^/]*\.py)$'}
   FACTORY_SKIP_STAGES=${FACTORY_SKIP_STAGES:-}
+  FACTORY_SMALL_LABEL=${FACTORY_SMALL_LABEL:-factory:small}
   FACTORY_SKILL_DIRS=${FACTORY_SKILL_DIRS:-".agents/skills .claude/skills project-skills skills"}
   FACTORY_SKILL_EXCLUDE=${FACTORY_SKILL_EXCLUDE:-}
   FACTORY_SENSITIVE_PATTERN=${FACTORY_SENSITIVE_PATTERN:-'^$'}
   FACTORY_DEPENDENCY_PATTERN=${FACTORY_DEPENDENCY_PATTERN:-'(^|/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|go\.(mod|sum)|Cargo\.(toml|lock)|requirements[^/]*\.txt|poetry\.lock|pyproject\.toml|Gemfile(\.lock)?|composer\.(json|lock))$'}
   FACTORY_ONE_WAY_PATHS=${FACTORY_ONE_WAY_PATHS:-'(^|/)migrations?/'}
   FACTORY_ONE_WAY_PATTERN=${FACTORY_ONE_WAY_PATTERN:-'\b(CREATE|ALTER|DROP)[[:space:]]+(TABLE|INDEX|COLUMN|SCHEMA|DATABASE)\b'}
-  FACTORY_VERIFY_URL=${FACTORY_VERIFY_URL:-}
   FACTORY_SKILLS_DIR=${FACTORY_SKILLS_DIR:-.agents/skills} # where the installer put the factory-* skills
-  declare -p FACTORY_CODE_PATHS >/dev/null 2>&1 || FACTORY_CODE_PATHS=("src/**" "tests/**")
-  declare -p FACTORY_CODE_COMMANDS >/dev/null 2>&1 || FACTORY_CODE_COMMANDS=()
-  declare -p FACTORY_VERIFY_COMMANDS >/dev/null 2>&1 || FACTORY_VERIFY_COMMANDS=("Bash(curl:*)")
-  declare -p FACTORY_LOCKED_EXTRA >/dev/null 2>&1 || FACTORY_LOCKED_EXTRA=()
+  declare -p FACTORY_COMPONENTS >/dev/null 2>&1 || FACTORY_COMPONENTS=()
+  COMPONENT=""
 
-  declare -F project_tests >/dev/null || die "$FACTORY_HOME/config.sh must define project_tests (the whole suite)"
-  declare -F project_setup >/dev/null || project_setup() { :; }
+  if components_declared; then
+    check_components || die "$(check_components 2>&1 | tail -1)"
+    ! stage_skipped techspec || die "FACTORY_SKIP_STAGES skips techspec, but with FACTORY_COMPONENTS the technical specification is what binds a change to its components"
+    # Until a change is bound to a component, the settings of a component are unset; they never mix.
+    unset -v "${COMPONENT_SETTINGS[@]}"; unset -f "${COMPONENT_FUNCTIONS[@]}"
+  fi
+  component_defaults
+  components_declared || declare -F project_tests >/dev/null || die "$FACTORY_HOME/config.sh must define project_tests (the whole suite)"
   declare -F project_security_scan >/dev/null || project_security_scan() { :; }
-  declare -F project_red_checks >/dev/null || project_red_checks() { :; }
 
   # Read by the scripts that source this file.
   # shellcheck disable=SC2034
@@ -76,8 +76,107 @@ load_config() {
   [ ! -f "$FACTORY_HOME/local/hooks.sh" ] || source "$FACTORY_HOME/local/hooks.sh"
 }
 
-verify_enabled() { declare -F project_start >/dev/null && ! stage_skipped verify; }
-stage_skipped() { [[ " $FACTORY_SKIP_STAGES " == *" $1 "* ]]; }
+# ---- components (monorepos) ----
+#
+# A flat config.sh describes one component. A monorepo declares several in FACTORY_COMPONENTS, "<name>=<root>/"
+# each, and one function component_<name> per component that sets its own settings and defines its own project_*
+# functions (see config.example.sh). The component of a change comes from the paths its technical specification
+# names; from then on only that component's settings, permissions, suite and system apply. A change whose
+# technical specification spans several components is split (stage split in factory.sh): its contract is fixed
+# first, then one sub-issue per component.
+
+# The settings and functions that belong to one component. Everything else in config.sh is shared.
+COMPONENT_SETTINGS=(FACTORY_STACK FACTORY_TEST_HINT FACTORY_REQUIRED_TOOLS FACTORY_CODE_PATHS FACTORY_CODE_COMMANDS
+  FACTORY_TEST_FILE_PATTERN FACTORY_LOCKED_EXTRA FACTORY_VERIFY_URL FACTORY_VERIFY_COMMANDS)
+COMPONENT_FUNCTIONS=(project_setup project_tests project_red_checks project_start project_ready project_stop)
+
+components_declared() { [ "${#FACTORY_COMPONENTS[@]}" -gt 0 ]; }
+component_names() { local c; for c in "${FACTORY_COMPONENTS[@]}"; do printf '%s\n' "${c%%=*}"; done; }
+component_root() { # component_root <name>: its root, with a trailing slash
+  local c; for c in "${FACTORY_COMPONENTS[@]}"; do [ "${c%%=*}" != "$1" ] || { printf '%s/' "${c#*=}" | sed 's#/*$#/#'; return 0; }; done; return 1
+}
+
+# check_components: prints the first problem of the declaration and returns 1, or returns 0.
+check_components() {
+  local c name root
+  for c in "${FACTORY_COMPONENTS[@]}"; do
+    name=${c%%=*} root=${c#*=}
+    [[ "$c" == *=* && "$name" =~ ^[a-z0-9][a-z0-9_-]*$ && -n "$root" && "$root" != /* ]] ||
+      { echo "FACTORY_COMPONENTS entry '$c' is not <name>=<root>/ (name: lower case letters, digits, - and _; root: a relative path)"; return 1; }
+    declare -F "component_${name//-/_}" >/dev/null || { echo "component $name has no function component_${name//-/_} in config.sh"; return 1; }
+  done
+}
+
+# Defaults of the per-component settings: for a flat config.sh, and for a component that leaves one unset.
+component_defaults() {
+  local root=""
+  [ -z "$COMPONENT" ] || root=$(component_root "$COMPONENT")
+  FACTORY_STACK=${FACTORY_STACK:-"(not described: read the README and the build files)"}
+  FACTORY_TEST_HINT=${FACTORY_TEST_HINT:-"(see project_tests in .factory/config.sh)"}
+  FACTORY_TEST_FILE_PATTERN=${FACTORY_TEST_FILE_PATTERN:-'(_test\.go|\.(test|spec)\.[cm]?[jt]sx?|_test\.py|test_[^/]*\.py)$'}
+  FACTORY_VERIFY_URL=${FACTORY_VERIFY_URL:-}
+  declare -p FACTORY_REQUIRED_TOOLS >/dev/null 2>&1 || FACTORY_REQUIRED_TOOLS=()
+  if ! declare -p FACTORY_CODE_PATHS >/dev/null 2>&1; then
+    if [ -n "$root" ]; then FACTORY_CODE_PATHS=("$root**"); else FACTORY_CODE_PATHS=("src/**" "tests/**"); fi
+  fi
+  declare -p FACTORY_CODE_COMMANDS >/dev/null 2>&1 || FACTORY_CODE_COMMANDS=()
+  declare -p FACTORY_VERIFY_COMMANDS >/dev/null 2>&1 || FACTORY_VERIFY_COMMANDS=("Bash(curl:*)")
+  declare -p FACTORY_LOCKED_EXTRA >/dev/null 2>&1 || FACTORY_LOCKED_EXTRA=()
+  declare -F project_setup >/dev/null || project_setup() { :; }
+  declare -F project_red_checks >/dev/null || project_red_checks() { :; }
+}
+
+# activate_component <name>: binds this process to one component: its settings and functions replace the others.
+activate_component() {
+  component_root "$1" >/dev/null || die "component $1 is not declared in FACTORY_COMPONENTS (.factory/config.sh)"
+  unset -v "${COMPONENT_SETTINGS[@]}"; unset -f "${COMPONENT_FUNCTIONS[@]}"
+  COMPONENT=$1
+  "component_${1//-/_}"
+  component_defaults
+  declare -F project_tests >/dev/null || die "component $1 must define project_tests (its whole suite) in component_${1//-/_}"
+}
+
+# components_summary: one line per component, its root, stack and tests, for agents that choose between them.
+components_summary() {
+  local c
+  for c in $(component_names); do
+    ( activate_component "$c" >/dev/null 2>&1
+      printf -- '- `%s` (root `%s`): %s. Tests: %s.%s\n' "$c" "$(component_root "$c")" "$FACTORY_STACK" "$FACTORY_TEST_HINT" \
+        "$(declare -F project_start >/dev/null || echo " No live system: no verify stage.")" )
+  done
+}
+
+# any_component_verifies: some component defines project_start (the spec stage, before a component is known).
+any_component_verifies() {
+  local c
+  for c in $(component_names); do ( activate_component "$c" >/dev/null 2>&1 && declare -F project_start >/dev/null ) && return 0; done
+  return 1
+}
+
+# components_named <file>...: the components whose root one of the files names as a path, in declaration order.
+components_named() {
+  local c root re
+  [ $# -gt 0 ] || return 0
+  for c in $(component_names); do
+    root=$(component_root "$c")
+    re="(^|[^[:alnum:]_./-])$(sed 's/[.[\*^$()+?{|]/\\&/g' <<<"$root")"
+    grep -qE "$re" "$@" 2>/dev/null && printf '%s\n' "$c"
+  done
+  return 0
+}
+
+verify_enabled() {
+  stage_skipped verify && return 1
+  if components_declared && [ -z "$COMPONENT" ]; then any_component_verifies; else declare -F project_start >/dev/null; fi
+}
+# stage_skipped <stage>: skipped for every change (FACTORY_SKIP_STAGES), or for this one. A change whose issue has
+# the label FACTORY_SMALL_LABEL (SMALL_CHANGE=1, read by factory.sh at the start of a run) skips the use cases and
+# the technical specification; with components it keeps the technical specification, which binds it to them.
+stage_skipped() {
+  [[ " $FACTORY_SKIP_STAGES " == *" $1 "* ]] && return 0
+  [ "${SMALL_CHANGE:-0}" = 1 ] || return 1
+  case $1 in usecases) return 0 ;; techspec) ! components_declared ;; *) return 1 ;; esac
+}
 
 # Files the factory never merges on its own. The core list protects the pipeline, the agents' instructions
 # (a prompt injection that persists) and CI; the project adds its own (FACTORY_SENSITIVE_PATTERN).
@@ -196,7 +295,9 @@ set_stage_label() { # mirrors the stage on the issue, for humans; failures never
   local label="factory:$1" old
   gh label create "$label" --color BFD4F2 --force >/dev/null 2>&1 || true
   for old in $(gh issue view "$ISSUE" --json labels -q '.labels[].name | select(startswith("factory:"))'); do
-    [ "$old" = "$label" ] || gh issue edit "$ISSUE" --remove-label "$old" >/dev/null 2>&1 || true
+    # The owner's labels stay: factory:small is read again by every run of the change.
+    [ "$old" = "$label" ] || [ "$old" = "${FACTORY_SMALL_LABEL:-factory:small}" ] || [ "$old" = "${FACTORY_TICKETS_LABEL:-factory:tickets}" ] ||
+      gh issue edit "$ISSUE" --remove-label "$old" >/dev/null 2>&1 || true
   done
   gh issue edit "$ISSUE" --add-label "$label" >/dev/null 2>&1 || true
 }
@@ -273,6 +374,8 @@ tools_for() {
             t+=",Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(date -u:*)" ;;
     review) t="Read,Glob,Grep$(edit_rules "$CHANGE_DIR/**"),Bash(git diff:*),Bash(git log:*),Bash(git show:*)" ;;
     verify) t="Read,Glob,Grep$(edit_rules "$CHANGE_DIR/**")$(join_rules "${FACTORY_VERIFY_COMMANDS[@]}")" ;;
+    # The tickets agent only reads the project and writes its result; tickets.sh publishes it.
+    tickets) t="Read,Glob,Grep$(edit_rules "$CHANGE_DIR/**")" ;;
     # Exactly the files of a failed merge (MERGE_FILES, set by resolve_conflicts in factory.sh).
     merge)  local -a merge_files; read -ra merge_files <<<"${MERGE_FILES:-}"
             t="Read,Glob,Grep$(edit_rules "${merge_files[@]}"),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*)" ;;
@@ -291,6 +394,7 @@ denied_for() {
   printf '%s' "$SECRET_READS"
   case $1 in spec|merge) return 0 ;; esac
   printf ',Edit(%s),Edit(%s/**)' "$GLOSSARY" "$ADR_DIR"
+  [ -z "${CONTRACT_FILE:-}" ] || printf ',Edit(%s)' "$CONTRACT_FILE"
 }
 
 # stage_prompt <name>: the core prompt, then this project's additions for the same stage. A local addition
@@ -306,6 +410,18 @@ stage_prompt() {
   [ ! -s "$f" ] || printf '\n## Project rules for this stage\n\n%s\n' "$(cat "$f")"
 }
 
+# The project as the agents see it: the bound component, or, before a change has one, every component.
+run_context_project() {
+  if components_declared && [ -z "$COMPONENT" ]; then
+    printf '%s\n' "- Components of this repository (a monorepo). A change belongs to the components whose roots its technical specification names; a change that spans several is split into one change per component, after its contract is fixed:"
+    components_summary
+    return
+  fi
+  [ -z "$COMPONENT" ] || printf '%s\n' "- Component: \`$COMPONENT\` (root \`$(component_root "$COMPONENT")\`). This change is confined to it."
+  printf '%s\n' "- Stack: $FACTORY_STACK" "- Test and build commands: $FACTORY_TEST_HINT"
+  [ -z "${CONTRACT_FILE:-}" ] || printf '%s\n' "- Contract with the other components: \`$CONTRACT_FILE\`, fixed before this change. Build exactly what it says and read it as read-only: when it is wrong or incomplete, write \`<change folder>/blocked.md\` with \`Category: contract\` and the gap; never work around it on one side."
+}
+
 run_context() {
   cat <<EOF
 
@@ -313,8 +429,7 @@ run_context() {
 - Issue: #$ISSUE
 - Change folder: $CHANGE_DIR (issue text and trusted comments in $CHANGE_DIR/issue.md)
 - Base branch: $FACTORY_BASE_BRANCH
-- Stack: $FACTORY_STACK
-- Test and build commands: $FACTORY_TEST_HINT
+$(run_context_project)
 - Documentation root: $FACTORY_DOCS (specifications in $SPEC_DIR, use cases in $USECASE_DIR, glossary $GLOSSARY, decisions $ADR_DIR)
 - API contract: ${FACTORY_API_CONTRACT:-none}
 - Paths the code stages may edit: ${FACTORY_CODE_PATHS[*]}
@@ -332,7 +447,7 @@ EOF
 # FACTORY_EFFORT_<AGENT> overrides it for one agent, the name in capitals with _ for - (FACTORY_EFFORT_REVIEW_SPEC).
 # An empty value counts as unset, as GitHub passes a repository variable that does not exist.
 EFFORT_LEVELS="low medium high xhigh max"
-EFFORT_AGENTS="spec usecases testcases techspec tests implement verify review-spec review-standards triage merge repair"
+EFFORT_AGENTS="spec usecases testcases techspec tests implement verify review-spec review-standards triage merge repair tickets"
 effort_var() { local v=${1//-/_}; printf 'FACTORY_EFFORT_%s' "${v^^}"; }
 
 # effort_for <agent>: the effort that agent runs with.
@@ -358,23 +473,83 @@ check_efforts() {
   return $bad
 }
 
+# Model of the agents (claude --model). Each agent has a default: Opus where a mistake goes unchecked (the
+# specification everything follows, the tests, the code, the verifier, the review against the specification and
+# the triage of findings, the repairs), Sonnet where a gate or a later agent checks the work (use cases, test cases,
+# technical specification, standards review, merges, tickets), which costs about half. FACTORY_MODEL sets one
+# model for every agent instead; FACTORY_MODEL_<AGENT> sets one agent's, named as for the effort
+# (FACTORY_MODEL_REVIEW_STANDARDS), and wins over both. An empty value counts as unset.
+OPUS=claude-opus-5-5 SONNET=claude-sonnet-5-5
+declare -gA DEFAULT_MODELS=([spec]=$OPUS [usecases]=$SONNET [testcases]=$SONNET [techspec]=$SONNET [tests]=$OPUS
+  [implement]=$OPUS [verify]=$OPUS [review-spec]=$OPUS [review-standards]=$SONNET [triage]=$OPUS [merge]=$SONNET
+  [repair]=$OPUS [tickets]=$SONNET)
+model_var() { local v=${1//-/_}; printf 'FACTORY_MODEL_%s' "${v^^}"; }
+
+# model_for <agent>: the model that agent runs with.
+model_for() {
+  local var
+  var=$(model_var "$1")
+  printf '%s' "${!var:-${FACTORY_MODEL:-${DEFAULT_MODELS[$1]:-$OPUS}}}"
+}
+
+# check_models: one line per FACTORY_MODEL_<X> that names no agent, and status 1 when there is one, so that a
+# typo stops the run before any agent spends tokens. The model names themselves are claude's to check.
+check_models() {
+  local v a known bad=0
+  for v in $(compgen -v FACTORY_MODEL_); do
+    [ -n "${!v}" ] || continue
+    known=
+    for a in $EFFORT_AGENTS; do [ "$(model_var "$a")" != "$v" ] || known=1; done
+    [ -n "$known" ] || { echo "$v names no agent; the agents are: $EFFORT_AGENTS"; bad=1; }
+  done
+  return $bad
+}
+
+# tool_names <allowed tools>: the tools an agent is given (claude --tools), the names its --allowedTools rules use;
+# Edit rules cover Write too. Every tool definition is sent with every request of a session, so a tool the agent
+# may not use costs tokens on each turn for nothing: with all of them, they outweigh the rest of a small change.
+tool_names() { tr ',' '\n' <<<"$1" | sed 's/(.*//' | awk 'NF && !seen[$0]++' | sed '/^Edit$/a Write' | paste -sd, -; }
+
+# bash_rules <allowed tools>: what the agent may run with Bash, in its prompt. Agents try commands their profile does
+# not allow (a reviewer runs the tests, a verifier chains curl calls with ;) and each refusal costs a turn that
+# resends the whole context.
+bash_rules() {
+  local cmds
+  cmds=$(tr ',' '\n' <<<"$1" | sed -n 's/^Bash(\(.*\))$/\1/p' | sed 's/:\*$//; s/ \*$//' | awk '!seen[$0]++' | sed 's/.*/`&`/' | paste -sd, - | sed 's/,/, /g')
+  if [ -z "$cmds" ]; then
+    printf '%s\n' "- Commands: you have no Bash tool. Read files with Read, find them with Glob and Grep."
+  else
+    printf '%s\n' "- Commands: Bash runs only commands that start with one of $cmds, and one per call: it refuses a line that chains commands (\`;\`, \`&&\`, \`|\`, \`cd … &&\`). Read files with Read (not \`cat\`, \`head\`, \`tail\`), search with Grep and Glob; anything else, such as running the tests when your list does not have them, is refused."
+  fi
+}
+
+# The prompt cache of an agent's session (CLAUDE_CODE_PROMPT_CACHE_TTL): a session lasts minutes, so 5 minutes is
+# enough, and its cache writes cost less than the 1-hour ones Claude Code uses on a subscription.
+PROMPT_CACHE_TTL=${FACTORY_PROMPT_CACHE_TTL:-5m}
+
 # run_agent <prompt name> <tool profile> [extra context]
 # Every stage is a fresh, independent Claude process: no shared context between roles.
 run_agent() {
-  local name=$1 profile=$2 extra=${3:-} tools denied prompt effort
+  local name=$1 profile=$2 extra=${3:-} tools denied prompt effort names model
   tools=$(tools_for "$profile")
   effort=$(effort_for "$name")
+  model=$(model_for "$name")
   denied=$(denied_for "$profile")
   prompt="$(stage_prompt "$name")
 $(run_context)
+$(bash_rules "$tools")
 $extra"
-  log "agent $name ($profile, effort $effort)"
+  names=$(tool_names "$tools")
+  log "agent $name ($profile, $model, effort $effort)"
   # The agent never sees the GitHub token, and Claude Code scrubs its own credentials from the environment
   # of the commands it runs (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB). The scrub forces the default permission mode,
   # so the agent only gets what --allowedTools grants.
+  # Only the profile's tools, and no MCP server from any configuration (the agents use none).
   env -u GH_TOKEN -u GITHUB_TOKEN -u FACTORY_GH_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
+    CLAUDE_CODE_PROMPT_CACHE_TTL="$PROMPT_CACHE_TTL" \
   claude -p "$prompt" \
-    --model "$MODEL" --effort "$effort" --max-turns "$MAX_TURNS" \
+    --model "$model" --effort "$effort" --max-turns "$MAX_TURNS" \
+    --tools "$names" --strict-mcp-config ${FACTORY_MAX_BUDGET_USD:+--max-budget-usd "$FACTORY_MAX_BUDGET_USD"} \
     --allowedTools "$tools" --disallowedTools "$denied" \
     --output-format json >"$LOG_DIR/$name.json" 2>"$LOG_DIR/$name.err" \
     || { agent_log "$name"; agent_failed "$name"; }
@@ -396,9 +571,11 @@ $extra"
 # this also covers a file written through another tool.
 restore_single_writer() {
   local p
-  for p in $(git diff --name-only HEAD -- "$GLOSSARY" "$ADR_DIR"; git ls-files -o --exclude-standard -- "$GLOSSARY" "$ADR_DIR"); do
+  local -a kept=("$GLOSSARY" "$ADR_DIR")
+  [ -z "${CONTRACT_FILE:-}" ] || kept+=("$CONTRACT_FILE")
+  for p in $(git diff --name-only HEAD -- "${kept[@]}"; git ls-files -o --exclude-standard -- "${kept[@]}"); do
     if git cat-file -e "HEAD:$p" 2>/dev/null; then git checkout -q HEAD -- "$p"; else rm -f -- "$p"; fi
-    log "restored $p: only the spec stage writes the glossary and the decision records"
+    log "restored $p: only the spec stage writes the glossary and the decision records, and a component's change never edits its contract"
   done
 }
 
@@ -483,10 +660,31 @@ die_if_usage_limit() {
   done
 }
 
-# agent_failed <prompt name>: report a failed agent, telling a usage limit apart from an agent error.
+# die_if_agent_limit <prompt name>...: an agent that reached its turn limit (FACTORY_MAX_TURNS) or its budget
+# (FACTORY_MAX_BUDGET_USD) stops the run for the owner. Relaunched as an error, it would run the same session again
+# to the same limit, three times and then in repairs: the costliest way to fail.
+die_if_agent_limit() {
+  local name kind
+  for name in "$@"; do
+    kind=$(jq -r 'if type == "object" then .subtype // "" else "" end' "$LOG_DIR/$name.json" 2>/dev/null || true)
+    case $kind in
+      error_max_turns) kind="its turn limit ($MAX_TURNS turns, FACTORY_MAX_TURNS)" ;;
+      error_max_budget_usd) kind="its budget (${FACTORY_MAX_BUDGET_USD:-?} USD, FACTORY_MAX_BUDGET_USD)" ;;
+      *) continue ;;
+    esac
+    # Read by the EXIT trap of factory.sh.
+    # shellcheck disable=SC2034
+    FAIL_REASON=agent-limit
+    die "agent $name reached $kind before finishing: the change may be too large for one session, or the agent went in circles (log: $LOG_DIR/$name.log)"
+  done
+}
+
+# agent_failed <prompt name>: report a failed agent, telling a usage limit and an agent's own limit apart from an
+# agent error.
 agent_failed() {
   tail -40 "$LOG_DIR/$1.log" >&2
   die_if_usage_limit "$1"
+  die_if_agent_limit "$1"
   die "agent $1 failed (log: $LOG_DIR/$1.log)"
 }
 

@@ -18,7 +18,7 @@ requirement_ids() { # FR IDs this change defines or modifies: definition lines a
   { git diff -U0 "$base" -- "$SPEC_DIR/*/functional.md" | sed -n 's/^+//p'
     # shellcheck disable=SC2086
     [ -z "$untracked" ] || cat $untracked
-  } | grep -oE "$FR_DEFINITION" | grep -oE 'FR-[A-Z0-9-]+-[0-9]{3}$' | sort -u
+  } | { grep -oE "$FR_DEFINITION" || true; } | { grep -oE 'FR-[A-Z0-9-]+-[0-9]{3}$' || true; } | sort -u
 }
 
 test_files() { changed_files | grep -E "$FACTORY_TEST_FILE_PATTERN" || true; }
@@ -88,6 +88,10 @@ gate_testcases() {
   for id in $(requirement_ids); do
     grep -q "$id" "$cases" || { echo "requirement $id has no test case"; missing=1; }
   done
+  # One side of a contract: its tests come from the contract's examples, so a side that drifts fails its own suite.
+  if [ -n "${CONTRACT_FILE:-}" ] && ! grep -E 'TC-[0-9]{3}' "$cases" | grep -qi contract; then
+    echo "no test case is a contract test: derive at least one TC-NNN from the examples of $CONTRACT_FILE and say \"contract\" in it"; missing=1
+  fi
   return $missing
 }
 
@@ -96,7 +100,37 @@ gate_techspec() {
   for f in $(functional_files); do
     [ -f "$(dirname "$f")/technical.md" ] || { echo "$(dirname "$f")/technical.md missing"; missing=1; }
   done
-  return $missing
+  [ $missing = 0 ] || return 1
+  components_declared || return 0
+  local named
+  named=$(change_components)
+  [ -n "$named" ] || { echo "the technical specification names no path under a component root ($(for c in $(component_names); do printf '%s ' "$(component_root "$c")"; done)): name the files to change"; return 1; }
+  [ "$(wc -l <<<"$named")" -gt 1 ] || return 0
+  # Spans several components: a complete contract first, so each side can be built and tested on its own.
+  local contracts open
+  contracts=$(contract_files)
+  [ -n "$contracts" ] || { echo "the change spans the components $(tr '\n' ' ' <<<"$named")but writes no contract: write $SPEC_DIR/<subject>/contract.md (or an OpenAPI or JSON Schema contract.* file) with every endpoint or message, its fields and types, status codes and errors, ordering and idempotency rules, and examples"; return 1; }
+  # shellcheck disable=SC2086
+  open=$(grep -nHiE "$CONTRACT_OPEN_POINTS" $contracts || true)
+  [ -z "$open" ] || { printf '%s\n' "$open"; echo "the contract has open points (above): settle them, or ask the owner in questions.md"; return 1; }
+}
+
+# Markers of an unfinished contract: a gap goes to the owner before any component builds on it.
+CONTRACT_OPEN_POINTS='\bTBD\b|\bTODO\b|\bFIXME\b|to be (decided|defined|confirmed|determined)|\?\?\?|<type>|type:[[:space:]]*$'
+
+# The technical specifications of this change.
+technical_files() { local f; for f in $(functional_files); do [ ! -f "$(dirname "$f")/technical.md" ] || printf '%s\n' "$(dirname "$f")/technical.md"; done; }
+
+# change_components: the components whose roots the technical specifications of this change name.
+change_components() {
+  # shellcheck disable=SC2046
+  components_named $(technical_files)
+}
+
+# contract_files: the contracts this change writes: <subject>/contract.* next to the specifications, or the API contract.
+contract_files() {
+  changed_files "$SPEC_DIR/*/contract.*"
+  [ -z "$FACTORY_API_CONTRACT" ] || changed_files "$FACTORY_API_CONTRACT"
 }
 
 # TDD red: every test case is automated and the suite fails before the implementation exists.

@@ -28,8 +28,9 @@ cd "$(git rev-parse --show-toplevel)"
 load_config
 for cmd in claude gh git jq ${FACTORY_REQUIRED_TOOLS[@]+"${FACTORY_REQUIRED_TOOLS[@]}"}; do command -v "$cmd" >/dev/null || die "$cmd is required"; done
 
-MODEL=${FACTORY_MODEL:-claude-opus-5-5}
+MODEL=$(model_for repair)
 efforts=$(check_efforts) || die "$efforts"
+models=$(check_models) || die "$models"
 EFFORT=$(effort_for repair)
 MAX_TURNS=${FACTORY_REPAIR_MAX_TURNS:-200}
 ATTEMPTS=${FACTORY_REPAIR_ATTEMPTS:-2}
@@ -129,12 +130,15 @@ $( [ ! -s "$FACTORY_HOME/local/prompts/repair.md" ] || printf '\n## Project rule
 - Factory core (read-only for you): .factory/core/ (workflow reference: .factory/core/docs/WORKFLOW.md)
 - Stack: $FACTORY_STACK; tests: $FACTORY_TEST_HINT
 - Write your summary to $CTX/summary.md
+$(bash_rules "$tools")
 - Attempt $1 of $ATTEMPTS
 $2"
   log "repair agent, attempt $1, effort $EFFORT"
   env -u GH_TOKEN -u GITHUB_TOKEN -u FACTORY_GH_TOKEN CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1 \
+    CLAUDE_CODE_PROMPT_CACHE_TTL="$PROMPT_CACHE_TTL" \
   claude -p "$prompt" \
     --model "$MODEL" --effort "$EFFORT" --max-turns "$MAX_TURNS" \
+    --tools "$(tool_names "$tools")" --strict-mcp-config \
     --allowedTools "$tools" --disallowedTools "$SECRET_READS" \
     --output-format json >"$LOG_DIR/repair.json" 2>"$LOG_DIR/repair.err" \
     || { agent_log repair; agent_failed repair; }

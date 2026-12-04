@@ -45,11 +45,10 @@ if [ "$(uname -s)" = Linux ]; then
   for cmd in bwrap socat; do command -v "$cmd" >/dev/null || die "$cmd is required by the Claude Code sandbox"; done
 fi
 
-# MODEL, MAX_TURNS and TRUSTED_ACTORS are read by lib.sh (run_agent, refresh_issue_context); the effort is
-# resolved per agent there (effort_for).
-# shellcheck disable=SC2034
-MODEL=${FACTORY_MODEL:-claude-opus-5-5}
+# MAX_TURNS and TRUSTED_ACTORS are read by lib.sh (run_agent, refresh_issue_context); the model and the effort
+# are resolved per agent there (model_for, effort_for).
 efforts=$(check_efforts) || die "$efforts"
+models=$(check_models) || die "$models"
 # shellcheck disable=SC2034
 MAX_TURNS=${FACTORY_MAX_TURNS:-150}
 MAX_ROUNDS=${FACTORY_MAX_ROUNDS:-3}         # review → fix rounds before asking the owner
@@ -61,9 +60,29 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 TRUSTED_ACTORS=${FACTORY_TRUSTED_ACTORS:-${REPO%%/*}}
 LOG_DIR=${FACTORY_LOG_DIR:-$(mktemp -d)}; mkdir -p "$LOG_DIR"
 BRANCH="ai-dev/issue-$ISSUE"
-STAGES=(spec usecases testcases techspec tests implement verify pr review triage merge)
+STAGES=(spec usecases testcases techspec split tests implement verify pr review triage merge)
 
 # ---- branch and change folder ----
+
+# A sub-issue that a split opened for one component (stage_split) carries a marker in its body, written by the
+# factory with the owner's token. Its change starts at the test cases: the specifications and the contract are on
+# the base branch already. Only a trusted author's marker counts.
+COMPONENT_MARKER='<!-- factory-component '
+start_component_change() {
+  local spec
+  spec=$(gh issue view "$ISSUE" --json body,author | jq -c --arg t "$TRUSTED_ACTORS" '
+    select(.author.login as $a | $t | split(",") | index($a)) | .body |
+    capture("<!-- factory-component (?<m>\\{.*?\\}) -->").m | fromjson' 2>/dev/null || true)
+  [ -n "$spec" ] || return 0
+  components_declared || die "#$ISSUE is the part of a split change for one component, but .factory/config.sh declares no FACTORY_COMPONENTS"
+  jq --argjson m "$spec" '. + {stage: "testcases", components: [$m.component], split_parent: $m.parent, contract: $m.contract, parent_change: $m.change}' \
+    "$STATE" >"$STATE.tmp" && mv "$STATE.tmp" "$STATE"
+  # The parent's feature path needs every component running together; each side is proved by its own tests,
+  # contract tests included.
+  printf 'Part of the split change #%s for component `%s`: its feature path needs every component running together. This side is proved by its tests, contract tests included.\n' \
+    "$(jq -r .parent <<<"$spec")" "$(jq -r .component <<<"$spec")" >"$CHANGE_DIR/no-feature-path.md"
+  log "#$ISSUE: component $(jq -r .component <<<"$spec") of the split change #$(jq -r .parent <<<"$spec"); starting at the test cases"
+}
 
 [ -z "$(git status --porcelain)" ] || die "the working tree is not clean"
 git var GIT_COMMITTER_IDENT >/dev/null 2>&1 || die "git has no identity to commit with: set user.name and user.email (the workflows set them from FACTORY_GIT_NAME and FACTORY_GIT_EMAIL)"
@@ -82,8 +101,18 @@ if [ -z "$CHANGE_DIR" ]; then
   CHANGE_DIR="$CHANGES_DIR/$(date -u +%Y-%m-%d-%H%M)-issue-$ISSUE-$slug"
   mkdir -p "$CHANGE_DIR"
   jq -n --argjson i "$ISSUE" '{issue: $i, stage: "spec", round: 0, series_start: 0, pr: ""}' >"$CHANGE_DIR/state.json"
+  STATE="$CHANGE_DIR/state.json"
+  start_component_change
 fi
 STATE="$CHANGE_DIR/state.json"
+# The component this change is bound to (named by its technical specification, or by its split sub-issue).
+if [ "$(jq '.components // [] | length' "$STATE")" = 1 ]; then
+  activate_component "$(jq -r '.components[0]' "$STATE")"
+  for cmd in ${FACTORY_REQUIRED_TOOLS[@]+"${FACTORY_REQUIRED_TOOLS[@]}"}; do
+    command -v "$cmd" >/dev/null || die "$cmd is required (component $COMPONENT)"
+  done
+fi
+CONTRACT_FILE=$(state_get contract)
 export ISSUE CHANGE_DIR FACTORY_BASE_BRANCH LOG_DIR
 log "issue #$ISSUE, branch $BRANCH, change $CHANGE_DIR, stage $(state_get stage), logs $LOG_DIR"
 
@@ -103,6 +132,13 @@ report_failure() {
     printf '%s\n\n_Agent factory, stage `%s`. The supervisor relaunches it after the reset; it resumes at this stage._\n%s\n' \
       "The run stopped: $detail" "$(state_get stage)" "$(run_link)" | issue_comment "$(stop_marker usage-limit "$FAIL_EXTRA")"
     set_stage_label waiting-limit
+  elif [ "$FAIL_REASON" = agent-limit ]; then
+    # Not retried: the same session would reach the same limit again. The owner splits the issue or raises it.
+    printf '%s\n\n%s\n\n_Agent factory, stage `%s`. Answer in a comment to resume it at this stage._\n%s\n' \
+      "The run stopped: $detail" \
+      "Split the issue into smaller ones, or raise the limit (\`FACTORY_MAX_TURNS\`, \`FACTORY_MAX_BUDGET_USD\` in \`.factory/config.sh\`; \`FACTORY_MAX_BUDGET_USD\` also as a repository variable), then answer here." \
+      "$(state_get stage)" "$(run_link)" | issue_comment "$(stop_marker agent-limit)"
+    set_stage_label needs-input
   else
     printf '%s\n\n_Agent factory, stage `%s`. The supervisor retries it._\n%s\n' \
       "The run failed: $detail" "$(state_get stage)" "$(run_link)" | issue_comment "$(stop_marker error)"
@@ -123,8 +159,15 @@ next_stage() { # next_stage <stage>: the following stage that is not skipped
     if [ $found = 1 ]; then
       case $s in
         usecases|techspec) stage_skipped "$s" && continue ;;
-        verify) verify_enabled || continue ;;
+        verify) if ! verify_enabled; then
+                  [ -z "$COMPONENT" ] || declare -F project_start >/dev/null || log "verify: component $COMPONENT has no project_start; no live verify stage"
+                  continue
+                fi ;;
       esac
+      # A component's part of a split change has its technical specification already, and only a change that
+      # spans several components is split.
+      [ "$s" != techspec ] || [ -z "$(state_get split_parent)" ] || continue
+      [ "$s" != split ] || [ "$(jq '.components // [] | length' "$STATE")" -gt 1 ] || continue
       echo "$s"; return
     fi
     [ "$s" != "$1" ] || found=1
@@ -191,6 +234,7 @@ $BLOCKED_FEEDBACK"
       continue
     fi
     [ "$name" != spec ] || { stop_if_declined; stop_if_questions; }
+    [ "$name" != techspec ] || stop_if_questions # a contract gap that only the owner can settle
     if out=$(run_gate "$gate" 2>&1); then return 0; fi
     log "attempt $attempt of $name failed $gate: $(gate_log <<<"$out" | tail -1)"
     feedback="
@@ -251,13 +295,111 @@ stage_usecases() {
 
 stage_testcases() {
   # The exact list gate_testcases checks: new requirements and existing ones whose definition line changed.
-  run_stage testcases docs gate_testcases "- Requirements to cover (each must appear in testcases.md): $(requirement_ids | tr '\n' ' ')"
+  local extra
+  extra="- Requirements to cover (each must appear in testcases.md): $(requirement_ids | tr '\n' ' ')"
+  [ -z "$(state_get split_parent)" ] || extra="- This change is the part of the split change #$(state_get split_parent) that belongs to the component \`$COMPONENT\`. Its specifications are on the base branch already: write the test cases of this component's part of $(state_get parent_change)/testcases.md (keep their FR- and UC- IDs), and contract tests derived from the examples of $CONTRACT_FILE, each saying \"contract\"."
+  run_stage testcases docs gate_testcases "$extra"
   advance "docs(test-cases): test cases for #$ISSUE"
 }
 
 stage_techspec() {
   run_stage techspec docs gate_techspec
+  if components_declared; then
+    state_set components "$(change_components | jq -R . | jq -sc .)"
+    log "components of #$ISSUE: $(change_components | tr '\n' ' ')"
+    if [ "$(jq '.components | length' "$STATE")" = 1 ]; then activate_component "$(jq -r '.components[0]' "$STATE")"; fi
+  fi
   advance "docs(tech): technical specification for #$ISSUE"
+}
+
+# Split: a change that spans several components. Its specifications and contract are merged on their own first (a
+# pull request with documentation only), then each component gets a sub-issue: an ordinary one-component run that
+# starts at the test cases. The sub-issues do not wait for each other; the contract is what they share.
+stage_split() {
+  local pr contracts c n url subs
+  [ "${FACTORY_PUSH:-1}" = 1 ] || { checkpoint "chore(factory): ready to split"; log "--no-push: stopping before the split"; exit 0; }
+  contracts=$(contract_files | tr '\n' ' ')
+  [ -n "$(state_get contract)" ] || state_set contract "$(contract_files | head -1)"
+  checkpoint "chore(factory): split #$ISSUE by component"
+  pr=$(state_get pr)
+  if [ -z "$pr" ]; then
+    pr=$(gh pr list --head "$BRANCH" --state all --json number -q '.[0].number')
+    [ -n "$pr" ] || pr=$(gh pr create --base "$FACTORY_BASE_BRANCH" --head "$BRANCH" \
+      --title "$FACTORY_LABEL #$ISSUE: specification and contract" --body "$(split_pr_body "$contracts")" | grep -oE '[0-9]+$')
+    state_set pr "$pr"; checkpoint "chore(factory): pull request #$pr (specification and contract)"
+  fi
+  if [ "$(gh pr view "$pr" --json state -q .state)" != MERGED ]; then
+    local failed rc=0 out
+    [ -z "$(production_paths)" ] || die "the split pull request #$pr holds more than documentation: $(production_paths | tr '\n' ' ')"
+    if [ "${FACTORY_CHECKS:-1}" = 1 ]; then
+      failed=$(pr_checks "$pr") || rc=$?
+      [ "$rc" = 0 ] || stop_for_user needs-input checks "The checks of the specification and contract PR #$pr fail or never finish:
+
+$failed
+Fix them on the branch \`$BRANCH\` and answer here."
+    fi
+    out=$(gh pr merge "$pr" --squash --match-head-commit "$(git rev-parse HEAD)" 2>&1) ||
+      stop_for_user needs-human merge-failed "Merging the specification and contract PR #$pr failed:
+\`\`\`
+$out
+\`\`\`
+Fix the cause, or merge it by hand, then run the factory again."
+  fi
+  ensure_type_label "$TYPE_TECHNICAL"
+  for c in $(jq -r '.components[]' "$STATE"); do
+    [ -z "$(jq -r --arg c "$c" '.subs[$c] // empty' "$STATE")" ] || continue
+    url=$(gh issue create --title "$(origin_prefix "$ISSUE") $(gh issue view "$ISSUE" --json title -q .title) ($c)" \
+      --label "$TYPE_TECHNICAL" --body "$(component_issue_body "$c" "$pr")") || die "could not open the sub-issue of component $c: $url"
+    n=${url##*/}
+    state_set subs "$(jq -c --arg c "$c" --argjson n "$n" '(.subs // {}) + {($c): $n}' "$STATE")"
+    checkpoint "chore(factory): sub-issue #$n for component $c"
+    link_sub_issue "$ISSUE" "$n" || log "could not make #$n a sub-issue of #$ISSUE"
+    gh issue edit "$n" --add-label "$FACTORY_LABEL" >/dev/null || log "could not add the $FACTORY_LABEL label to #$n"
+  done
+  subs=$(jq -r '.subs | to_entries[] | "- #\(.value): component `\(.key)`"' "$STATE")
+  state_set stage "done"
+  checkpoint "chore(factory): #$ISSUE split by component"
+  git push -q origin --delete "$BRANCH" >/dev/null 2>&1 || true
+  set_stage_label split
+  printf '%s\n' "This change spans several components. Its specification and contract are on \`$FACTORY_BASE_BRANCH\` (PR #$pr), and each component is built in its own sub-issue, in parallel:
+
+$subs
+
+This issue is closed when they all are merged. A sub-issue that finds the contract wrong stops and reports it here." | issue_comment
+}
+
+split_pr_body() { # split_pr_body <contract files>
+  cat <<EOF
+Specification and contract of #$ISSUE, which spans the components $(jq -r '.components | map("`" + . + "`") | join(", ")' "$STATE"). Merged before any code, so that each component is built against the same contract, in its own sub-issue.
+
+- Functional specification: $(functional_files | tr '\n' ' ')
+- Technical specification: $(technical_files | tr '\n' ' ')
+- Contract: $1
+- Test cases: \`$CHANGE_DIR/testcases.md\`
+
+Part of #$ISSUE
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+EOF
+}
+
+component_issue_body() { # component_issue_body <component> <split pr>
+  local marker
+  marker=$(jq -cn --arg c "$1" --argjson p "$ISSUE" --arg k "$(state_get contract)" --arg ch "$CHANGE_DIR" \
+    '{component: $c, parent: $p, contract: $k, change: $ch}')
+  cat <<EOF
+$COMPONENT_MARKER$marker -->
+Part of #$ISSUE
+
+Build the part of #$ISSUE that belongs to the component \`$1\` (root \`$(component_root "$1")\`), against the contract fixed in PR #$2.
+
+- Contract: \`$(state_get contract)\`. Build exactly what it says. When it is wrong or incomplete, the run stops and reports it: it is never changed on one side only.
+- Functional specification: $(functional_files | tr '\n' ' ')
+- Technical specification: $(technical_files | tr '\n' ' ')
+- Test cases of the whole change: \`$CHANGE_DIR/testcases.md\`. This component's test cases cover its part of them, plus contract tests derived from the contract's examples: as a provider it answers them, as a consumer it produces and parses them.
+
+_Opened by the agent factory when it split #$ISSUE by component. The other components' sub-issues do not block this one._
+EOF
 }
 
 # handle_blocked <stage> <who> <what it resumes with>: acts on $CHANGE_DIR/blocked.md, which an agent writes when it
@@ -290,6 +432,17 @@ handle_blocked() {
 $blocked
 
 Add it on \`$FACTORY_BASE_BRANCH\` (or say in a comment how to do without it), then answer here: the run resumes at \`$stage\` with $resumes."
+  fi
+  if grep -qiE '^Category:[[:space:]]*contract' <<<"$blocked"; then
+    local parent
+    parent=$(state_get split_parent)
+    [ -z "$parent" ] || printf '%s\n%s\n\n%s\n' "$FACTORY_MARKER" "The component \`$COMPONENT\` (#$ISSUE) finds the contract \`$CONTRACT_FILE\` wrong or incomplete:" "$blocked" |
+      gh issue comment "$parent" --body-file - >/dev/null 2>&1 || true
+    stop_for_user needs-input contract "${who^} finds the contract \`${CONTRACT_FILE:-?}\` wrong or incomplete. A component never changes it on its own: every side must see the same change.
+
+$blocked
+
+Fix the contract on \`$FACTORY_BASE_BRANCH\`${parent:+ (it belongs to #$parent, whose other components must follow it)}, then answer here: the run resumes at \`$stage\`."
   fi
   if grep -qiE '^Category:[[:space:]]*feature-path' <<<"$blocked"; then
     stop_for_user needs-input feature-path "${who^} reports that the feature path asks for steps the verify stage cannot run, which no code change fixes:
@@ -697,9 +850,15 @@ stage_review() {
   local pr round review a pids=()
   pr=$(state_get pr); round=$(( $(state_get round) + 1 ))
   review="$CHANGE_DIR/review-r$round.json"
+  # From the second round on, the reviewers read what changed since the last review: the rest was reviewed already,
+  # and reading the whole pull request again costs a full review per round and raises the same findings again.
+  local last
+  last=$(state_get reviewed_head)
+  { [ -n "$last" ] && git cat-file -e "$last^{commit}" 2>/dev/null; } || last=""
   review_context() { # review_context <axis> [note]
     printf '%s\n' "- Pull request: #$pr, head $(git rev-parse HEAD)" "- Diff: git diff origin/$FACTORY_BASE_BRANCH...HEAD" \
       "- Write your findings to $CHANGE_DIR/review-r$round-$1.json"
+    [ -z "$last" ] || printf '%s\n' "- Review round $round. Round $((round - 1)) reviewed the pull request up to $last; its findings and their triage are in $CHANGE_DIR/review-r$((round - 1)).json and triage-r$((round - 1)).json. Review the changes since then (git diff $last HEAD, leaving out what a merge of $FACTORY_BASE_BRANCH brought): whether they fix the blocking findings, and what they break or add. Read the rest of the diff only as context: do not report again what round $((round - 1)) found or let pass."
     [ -z "${2:-}" ] || printf '%s\n' "$2"
   }
   for a in spec standards; do
@@ -710,6 +869,7 @@ stage_review() {
   for a in "${pids[@]}"; do wait "$a" || failed=1; done
   if [ $failed = 1 ]; then
     die_if_usage_limit review-spec review-standards
+    die_if_agent_limit review-spec review-standards
     die "a review agent failed (logs in $LOG_DIR: review-spec.log, review-standards.log)"
   fi
   local attempt
@@ -732,6 +892,7 @@ stage_review() {
   rm -f "$CHANGE_DIR/review-r$round-spec.json" "$CHANGE_DIR/review-r$round-standards.json"
   post_review "$pr" "$review" "$round"
   state_set round "$round"
+  state_set reviewed_head "$(git rev-parse HEAD)"
   advance "chore(factory): review round $round of #$pr"
 }
 
@@ -944,6 +1105,22 @@ Fix the cause (for example update the branch from \`$FACTORY_BASE_BRANCH\`) and 
   git push -q origin --delete "$BRANCH" >/dev/null 2>&1 || true
   set_stage_label "done"
   echo "PR #$pr merged into \`$FACTORY_BASE_BRANCH\`." | issue_comment
+  close_split_parent
+}
+
+# close_split_parent: the last component of a split change to be merged closes the parent issue.
+close_split_parent() {
+  local parent open
+  parent=$(state_get split_parent)
+  [ -n "$parent" ] || return 0
+  open=$(gh api "repos/$REPO/issues/$parent/sub_issues?per_page=100" 2>/dev/null |
+    jq -r --argjson me "$ISSUE" '[.[] | select(.state == "open" and .number != $me) | "#\(.number)"] | join(" ")') || return 0
+  if [ -z "$open" ]; then
+    printf '%s\n%s\n' "$FACTORY_MARKER" "Every component of this change is merged; the last one was #$ISSUE." | gh issue comment "$parent" --body-file - >/dev/null 2>&1 || true
+    gh issue close "$parent" >/dev/null 2>&1 || log "could not close #$parent"
+  else
+    log "#$parent still has open components: $open"
+  fi
 }
 
 # ---- main loop ----
@@ -955,12 +1132,17 @@ if [ "$stage" != "done" ] && [[ " ${STAGES[*]} " != *" $stage "* ]]; then
   die "state.json records the stage '$stage', which this version of the factory does not have (stages: ${STAGES[*]}). Set stage in $STATE to one of them, commit and push it, then run the factory again"
 fi
 refresh_issue_context
+# A small change (the owner's label FACTORY_SMALL_LABEL) skips the use cases and the technical specification.
+if gh issue view "$ISSUE" --json labels -q '.labels[].name' 2>/dev/null | grep -qxF "$FACTORY_SMALL_LABEL"; then
+  SMALL_CHANGE=1; log "#$ISSUE is labelled $FACTORY_SMALL_LABEL: no use cases$(components_declared || echo ' and no technical specification')"
+fi
 while :; do
   stage=$(state_get stage)
   [ "$stage" != "done" ] || { log "issue #$ISSUE is done"; break; }
   # A skipped or disabled stage recorded by an older configuration: move past it.
   case $stage in
     usecases|techspec) if stage_skipped "$stage"; then advance "chore(factory): skip $stage"; continue; fi ;;
+    split) if [ "$(jq '.components // [] | length' "$STATE")" -le 1 ]; then advance "chore(factory): one component, no split"; continue; fi ;;
     verify) if ! verify_enabled; then advance "chore(factory): skip verify"; continue; fi ;;
   esac
   set_stage_label "$stage"

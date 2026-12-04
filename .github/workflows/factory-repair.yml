@@ -32,8 +32,10 @@ jobs:
       GH_TOKEN: ${{ secrets.FACTORY_TOKEN }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       FACTORY_MODEL: ${{ vars.FACTORY_MODEL }}
+      FACTORY_MAX_BUDGET_USD: ${{ vars.FACTORY_MAX_BUDGET_USD }}
       FACTORY_EFFORT: ${{ vars.FACTORY_EFFORT }}
       FACTORY_EFFORT_REPAIR: ${{ vars.FACTORY_EFFORT_REPAIR }}
+      FACTORY_MODEL_REPAIR: ${{ vars.FACTORY_MODEL_REPAIR }}
     steps:
       - uses: actions/checkout@v7
         with:
