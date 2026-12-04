@@ -43,14 +43,11 @@ While the service runs, tracking is always on; no command, setting or button swi
 
 - Still and moving come from activity recognition (Google Play services): `STILL` is still; any other activity, no
   data yet or no recognition at all counts as moving.
-- Moving: one balanced location request, at most every 2 min and 50 m. Without Google Play services it is a request to
-  the platform network provider. Requests do not wait for an accurate location (`waitForAccurateLocation` off).
-- Hybrid accuracy: tracking starts balanced. While moving, a reading of the moving request with accuracy worse than
-  100 m replaces it with a high-accuracy request (GPS; the platform `gps` provider without Google Play services), same
-  2 min and 50 m. After 3 readings in a row with accuracy of 50 m or better, or on going still, it returns to
-  balanced. The stop request is always balanced, so no high-accuracy request stays open while still.
-- On `STILL`: one balanced reading within 30 s is stored as the stop point, whatever its distance; then no active
-  request stays open until movement resumes.
+- Moving: one high-accuracy location request (GPS and Wi-Fi), at most every 2 min and 50 m, whatever the accuracy of
+  its readings: it never changes with `acc`. Without Google Play services it is a request to the platform network
+  provider. Requests do not wait for an accurate location (`waitForAccurateLocation` off).
+- On `STILL`: one high-accuracy reading (network without Google Play services) within 30 s is stored as the stop
+  point, whatever its distance and accuracy; then no active request stays open until movement resumes.
 - With recognition, 10 min in moving without a point at 50 m or more from the previous one go still as on `STILL`
   (stop point, then no active request). A start while already still closes its last active request at most 10 min
   30 s later. Without recognition this timeout does not apply.
@@ -66,8 +63,9 @@ While the service runs, tracking is always on; no command, setting or button swi
 - Reduced tracking (low battery): below 15 % and not charging, tracking goes reduced; charging or reaching 20 % returns
   it to normal (between 15 % and 19 % the mode is kept). The battery alone decides; no command, setting or button
   does. While reduced, the moving request asks balanced (network without Google Play services) at most every 15 min
-  and 50 m, hybrid accuracy is off (never GPS or high accuracy), and with recognition 30 min without a stored point go
-  still. Still, the stop point and passive readings work as in normal tracking, and points are sent at once as usual.
+  and 50 m, never with high accuracy, and with recognition 30 min without a stored point go still. The stop point is
+  balanced; going reduced while it is being taken drops it and goes still. Still and passive readings work as in
+  normal tracking, and points are sent at once as usual.
   The notification reads «Rastreo reducido: batería baja» instead of «Rastreo activo». A one-shot («Actualizar
   ahora») is unchanged. The mode is not stored: each service start decides it from the current battery.
 - Tracking state: each battery and network sample carries the tracking state, by priority `no_permission` (no
@@ -371,16 +369,15 @@ Continuous tracking (real enrolment, `ACTIVITY_RECOGNITION` granted):
     ubicación» and then «Rastreo activo» again. No button, action or setting pauses or stops tracking.
 51. With the device on a table, run `su -c kill -9 $(pidof com.jorge.locator)` and leave it still. Run
     `su -c dumpsys location` at about 1, 11 and 30 min: at 11 and 30 min no active request of `com.jorge.locator` is
-    listed, and no `gps` or high-accuracy request of it appears in any of the three.
-52. Then walk 5 min: `su -c dumpsys location` lists a balanced active request of `com.jorge.locator`.
+    listed, and no `gps` request of it appears in any of the three (outside the one-shot and high accuracy in motion).
+52. Then walk 5 min: `su -c dumpsys location` lists an active request of `com.jorge.locator`.
 
-Hybrid accuracy (Google Play services, `ACTIVITY_RECOGNITION` granted):
+High accuracy in motion (Google Play services, `ACTIVITY_RECOGNITION` granted):
 
-53. In a car on a road without Wi-Fi nearby, when the status screen or panel shows a point with `acc` over 100 m, run
-    `su -c dumpsys location`: a high-accuracy (or `gps`) request of `com.jorge.locator` is listed, and on the panel
-    map the day trail after that point does not jump hundreds of metres.
-54. Then park and leave the device still; after the stop point appears, run `su -c dumpsys location`: no active
-    request of `com.jorge.locator` is listed (a passive one may appear), neither high accuracy nor other.
+53. While walking or in a car, run `su -c dumpsys location`: a high-accuracy request of `com.jorge.locator` is listed.
+54. Then stop and leave the device still; after the stop point appears, run `su -c dumpsys location`: no active
+    request of `com.jorge.locator` is listed (a passive one may appear). Then use the device normally for a day and run `su -c dumpsys batterystats` as in #89: note the locator's consumption
+    and GPS time, and review the day trace on the panel map.
 
 Reduced tracking (Google Play services, `ACTIVITY_RECOGNITION` granted; end every step with
 `su -c dumpsys battery reset`):
