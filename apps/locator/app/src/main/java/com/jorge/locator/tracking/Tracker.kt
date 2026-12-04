@@ -12,13 +12,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Continuous tracking by movement. While moving, a balanced request stores a point every 50 m; on `STILL` one stop
- * point is taken and no active request stays open until movement resumes. Passive readings are stored at 50 m or more
- * from the last point; one in `STILL` also resumes moving. With recognition, 10 min in moving without a point at
- * 50 m or more from the previous one go still as on `STILL`. Hybrid accuracy: a moving reading worse than 100 m
- * switches the moving request to high accuracy; 3 readings in a row of 50 m or better switch it back to balanced.
- * Reduced tracking (low battery): the moving request asks every 15 min, the accuracy rule is off and the no-movement
- * count is 30 min, re-armed by every stored point.
+ * Continuous tracking by movement. While moving, a high-accuracy request (network provider without Play services)
+ * stores a point every 50 m whatever its accuracy; on `STILL` one stop point is taken with the same request kind and no
+ * active request stays open until movement resumes. Passive readings are stored at 50 m or more from the last point;
+ * one in `STILL` also resumes moving. With recognition, 10 min in moving without a point at 50 m or more from the
+ * previous one go still as on `STILL`. Reduced tracking (low battery) is never high accuracy: the moving request is
+ * balanced every 15 min, the stop point balanced, and the no-movement count is 30 min, re-armed by every stored point.
  * Points go only to [onPoint]. [stillSince] is the instant the current stop began, set when the stop-point request
  * opens and cleared on resume or stop; each change while running is told to [onStillChange].
  */
@@ -39,10 +38,8 @@ class Tracker(
     private enum class State { OFF, MOVING, STOPPING, STILL }
 
     private val kind = if (playServices) RequestKind.BALANCED else RequestKind.NETWORK
-    private val highKind = if (playServices) RequestKind.HIGH else RequestKind.GPS
+    private val moveKind = if (playServices) RequestKind.HIGH else RequestKind.NETWORK
     private var state = State.OFF
-    private var high = false
-    private var goodInRow = 0
     private var active: Subscription? = null
     private var passive: Subscription? = null
     private var stopTimeout: Job? = null
@@ -82,14 +79,22 @@ class Tracker(
         }
     }
 
-    /** Switches between normal and reduced tracking; while moving, reopens the moving request in the new mode. */
+    /**
+     * Switches between normal and reduced tracking. While moving, reopens the moving request in the new mode; entering
+     * reduced tracking while taking the stop point drops the high-accuracy stop request and goes still.
+     */
     fun setReduced(on: Boolean) {
         if (on == reduced) return
         reduced = on
-        if (state != State.MOVING) return
-        active?.close()
-        openMoving()
-        armNoMovement()
+        when (state) {
+            State.MOVING -> {
+                active?.close()
+                openMoving()
+                armNoMovement()
+            }
+            State.STOPPING -> if (on) settle()
+            else -> Unit
+        }
     }
 
     fun stop() {
@@ -105,8 +110,6 @@ class Tracker(
         active = null
         passive?.close()
         passive = null
-        high = false
-        goodInRow = 0
         reduced = false
         stillSince = null
         state = State.OFF
@@ -129,9 +132,7 @@ class Tracker(
         noMovement?.cancel()
         noMovement = null
         active?.close()
-        high = false
-        goodInRow = 0
-        val request = ActiveRequest(kind, STOP_INTERVAL_MS, 0.0)
+        val request = ActiveRequest(if (reduced) kind else moveKind, STOP_INTERVAL_MS, 0.0)
         active = subscribe({ location.request(request, it) }, { active }, ::onStopReading)
         stopTimeout = scope.launch {
             delay(STOP_TIMEOUT_MS)
@@ -164,41 +165,14 @@ class Tracker(
         }
     }
 
-    /** Opens the moving request of the current mode: reduced, or balanced (normal tracking always begins balanced). */
+    /** Opens the moving request of the current mode: reduced (balanced, 15 min), or high accuracy in normal tracking. */
     private fun openMoving() {
-        if (reduced) {
-            val request = ActiveRequest(kind, REDUCED_INTERVAL_MS, MIN_DISTANCE_M, REDUCED_INTERVAL_MS)
-            active = subscribe({ location.request(request, it) }, { active }, ::onMovingReading)
+        val request = if (reduced) {
+            ActiveRequest(kind, REDUCED_INTERVAL_MS, MIN_DISTANCE_M, REDUCED_INTERVAL_MS)
         } else {
-            openMovingRequest(kind)
+            ActiveRequest(moveKind, MOVING_INTERVAL_MS, MIN_DISTANCE_M)
         }
-        high = false
-        goodInRow = 0
-    }
-
-    private fun openMovingRequest(k: RequestKind) {
-        val request = ActiveRequest(k, MOVING_INTERVAL_MS, MIN_DISTANCE_M)
-        active = subscribe({ location.request(request, it) }, { active }, ::onMovingReading)
-    }
-
-    /** Stores like any far reading, then applies the accuracy rule to the moving request. */
-    private fun onMovingReading(reading: Reading) {
-        onFarReading(reading)
-        if (reduced || state != State.MOVING || !reading.isValidPoint()) return
-        if (!high) {
-            if (reading.acc > BAD_ACC_M) {
-                active?.close()
-                openMovingRequest(highKind)
-                high = true
-                goodInRow = 0
-            }
-        } else {
-            goodInRow = if (reading.acc <= GOOD_ACC_M) goodInRow + 1 else 0
-            if (goodInRow >= GOOD_IN_ROW) {
-                active?.close()
-                openMoving()
-            }
-        }
+        active = subscribe({ location.request(request, it) }, { active }, ::onFarReading)
     }
 
     /** Opens a subscription whose readings reach [handle] only while it is still [current]. */
@@ -255,9 +229,6 @@ class Tracker(
         const val STOP_TIMEOUT_MS = 30_000L
         const val MIN_DISTANCE_M = 50.0
         const val NO_MOVEMENT_MS = 600_000L
-        const val BAD_ACC_M = 100.0
-        const val GOOD_ACC_M = 50.0
-        const val GOOD_IN_ROW = 3
         const val REDUCED_INTERVAL_MS = 900_000L
         const val REDUCED_NO_MOVEMENT_MS = 1_800_000L
         const val RECOGNITION_CHECK_MS = 300_000L
