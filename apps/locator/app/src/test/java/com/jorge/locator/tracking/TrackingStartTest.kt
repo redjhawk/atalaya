@@ -19,7 +19,7 @@ class TrackingStartTest : TrackingTestBase() {
     private val shell = "shell" to SHELL
 
     @Test
-    fun `TC-126 every start opens one balanced moving request and the passive listener`() {
+    fun `TC-126 every start opens one high accuracy moving request and the passive listener`() {
         val outcomes = listOf(boot, restart, shell).map { (name, intent) ->
             run {
                 val d = device(source = noPosition())
@@ -29,7 +29,7 @@ class TrackingStartTest : TrackingTestBase() {
                     active.size,
                     active.all { it.isMoving() },
                     d.tracking.passiveRegistered,
-                    d.tracking.opened.all { it.kind == RequestKind.BALANCED },
+                    d.tracking.opened.all { it.kind == RequestKind.HIGH },
                 )
             }
         }

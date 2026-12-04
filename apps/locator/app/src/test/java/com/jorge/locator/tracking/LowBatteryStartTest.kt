@@ -10,7 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LowBatteryStartTest : TrackingTestBase() {
-    private val highKinds = setOf(RequestKind.HIGH, RequestKind.GPS)
+    private val highKinds = setOf(RequestKind.HIGH)
 
     @Test
     fun `TC-220 every start reads the battery and only below 15 percent unplugged starts reduced`() {
@@ -44,7 +44,8 @@ class LowBatteryStartTest : TrackingTestBase() {
         }
 
         val reduced = listOf(listOf("reduced"), listOf(LOW), true)
-        val normal = listOf(listOf("moving"), listOf(IDLE), true)
+        // Normal tracking moves with high accuracy (#112); only reduced tracking never opens a high request.
+        val normal = listOf(listOf("moving"), listOf(IDLE), false)
         assertEquals(
             starts.flatMap { (startName, _) ->
                 listOf(

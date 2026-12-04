@@ -46,12 +46,12 @@ class NoMovementTest : TrackingTestBase() {
         assertEquals(listOf(expected, expected), outcomes)
     }
 
-    /** TC-185 (#84): the run delivers only readings with `acc` 25, so hybrid accuracy never opens a high request. */
+    /** TC-185, updated by #112: normal tracking with Play services asks high accuracy while moving and stopping. */
     @Test
-    fun `TC-185 every request recorded through moving, stop and timeout is balanced`() {
+    fun `TC-185 every request recorded through moving, stop and timeout is high accuracy`() {
         val kinds = listOf(false, true).flatMap { stillAtStart(it).second }.map { it.kind }.distinct()
 
-        assertEquals(listOf(RequestKind.BALANCED), kinds)
+        assertEquals(listOf(RequestKind.HIGH), kinds)
     }
 
     @Test
@@ -149,7 +149,7 @@ class NoMovementTest : TrackingTestBase() {
                 d.active(P0)
                 d.at(120_000)
                 d.active(NEAR0)
-                val kind = if (playServices) RequestKind.BALANCED else RequestKind.NETWORK
+                val kind = if (playServices) RequestKind.HIGH else RequestKind.NETWORK
                 val seen = (0L..1_800_000L step 60_000L).map {
                     d.at(it)
                     d.tracking.activeRequests.map { r -> r.isMoving(kind) }
