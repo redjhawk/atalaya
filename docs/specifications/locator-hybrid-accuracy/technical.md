@@ -1,5 +1,7 @@
 # Technical specification: locator hybrid accuracy
 
+> Retired by issue #112: see `../locator-high-accuracy/technical.md`. Kept for history.
+
 Functional specification: `functional.md` (this folder). Origin: issue #84 (parent #79). Use cases:
 `docs/use-cases/locator-hybrid-accuracy/` (UC-HYBRID-001 to UC-HYBRID-004). Test cases:
 `docs/changes/2026-12-03-1034-issue-84-79-locator-gps-cuando-la-precision-es-m/testcases.md` (TC-188 – TC-212).
