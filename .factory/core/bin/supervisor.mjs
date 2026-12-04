@@ -440,12 +440,16 @@ export function probe(cwd, model) {
   const file = '.factory-probe';
   writeFileSync(join(cwd, file), `${nonce}\n`);
   // The same environment as run_agent in lib.sh: no GitHub token, credentials scrubbed from subprocesses.
-  const env = { ...process.env, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1' };
+  // Only the Bash tool is defined and no MCP server is loaded: the probe sends a few thousand tokens, not the
+  // definitions of every tool.
+  const env = { ...process.env, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1',
+    CLAUDE_CODE_PROMPT_CACHE_TTL: process.env.FACTORY_PROMPT_CACHE_TTL || '5m' };
   delete env.GH_TOKEN;
   delete env.GITHUB_TOKEN;
   try {
     const r = spawnSync('claude', ['-p', `Run \`cat ${file}\` with the Bash tool and reply with its output only.`,
-      '--model', model, '--max-turns', '3', '--allowedTools', `Bash(cat ${file})`, '--output-format', 'text'],
+      '--model', model, '--max-turns', '3', '--tools', 'Bash', '--strict-mcp-config',
+      '--allowedTools', `Bash(cat ${file})`, '--output-format', 'text'],
     { cwd, env, encoding: 'utf8', timeout: 5 * MINUTE });
     return classifyProbe(r, nonce);
   } finally {
@@ -460,7 +464,7 @@ export function rank(candidates, model) {
   delete env.GH_TOKEN;
   delete env.GITHUB_TOKEN;
   try {
-    const r = spawnSync('claude', ['-p', '--model', model, '--tools', '', '--max-turns', '5', '--output-format', 'json',
+    const r = spawnSync('claude', ['-p', '--model', model, '--tools', '', '--strict-mcp-config', '--max-turns', '5', '--output-format', 'json',
       '--json-schema', JSON.stringify(RANK_SCHEMA)], { cwd, env, input: rankPrompt(candidates), encoding: 'utf8', timeout: 5 * MINUTE });
     const ranking = parseRanking(r.stdout ?? '');
     if (!ranking) console.error(`ranking failed: ${(r.stderr || r.stdout || String(r.error)).trim().split('\n').slice(-5).join(' | ')}`);

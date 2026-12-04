@@ -35,15 +35,26 @@ FACTORY_SENSITIVE_PATTERN='^(deploy/|infra/|Dockerfile$)'
 
 # ---- stages ----
 # FACTORY_SKIP_STAGES="usecases techspec"   # optional stages: usecases, techspec, verify
+# FACTORY_SMALL_LABEL=factory:small   # an issue with this label skips usecases and techspec (a small change)
 # Reasoning effort of the agents: low, medium (default), high, xhigh or max. One setting for all of them, and one
 # per agent that overrides it, named after the agent in capitals: SPEC USECASES TESTCASES TECHSPEC TESTS IMPLEMENT
-# VERIFY REVIEW_SPEC REVIEW_STANDARDS TRIAGE MERGE REPAIR. Also repository variables of the same names.
+# VERIFY REVIEW_SPEC REVIEW_STANDARDS TRIAGE MERGE REPAIR TICKETS. Also repository variables of the same names.
 # FACTORY_EFFORT=medium
 # FACTORY_EFFORT_IMPLEMENT=high
+# Model of the agents. Each has a default: Opus for spec, tests, implement, verify, review-spec, triage, repair;
+# Sonnet (about half the cost) for usecases, testcases, techspec, review-standards, merge, tickets, whose work a gate
+# or a later agent checks. FACTORY_MODEL sets one model for all of them; FACTORY_MODEL_<AGENT> one agent's (named as
+# for the effort). Also repository variables of the same names.
+# FACTORY_MODEL=claude-opus-5-5
+# FACTORY_MODEL_TECHSPEC=claude-opus-5-5
+# FACTORY_MAX_BUDGET_USD=5   # the most one agent session may spend (claude --max-budget-usd); unset: no cap
+# FACTORY_PROMPT_CACHE_TTL=5m   # prompt cache of each agent's session: 5m (default; cheaper writes) or 1h
 # FACTORY_SKILL_DIRS=".agents/skills .claude/skills project-skills skills"   # where the project's skills live (read, never edited)
 # FACTORY_SKILL_EXCLUDE="grilling prototype"   # skills to leave out of the agents' prompts (user-invoked ones always are)
 # FACTORY_LOG_NOISE='^\[WebServer\]'        # gate output lines to hide in issue comments (regex)
 # FACTORY_LIMIT_PATTERN='RESOURCE_EXHAUSTED|my-gateway: budget spent'   # more account-limit messages (regex), added to .factory/core/limits.tsv
+# FACTORY_TICKETS_MAX=12          # factory tickets: the most use cases one request is split into
+# FACTORY_TICKETS_MAX_TURNS=60    # factory tickets: the agent's turn limit
 
 # ---- commands (bash functions) ----
 
@@ -66,3 +77,27 @@ project_tests() { npm test && npm run build; }
 # project_stop() { docker compose down; }                           # only for a system that project_start left running elsewhere
 # FACTORY_VERIFY_URL=http://localhost:4173
 # FACTORY_VERIFY_COMMANDS=("Bash(npx playwright-cli:*)" "Bash(curl:*)")
+
+# ---- monorepos: several components (optional) ----
+# Leave this out for one component: the settings above are it. With components, a change is bound to the components
+# whose roots its technical specification names; only those settings, permissions, suite and system then apply. A
+# change across components is split: its contract first, then one sub-issue per component (core/docs/WORKFLOW.md).
+# Step by step: docs/MONOREPOS.md of the factory; a complete example: examples/monorepo/config.sh.
+# Per component, in component_<name> (- becomes _): FACTORY_STACK FACTORY_TEST_HINT FACTORY_REQUIRED_TOOLS
+# FACTORY_CODE_PATHS (default: "<root>**") FACTORY_CODE_COMMANDS FACTORY_TEST_FILE_PATTERN FACTORY_LOCKED_EXTRA
+# FACTORY_VERIFY_URL FACTORY_VERIFY_COMMANDS, and project_setup project_tests project_red_checks project_start
+# project_ready project_stop. Without project_start, that component has no verify stage. Everything else is shared.
+# FACTORY_COMPONENTS=("server=server/" "locator=apps/locator/")
+# component_server() {
+#   FACTORY_STACK="Rust HTTP server (axum), SQLite"; FACTORY_TEST_HINT="cargo test"; FACTORY_REQUIRED_TOOLS=(cargo)
+#   FACTORY_CODE_COMMANDS=("Bash(cargo test:*)" "Bash(cargo build:*)"); FACTORY_TEST_FILE_PATTERN='^server/tests/.*\.rs$'
+#   project_setup() { (cd server && cargo fetch); }
+#   project_tests() { (cd server && cargo test); }
+#   project_start() { (cd server && cargo run); }
+#   project_ready() { curl -fs http://localhost:8080/health >/dev/null; }
+# }
+# component_locator() {
+#   FACTORY_STACK="Kotlin Android app, Gradle"; FACTORY_TEST_HINT="./gradlew test"; FACTORY_REQUIRED_TOOLS=(java)
+#   FACTORY_CODE_COMMANDS=("Bash(./gradlew test:*)"); FACTORY_TEST_FILE_PATTERN='^apps/locator/.*/src/test/.*Test\.kt$'
+#   project_tests() { (cd apps/locator && ./gradlew test); }   # no project_start: verified through its tests
+# }

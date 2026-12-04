@@ -1,6 +1,7 @@
 # factory:begin (managed by the agent factory installer; edit outside this block)
 .factory-repair/
 .factory-probe
+.factory-tickets/
 # factory:end
 
 # Server databases from local or verify runs

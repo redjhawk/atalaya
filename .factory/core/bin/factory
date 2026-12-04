@@ -6,6 +6,7 @@
 #   .factory/core/bin/factory doctor                                       health check (read-only)
 #   .factory/core/bin/factory setup                                        project_setup from config.sh
 #   .factory/core/bin/factory repair <issue>                               repair a technical stop
+#   .factory/core/bin/factory tickets <request>                            split a request into use cases
 #   .factory/core/bin/factory supervise [--dry-run]                        one supervisor pass
 #   .factory/core/bin/factory update [--check] [--ref <tag>]               update to a newer release
 #   .factory/core/bin/factory migrate titles [--apply] [--all]             prefix existing titles with their origin
@@ -16,6 +17,7 @@ cmd=${1:-}; [ $# -eq 0 ] || shift
 case $cmd in
   run) exec "$FACTORY_BIN/factory.sh" "$@" ;;
   repair) exec "$FACTORY_BIN/repair.sh" "$@" ;;
+  tickets) exec "$FACTORY_BIN/tickets.sh" "$@" ;;
   doctor) exec "$FACTORY_BIN/doctor.sh" "$@" ;;
   update) exec "$FACTORY_BIN/update.sh" "$@" ;;
   migrate) exec "$FACTORY_BIN/migrate.sh" "$@" ;;
@@ -26,5 +28,5 @@ case $cmd in
     load_config
     project_setup ;;
   version) cat "$FACTORY_BIN/../VERSION" ;;
-  *) sed -n '3,12p' "$0" | sed 's/^# \{0,1\}//'; [ -z "$cmd" ] || [ "$cmd" = help ] || exit 2 ;;
+  *) sed -n '3,13p' "$0" | sed 's/^# \{0,1\}//'; [ -z "$cmd" ] || [ "$cmd" = help ] || exit 2 ;;
 esac
