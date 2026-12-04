@@ -1,5 +1,10 @@
 # Locator: precisión híbrida del rastreo
 
+> **Retirada por #112.** La alta precisión en movimiento (`docs/specifications/locator-high-accuracy/functional.md`,
+> `FR-HIACC`) sustituye toda esta especificación: en rastreo normal la petición en movimiento y el punto de parada son
+> siempre de alta precisión, sin cambios según el `acc`. Los requisitos `FR-HYBRID` ya no se aplican; se conservan
+> como historia.
+
 Origen: issue #84 (parte de #79; decisión «precisión híbrida» de #79). Se apoya en el rastreo continuo
 (`docs/specifications/locator-tracking/functional.md`, #83 y #100). Corrige FR-TRACKING-004 («nunca de alta
 precisión»), FR-TRACKING-027 y el criterio de aceptación 12 de `FR-TRACKING`: en movimiento, el rastreo puede pedir
