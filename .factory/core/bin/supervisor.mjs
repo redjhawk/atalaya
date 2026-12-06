@@ -47,6 +47,7 @@ export const RUN_TITLE = /^factory #(\d+)$/;
 const BASE = process.env.FACTORY_BASE_BRANCH || 'main';
 export const HOLD_LABEL = 'factory-hold';
 export const INFRA_LABEL = 'factory-infra';
+export const UPDATE_LABEL = 'factory-update'; // update notices of factory-update.yml: for the owner, never developed
 const STOP_RE = /<!-- factory-stop (\{.*?\}) -->/;
 const SUPERVISOR_RE = /<!-- factory-supervisor (\{.*?\}) -->/;
 const RETRIED = new Set(['error', 'crash', 'merge-failed', 'not-started']);
@@ -55,7 +56,7 @@ export const REPAIRED = new Set(['gate', 'blocked-env']);
 // Open issues with one of these labels, or with a factory:* label (it has been in the factory), are not launched.
 // type:request is the owner's request, a parent: the factory develops its use cases (its sub-issues), not it.
 export const REQUEST_LABEL = 'type:request';
-export const EXCLUDED_LABELS = [LABEL, HOLD_LABEL, INFRA_LABEL, REQUEST_LABEL, 'question', 'wontfix', 'duplicate', 'invalid'];
+export const EXCLUDED_LABELS = [LABEL, HOLD_LABEL, INFRA_LABEL, UPDATE_LABEL, REQUEST_LABEL, 'question', 'wontfix', 'duplicate', 'invalid'];
 // Triage labels that say an issue is not ready for an agent (the vocabulary of mattpocock/skills' triage).
 // FACTORY_QUEUE_SKIP_LABELS adds more; FACTORY_QUEUE_LABEL, when set, is required (e.g. ready-for-agent).
 export const TRIAGE_SKIP_LABELS = ['ready-for-human', 'needs-info', 'needs-triage'];

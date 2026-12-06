@@ -4,7 +4,7 @@
 #
 #   .factory/core/bin/factory run <issue> [--no-push] [--until <stage>]   take an issue to a merged PR
 #   .factory/core/bin/factory doctor                                       health check (read-only)
-#   .factory/core/bin/factory setup                                        project_setup from config.sh
+#   .factory/core/bin/factory setup                                        project_setup (of every component when declared)
 #   .factory/core/bin/factory repair <issue>                               repair a technical stop
 #   .factory/core/bin/factory tickets <request>                            split a request into use cases
 #   .factory/core/bin/factory supervise [--dry-run]                        one supervisor pass
@@ -23,10 +23,10 @@ case $cmd in
   migrate) exec "$FACTORY_BIN/migrate.sh" "$@" ;;
   supervise) exec node "$FACTORY_BIN/supervisor.mjs" "$@" ;;
   setup)
-        source "$FACTORY_BIN/lib.sh"
+    source "$FACTORY_BIN/lib.sh"
     cd "$(git rev-parse --show-toplevel)"
     load_config
-    project_setup ;;
+    setup_project ;;
   version) cat "$FACTORY_BIN/../VERSION" ;;
   *) sed -n '3,13p' "$0" | sed 's/^# \{0,1\}//'; [ -z "$cmd" ] || [ "$cmd" = help ] || exit 2 ;;
 esac

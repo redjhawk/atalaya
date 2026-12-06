@@ -89,6 +89,6 @@ if [ -n "$SUMMARY" ]; then
       printf '## To merge by hand\n\nThese files were edited in this repository and changed upstream in ways that conflict. Each one is kept as it was; the merge, with conflict markers, is beside it. Resolve it into the file and delete the `.factory-new`:\n\n'
       sed 's/^/- `/; s/$/`/' <<<"$pending"; printf '\n'
     fi
-    printf 'The factory never merges this pull request itself: it changes `.factory/` and possibly `.github/workflows/`. Review it, let the checks run, and merge it by hand. Changes in flight resume with the new version.\n'
+    printf 'This pull request changes `.factory/` and possibly `.github/workflows/`: review it, let the checks run, and merge it. With the repository variable `FACTORY_UPDATES=auto`, the factory merges it itself once the checks pass, unless files are left to merge by hand or a release has upgrade notes. Changes in flight resume with the new version.\n'
   } >"$SUMMARY"
 fi

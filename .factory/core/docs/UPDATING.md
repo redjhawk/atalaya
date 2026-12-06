@@ -4,7 +4,7 @@ This guide is for a repository that already uses the factory. It is installed wi
 
 ## In short
 
-1. A pull request titled **"Update the agent factory to vX.Y.Z"** appears (the `factory-update` workflow checks every Monday), or you run `.factory/core/bin/factory update` yourself.
+1. A pull request titled **"Update the agent factory to vX.Y.Z"** appears (the `factory-update` workflow checks every day; with `FACTORY_UPDATES=auto` it also merges it), or you run `.factory/core/bin/factory update` yourself.
 2. Read its upgrade notes, merge by hand any file it lists under "To merge by hand", let the checks run.
 3. Merge it. Changes in flight resume with the new version on their next run.
 
@@ -22,13 +22,22 @@ The factory never merges its own update: it changes `.factory/` and possibly `.g
 
 ## Update through a pull request (recommended)
 
-The `factory-update` workflow (installed with the other workflows) runs every Monday at 06:17 UTC and on demand (Actions → factory-update → Run workflow, optionally with a tag). When the latest release is newer than the installed version it:
+The `factory-update` workflow (installed with the other workflows) runs every day at 06:17 UTC and on demand (Actions → factory-update → Run workflow, optionally with a tag). When the latest release is newer than the installed version it:
 
 1. checks out the base branch with its whole history (the installed versions in it are the bases of the three-way merges);
 2. runs `factory update`, which downloads the release, checks it against the release's `SHA256SUMS`, and runs **that release's** installer;
-3. commits the result on `factory/update-vX.Y.Z` and opens, or refreshes, a pull request with the `factory-update` label. Its description holds the versions, the upgrade notes of every version in between, what the installer did, and the files left to merge by hand.
+3. opens, or refreshes, an issue **"Agent factory vX.Y.Z is available"** (label `factory-update`) that tells you an update is coming and says whether a decision is yours: files to merge by hand, upgrade notes to act on, failing checks. Answer or act there; the update's pull request closes it when it merges. The supervisor never launches these issues into the factory;
+4. commits the result on `factory/update-vX.Y.Z` and opens, or refreshes, a pull request with the `factory-update` label. Its description holds the versions, the upgrade notes of every version in between, what the installer did, and the files left to merge by hand.
 
-It needs `FACTORY_TOKEN` with **Workflows: read and write** when the update changes a workflow (GitHub refuses a push that touches `.github/workflows/` otherwise), on top of the permissions in `docs/GITHUB.md`. Turn it off with the repository variable `FACTORY_UPDATES=off`.
+It needs `FACTORY_TOKEN` with **Workflows: read and write** when the update changes a workflow (GitHub refuses a push that touches `.github/workflows/` otherwise), on top of the permissions in `docs/GITHUB.md`. The repository variable `FACTORY_UPDATES` decides what happens to the pull request:
+
+| Value | Effect |
+|---|---|
+| `pr` (default) | the pull request waits for you: review it and merge it |
+| `auto` | the workflow merges it once its checks pass. It leaves it open for you, with a comment saying why, when files are left to merge by hand (`*.factory-new`), when a version in between has upgrade notes, or when the checks fail |
+| `off` | the workflow does nothing |
+
+`auto` lets a release change `.factory/` and the factory's workflows, which decide what the agents may do, without a human reading the change first. Turn it on only for a factory repository you trust, ideally one whose releases are pinned to a source you control.
 
 ## Update by hand
 
@@ -218,7 +227,7 @@ Every release's entry in `CHANGELOG.md` has **Upgrade notes** when there is some
 
 ## Going back
 
-An update is one commit on one branch: to undo it after the merge, revert that merge commit (`git revert -m 1 <merge>`). The manifest goes back with it, so the next update starts from the version you returned to. To stay on a version, set `FACTORY_UPDATES=off`, or close the update pull request: the workflow refreshes it each week, and opens a new one only for a newer release.
+An update is one commit on one branch: to undo it after the merge, revert that merge commit (`git revert -m 1 <merge>`). The manifest goes back with it, so the next update starts from the version you returned to. To stay on a version, set `FACTORY_UPDATES=off`, or close the update pull request: the workflow refreshes it each day, and opens a new one only for a newer release.
 
 ## When it goes wrong
 
