@@ -2,8 +2,8 @@ package com.jorge.locator.tracking
 
 import com.jorge.locator.location.Reading
 
-/** BALANCED and HIGH go to the fused client (Google Play services); NETWORK and GPS to the platform provider. */
-enum class RequestKind { BALANCED, NETWORK, HIGH, GPS }
+/** BALANCED and HIGH go to the fused client (Google Play services); NETWORK to the platform network provider. */
+enum class RequestKind { BALANCED, NETWORK, HIGH }
 
 /** An active location request: never the passive one. [minIntervalMs] null leaves the provider's default. */
 data class ActiveRequest(

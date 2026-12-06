@@ -51,21 +51,32 @@ class LogPrivacyTest : TrackingTestBase() {
     }
 
     @Test
-    fun `TC-206 switching accuracy up and down logs no coordinate`() {
+    fun `TC-020 high accuracy moving, stop point and stop timeout log no coordinate`() {
         val captured = ByteArrayOutputStream()
         val out = System.out
         val err = System.err
         val capture = PrintStream(captured, true, "UTF-8")
-        val switches = try {
+        val kinds = try {
             System.setOut(capture)
             System.setErr(capture)
             run {
                 val d = device()
                 d.start(BOOT)
-                listOf(10.0, 12.0, 150.0, 9.0, 11.0, 8.0, 200.0).forEachIndexed { k, acc ->
+                listOf(8.0, 150.0, 12.0).forEachIndexed { k, acc ->
                     d.at(60_000L + k * 120_000L)
                     d.active(Pos(10.123 + 0.0005 * k, 20.456), acc = acc)
                 }
+                d.at(360_000)
+                d.report(Activity.STILL)
+                d.at(361_000)
+                d.active(Pos(10.1245, 20.456), acc = 150.0)
+                d.at(400_000)
+                d.report(Activity.WALKING)
+                d.at(460_000)
+                d.active(Pos(10.125, 20.456), acc = 8.0)
+                d.at(500_000)
+                d.report(Activity.STILL)
+                d.at(530_000)
                 d.tracking.opened.map { it.kind }
             }
         } finally {
@@ -75,11 +86,7 @@ class LogPrivacyTest : TrackingTestBase() {
         val text = captured.toString("UTF-8")
         val found = listOf("10.12", "20.45").filter { it in text }
 
-        assertEquals(
-            listOf(RequestKind.BALANCED, RequestKind.HIGH, RequestKind.BALANCED, RequestKind.HIGH) to
-                emptyList<String>(),
-            switches to found,
-        )
+        assertEquals(List(4) { RequestKind.HIGH } to emptyList<String>(), kinds to found)
     }
 
     @Test

@@ -156,7 +156,18 @@ Rastreo continuo del locator (`docs/specifications/locator-tracking/functional.m
 - [UC-TRACKING-008](locator-tracking/UC-TRACKING-008-pasar-a-quieto-por-falta-de-movimiento.md): pasar a quieto por falta de movimiento cuando el device ya estaba quieto al arrancar.
 - [UC-TRACKING-009](locator-tracking/UC-TRACKING-008-usar-el-permiso-concedido-con-el-rastreo-activo.md): usar el reconocimiento de actividad concedido con el rastreo ya activo, sin reiniciar nada.
 
+## locator-high-accuracy
+
+Alta precisión en movimiento (`docs/specifications/locator-high-accuracy/functional.md`, `FR-HIACC`, #112).
+
+- [UC-HIACC-001](locator-high-accuracy/UC-HIACC-001-pedir-alta-precision-en-movimiento.md): pedir alta precisión en movimiento, sin cambios según el `acc`.
+- [UC-HIACC-002](locator-high-accuracy/UC-HIACC-002-detenerse-con-punto-de-parada-de-alta-precision.md): detenerse con un punto de parada de alta precisión y ninguna petición después.
+- [UC-HIACC-003](locator-high-accuracy/UC-HIACC-003-no-usar-alta-precision-en-rastreo-reducido.md): no usar alta precisión en rastreo reducido.
+- [UC-HIACC-004](locator-high-accuracy/UC-HIACC-004-verificar-la-alta-precision-en-movimiento.md): verificar con tests de JVM y la lista manual.
+
 ## locator-hybrid-accuracy
+
+Retirada por #112: la sustituye `locator-high-accuracy`. Se conserva como historia.
 
 Precisión híbrida del rastreo (`docs/specifications/locator-hybrid-accuracy/functional.md`, `FR-HYBRID`).
 

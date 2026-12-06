@@ -1,0 +1,18 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/tracking/Tracker.kt",
+    "line": 135,
+    "category": "readability",
+    "body": "The stop request picks its kind with `if (reduced) kind else moveKind`, while openMoving makes the same reduced/normal choice separately. Two places now decide the request kind by mode. Consider one small helper such as `currentKind()` so a later change touches one place.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/tracking/Tracker.kt",
+    "line": 169,
+    "category": "nit",
+    "body": "The `openMoving` KDoc lists the two modes and their parameters, and the class KDoc repeats them. Shorten one of the two so they cannot drift apart.",
+    "axis": "standards",
+    "id": "R1-02"
+  }
+]

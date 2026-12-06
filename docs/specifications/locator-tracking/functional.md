@@ -18,6 +18,11 @@ Issue #85 (parte de #79) añade el rastreo reducido con batería baja (`docs/spe
 `FR-LOWBATT`): mientras dura, la petición en movimiento es de 15 min y nunca de alta precisión (FR-LOWBATT-008,
 FR-LOWBATT-009), la falta de movimiento cuenta 30 min (FR-LOWBATT-015) y la notificación en reposo dice «Rastreo
 reducido: batería baja» (FR-LOWBATT-016). Corrige FR-TRACKING-004, FR-TRACKING-024 y FR-TRACKING-025 solo en ese modo.
+Issue #112 retira la precisión híbrida y añade la alta precisión en movimiento
+(`docs/specifications/locator-high-accuracy/functional.md`, `FR-HIACC`): en rastreo normal y con Google Play services,
+la petición en movimiento y la del punto de parada son de alta precisión. Corrige FR-TRACKING-004, FR-TRACKING-007,
+FR-TRACKING-027, los puntos 1 y 14 de FR-TRACKING-020 y el criterio de aceptación 12; donde este documento dice
+«precisión equilibrada» para el rastreo normal con Google Play services, o nombra `FR-HYBRID`, prevalece `FR-HIACC`.
 
 ## Propósito
 

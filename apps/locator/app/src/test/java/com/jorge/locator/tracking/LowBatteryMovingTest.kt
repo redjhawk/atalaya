@@ -1,17 +1,19 @@
 package com.jorge.locator.tracking
 
+import com.jorge.locator.foreground.BOOT
 import com.jorge.locator.location.T0
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class LowBatteryMovingTest : TrackingTestBase() {
-    private val highKinds = setOf(RequestKind.HIGH, RequestKind.GPS)
+    private val highKinds = setOf(RequestKind.HIGH)
 
     @Test
     fun `TC-223 bad accuracy in reduced tracking is stored and never opens a high request`() {
         val outcome = run {
             val d = device()
             d.reducedMoving()
+            val openedBefore = d.tracking.opened.size
             val after = mutableListOf<List<String>>()
             d.activeAt(960_000, P0, 150.0)
             after += d.openShapes()
@@ -19,7 +21,7 @@ class LowBatteryMovingTest : TrackingTestBase() {
             after += d.openShapes()
             d.activeAt(2_760_000, P2, 101.0)
             after += d.openShapes()
-            listOf(after, d.tracking.opened.none { it.kind in highKinds }, d.serverLats(), d.serverAccs())
+            listOf(after, d.tracking.opened.drop(openedBefore).none { it.kind in highKinds }, d.serverLats(), d.serverAccs())
         }
 
         assertEquals(
@@ -34,10 +36,13 @@ class LowBatteryMovingTest : TrackingTestBase() {
     }
 
     @Test
-    fun `TC-224 high goes to reduced and back to normal starts balanced then hybrid accuracy applies again`() {
+    fun `TC-224 high goes to reduced and back to normal opens high accuracy again whatever the accuracy`() {
         val outcome = run {
             val d = device()
-            val going = d.goHigh()
+            d.start(BOOT)
+            d.activeAt(60_000, P0, 40.0)
+            d.activeAt(120_000, P1, 150.0)
+            val going = d.openKinds()
             d.at(180_000)
             d.battery(14, false)
             d.at(240_000)
@@ -55,8 +60,8 @@ class LowBatteryMovingTest : TrackingTestBase() {
             listOf(
                 listOf(RequestKind.HIGH),
                 listOf("reduced"),
-                listOf(RequestKind.BALANCED) to listOf("moving"),
-                listOf("high"),
+                listOf(RequestKind.HIGH) to listOf("moving"),
+                listOf("moving"),
                 1,
             ),
             outcome,

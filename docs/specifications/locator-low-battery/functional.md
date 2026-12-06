@@ -6,6 +6,10 @@ precisión híbrida (`docs/specifications/locator-hybrid-accuracy/functional.md`
 en reposo de FR-TRACKING-024, la duración de la falta de movimiento (FR-TRACKING-025) y el intervalo de FR-TRACKING-004
 mientras dura el rastreo reducido, y recoge la regla de #84 «en modo reducido nunca se usa GPS» que `FR-HYBRID` dejó
 fuera. El rastreo reducido no es un interruptor: lo decide solo la batería (ADR 0006).
+Issue #112 retira la precisión híbrida (`FR-HIACC`, `docs/specifications/locator-high-accuracy/functional.md`): el
+rastreo normal pide alta precisión en movimiento. Al volver a rastreo normal estando en movimiento, la petición es de
+alta precisión (corrige FR-LOWBATT-010 y el punto 2 de FR-LOWBATT-020). El rastreo reducido no cambia: nunca alta
+precisión, tampoco para el punto de parada.
 
 ## Propósito
 
