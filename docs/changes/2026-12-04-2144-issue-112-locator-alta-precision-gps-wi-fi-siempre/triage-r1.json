@@ -1,0 +1,4 @@
+[
+  {"id": "R1-01", "blocking": false, "reason": "Readability suggestion only; the two branches choose the request kind the same way and no behaviour is wrong.", "followup": "note", "todo": "Tracker.kt (~line 135 and openMoving ~line 169) decides the request kind by mode in two places. Extract a small helper such as `currentKind()` so a later change touches one place."},
+  {"id": "R1-02", "blocking": false, "reason": "Duplicated KDoc is a nit with no functional effect.", "followup": "note", "todo": "Tracker.kt ~line 169: the openMoving KDoc repeats the mode/parameter list from the class KDoc. Keep the detail in one place and reference it from the other."}
+]
