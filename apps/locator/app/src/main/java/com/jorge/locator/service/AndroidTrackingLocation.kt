@@ -18,7 +18,7 @@ import android.location.LocationRequest as PlatformRequest
 import com.google.android.gms.location.LocationListener as FusedListener
 import com.google.android.gms.location.LocationRequest as FusedRequest
 
-/** Tracking readings: balanced and high from the fused client; network and passive from `LocationManager`. */
+/** Tracking readings: balanced and high from the fused client; network, GPS and passive from `LocationManager`. */
 @SuppressLint("MissingPermission")
 class AndroidTrackingLocation(private val context: Context, private val playServices: Boolean) : TrackingLocation {
     private val manager = context.getSystemService(LocationManager::class.java)
@@ -32,13 +32,16 @@ class AndroidTrackingLocation(private val context: Context, private val playServ
                 Subscription { fused.removeLocationUpdates(listener) }
             } else {
                 val listener = LocationListener { onReading(it.toRawReading()) }
+                val gps = request.kind in HIGH_KINDS
+                val quality =
+                    if (gps) PlatformRequest.QUALITY_HIGH_ACCURACY else PlatformRequest.QUALITY_BALANCED_POWER_ACCURACY
                 val platformRequest = PlatformRequest.Builder(request.intervalMs)
                     .setMinUpdateDistanceMeters(request.minDistanceM.toFloat())
-                    .setQuality(PlatformRequest.QUALITY_BALANCED_POWER_ACCURACY)
+                    .setQuality(quality)
                     .apply { request.minIntervalMs?.let { setMinUpdateIntervalMillis(it) } }
                     .build()
                 manager.requestLocationUpdates(
-                    LocationManager.NETWORK_PROVIDER,
+                    if (gps) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER,
                     platformRequest,
                     context.mainExecutor,
                     listener,
@@ -79,6 +82,7 @@ class AndroidTrackingLocation(private val context: Context, private val playServ
 }
 
 private val FUSED_KINDS = setOf(RequestKind.BALANCED, RequestKind.HIGH)
+private val HIGH_KINDS = setOf(RequestKind.HIGH, RequestKind.GPS)
 
 /** The fused request for an [ActiveRequest]: high accuracy for `HIGH`, balanced power otherwise. */
 internal fun ActiveRequest.toFusedRequest(): FusedRequest =

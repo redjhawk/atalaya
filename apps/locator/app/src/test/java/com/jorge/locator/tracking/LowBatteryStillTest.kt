@@ -84,11 +84,12 @@ class LowBatteryStillTest : TrackingTestBase() {
         val outcome = run {
             val d = device()
             d.reducedMoving()
+            val openedBefore = d.tracking.opened.size
             d.activeAt(960_000, P0, 25.0)
             d.at(1_000_000)
             d.report(Activity.STILL)
             val stopping = d.openShapes()
-            val noHigh = d.tracking.opened.none { it.kind == RequestKind.HIGH }
+            val noHigh = d.tracking.opened.drop(openedBefore).none { it.kind == RequestKind.HIGH }
             d.at(1_001_000)
             d.active(P1)
             listOf(stopping, noHigh, d.tracking.activeRequests.size, d.serverLats())

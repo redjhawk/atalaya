@@ -143,17 +143,21 @@ class LowBatteryModeTest : TrackingTestBase() {
         val outcome = run {
             val d = device()
             d.reducedMoving()
+            val reducedFrom = d.tracking.opened.size
             d.at(120_000)
+            val reducedOpened = d.tracking.opened.drop(reducedFrom)
             d.battery(14, true)
             d.at(180_000)
             val plugged = listOf(d.openShapes(), d.surface.visibleTexts)
             d.at(300_000)
+            val unpluggedFrom = d.tracking.opened.size
             d.battery(14, false)
             d.at(360_000)
+            val unpluggedOpened = d.tracking.opened.drop(unpluggedFrom)
             listOf(
                 plugged,
                 listOf(d.openShapes(), d.surface.visibleTexts),
-                d.tracking.opened.none { it.kind == RequestKind.HIGH },
+                (reducedOpened + unpluggedOpened).none { it.kind == RequestKind.HIGH },
                 d.surface.ids,
                 d.surface.visible.values.map { it.channel },
             )

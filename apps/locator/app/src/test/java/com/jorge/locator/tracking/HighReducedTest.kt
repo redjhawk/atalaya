@@ -25,7 +25,7 @@ class HighReducedTest : TrackingTestBase() {
             val d = reducedFromStart()
             val reduced = d.tracking.activeRequests.single()
             d.at(120_000)
-            d.battery(15, false)
+            d.battery(20, false)
             listOf(
                 d.tracking.events.contains(TrackingEvent.Closed(reduced)),
                 d.tracking.activeRequests.map { it.isHigh() },

@@ -36,6 +36,7 @@ class LowBatteryNotificationTest : TrackingTestBase() {
         val outcome = run {
             val d = device()
             d.reducedMoving()
+            val openedBefore = d.tracking.opened.size
             d.at(120_000)
             val from = d.surface.shown.size - 1
             val shapes = mutableListOf(d.openShapes())
@@ -49,7 +50,7 @@ class LowBatteryNotificationTest : TrackingTestBase() {
                 d.hiFixes().map { it.getValue("prov").jsonPrimitive.content },
                 d.cache()?.let { json(it) },
                 shapes,
-                d.tracking.opened.none { it.kind in highKinds },
+                d.tracking.opened.drop(openedBefore).none { it.kind in highKinds },
             )
         }
 

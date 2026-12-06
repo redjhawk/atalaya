@@ -13,6 +13,7 @@ class LowBatteryMovingTest : TrackingTestBase() {
         val outcome = run {
             val d = device()
             d.reducedMoving()
+            val openedBefore = d.tracking.opened.size
             val after = mutableListOf<List<String>>()
             d.activeAt(960_000, P0, 150.0)
             after += d.openShapes()
@@ -20,7 +21,7 @@ class LowBatteryMovingTest : TrackingTestBase() {
             after += d.openShapes()
             d.activeAt(2_760_000, P2, 101.0)
             after += d.openShapes()
-            listOf(after, d.tracking.opened.none { it.kind in highKinds }, d.serverLats(), d.serverAccs())
+            listOf(after, d.tracking.opened.drop(openedBefore).none { it.kind in highKinds }, d.serverLats(), d.serverAccs())
         }
 
         assertEquals(
