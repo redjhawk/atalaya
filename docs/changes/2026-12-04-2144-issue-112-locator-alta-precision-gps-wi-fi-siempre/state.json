@@ -1,10 +1,11 @@
 {
   "issue": 112,
-  "stage": "implement",
+  "stage": "tests",
   "round": 0,
   "series_start": 0,
   "pr": "",
   "components": [
     "locator"
-  ]
+  ],
+  "test_problem_returns": 1
 }

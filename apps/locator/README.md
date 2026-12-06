@@ -376,8 +376,9 @@ High accuracy in motion (Google Play services, `ACTIVITY_RECOGNITION` granted):
 
 53. While walking or in a car, run `su -c dumpsys location`: a high-accuracy request of `com.jorge.locator` is listed.
 54. Then stop and leave the device still; after the stop point appears, run `su -c dumpsys location`: no active
-    request of `com.jorge.locator` is listed (a passive one may appear). Then use the device normally for a day and run `su -c dumpsys batterystats` as in #89: note the locator's consumption
-    and GPS time, and review the day trace on the panel map.
+    request of `com.jorge.locator` is listed (a passive one may appear). Then use the device normally for a day and
+    run `dumpsys batterystats` as root (`su -c`) as in #89: note the locator's consumption and GPS time, and review
+    the day trace on the panel map.
 
 Reduced tracking (Google Play services, `ACTIVITY_RECOGNITION` granted; end every step with
 `su -c dumpsys battery reset`):
