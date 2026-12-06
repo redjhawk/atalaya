@@ -44,3 +44,11 @@ Locator (`apps/locator/`).
 
 Blocked by a factory bug, not by this change: with components declared, `factory setup` runs no component's `project_setup`, so the runner never fetched the locator's Gradle dependencies. Reported upstream: redjhawk/customfactory#67. This issue resumes once the factory is fixed and updated here.
 
+### redjhawk at 2026-12-06T19:47:17Z
+
+La dependencia ya está en `main`: la factoría 0.8.2 (PR #114) hace que `factory setup` ejecute el `project_setup` de cada componente, así que el runner baja las dependencias de Gradle del locator. Rama `ai-dev/issue-112` rebasada sobre `main`. Se puede reanudar en `implement`.
+
+### redjhawk at 2026-12-06T20:11:10Z
+
+Arreglado en `main` (#115): el `project_setup` del locator ya no falla cuando hay un test rojo, solo exige que compile sin red. Se puede reanudar en `implement`.
+
