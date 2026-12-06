@@ -62,8 +62,14 @@ component_locator() {
   FACTORY_CODE_COMMANDS=("Bash(apps/locator/gradlew:*)")
   FACTORY_TEST_FILE_PATTERN='^apps/locator/app/src/test/.*\.kt$'
 
-  # Fetch the Gradle dependencies, the Android build tools and lint once, with network.
-  project_setup() { apps/locator/gradlew -p apps/locator --no-daemon -q assembleDebug lintDebug testDebugUnitTest; }
+  # Fetch the Gradle dependencies, the Android build tools and lint once, with network. Running the tests also
+  # fetches the test runtime, but a red test (an issue branch mid-TDD, or a flaky one) is not a setup failure:
+  # setup only proves that everything then builds offline.
+  project_setup() {
+    apps/locator/gradlew -p apps/locator --no-daemon -q assembleDebug lintDebug testDebugUnitTest ||
+      echo "locator setup: tests failed; checking only that it builds offline" >&2
+    apps/locator/gradlew -p apps/locator --no-daemon --offline -q assembleDebug lintDebug compileDebugUnitTestKotlin
+  }
   project_tests() { apps/locator/gradlew -p apps/locator --offline -q assembleDebug lintDebug testDebugUnitTest; }
   # No project_start: the app runs on a phone the verify stage cannot drive; its tests are the evidence, and the
   # owner checks it on the reference device (docs/OPERATIONS.md).
