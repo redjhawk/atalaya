@@ -1,13 +1,16 @@
-# Updates of the agent factory (.factory/core/bin/factory update, .factory/core/docs/UPDATING.md). Every Monday and
-# on demand, it checks the factory's latest release; when it is newer than the installed one, it opens (or
-# refreshes) a pull request that updates the factory, with the upgrade notes and what is left to merge by hand.
-# It never merges: .factory/ and .github/ are for a human to review. Off switch: FACTORY_UPDATES=off.
+# Updates of the agent factory (.factory/core/bin/factory update, .factory/core/docs/UPDATING.md). Every day and on
+# demand, it checks the factory's latest release; when it is newer than the installed one, it opens (or refreshes) a
+# pull request that updates the factory, with the upgrade notes and what is left to merge by hand, and an issue
+# (label factory-update) that tells the owner, says whether a decision is theirs, and closes when the update merges.
+# Repository variable FACTORY_UPDATES: `pr` (default) leaves the pull request for a human, since .factory/ and
+# .github/ decide what the agents may do; `auto` merges it once its checks pass, unless files are left to merge by
+# hand or the release has upgrade notes; `off` stops the workflow.
 # Pushing a change to .github/workflows/ needs FACTORY_TOKEN with Workflows: read and write.
 # Installed by the agent factory installer. Local edits are merged on update.
 name: factory-update
 on:
   schedule:
-    - cron: '17 6 * * 1'
+    - cron: '17 6 * * *'
   workflow_dispatch:
     inputs:
       ref: {description: 'Release tag (empty: the latest)', required: false, default: ''}
@@ -15,7 +18,7 @@ jobs:
   update:
     if: vars.FACTORY_UPDATES != 'off'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 60
     permissions:
       contents: read
     env:
@@ -34,6 +37,7 @@ jobs:
           read -r state tag < <(tail -1 <<<"$out")
           echo "state=$state" >>"$GITHUB_OUTPUT"; echo "tag=$tag" >>"$GITHUB_OUTPUT"
       - name: Update
+        id: update
         if: steps.check.outputs.state == 'available'
         env:
           TAG: ${{ steps.check.outputs.tag }}
@@ -53,8 +57,48 @@ jobs:
           git commit -q -m "chore(factory): update the agent factory to $TAG" -m "$(sed -n '1p' "$RUNNER_TEMP/summary.md")"
           git push -q --force -u origin "$branch"
           gh label create factory-update --color 5319E7 --description "Updates the agent factory" --force >/dev/null 2>&1 || true
+          # What keeps an automatic update for a human: files left to merge by hand, or notes a project must act on.
+          hold=""
+          grep -q '^## To merge by hand' "$RUNNER_TEMP/summary.md" && hold="files are left to merge by hand (*.factory-new)"
+          [ -n "$hold" ] || ! grep -q '^#### Upgrade notes' "$RUNNER_TEMP/summary.md" || hold="this release has upgrade notes to act on"
+          echo "hold=$hold" >>"$GITHUB_OUTPUT"
+          # The notice: an issue for the owner (the factory never develops factory-update issues), closed by the merge.
+          title="Agent factory $TAG is available"
+          if [ -n "$hold" ]; then
+            plan="**Your decision is needed:** $hold. Read the sections below, make the changes they ask for on the branch \`$branch\` (or answer here), then merge the pull request."
+          elif [ "${{ vars.FACTORY_UPDATES }}" = auto ]; then
+            plan="Nothing needs you: with \`FACTORY_UPDATES=auto\` the pull request is merged as soon as its checks pass, and this issue closes. To stop it, close the pull request or set \`FACTORY_UPDATES=pr\`."
+          else
+            plan="Review the pull request and merge it; this issue closes with it. Close the pull request to stay on the installed version."
+          fi
+          { printf '%s\n\n' "$plan"; cat "$RUNNER_TEMP/summary.md"; } >"$RUNNER_TEMP/notice.md"
+          issue=$(gh issue list --label factory-update --state open --search "\"$title\" in:title" --json number -q '.[0].number')
+          if [ -n "$issue" ]; then
+            gh issue edit "$issue" --body-file "$RUNNER_TEMP/notice.md" >/dev/null
+          else
+            issue=$(gh issue create --title "$title" --label factory-update --body-file "$RUNNER_TEMP/notice.md" | grep -oE '[0-9]+$')
+          fi
+          printf '\nCloses #%s\n' "$issue" >>"$RUNNER_TEMP/summary.md"
           if pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number') && [ -n "$pr" ]; then
             gh pr edit "$pr" --body-file "$RUNNER_TEMP/summary.md"
           else
             gh pr create --base "$BASE" --head "$branch" --title "Update the agent factory to $TAG" --label factory-update --body-file "$RUNNER_TEMP/summary.md"
+            pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number')
           fi
+          echo "pr=$pr" >>"$GITHUB_OUTPUT"; echo "issue=$issue" >>"$GITHUB_OUTPUT"
+      - name: Merge (FACTORY_UPDATES=auto)
+        if: vars.FACTORY_UPDATES == 'auto' && steps.update.outputs.pr != ''
+        env:
+          PR: ${{ steps.update.outputs.pr }}
+          HOLD: ${{ steps.update.outputs.hold }}
+          ISSUE: ${{ steps.update.outputs.issue }}
+        run: |
+          if [ -n "$HOLD" ]; then
+            echo "::warning::#$PR left open: $HOLD"; exit 0
+          fi
+          sleep 60   # the pull request's checks appear (none after this: the project has no CI on pull requests)
+          if [ -n "$(gh pr checks "$PR" --json name -q '.[].name' 2>/dev/null)" ] && ! gh pr checks "$PR" --watch --interval 30; then
+            gh issue comment "$ISSUE" --body "Not merged automatically: the checks of #$PR failed. Your decision is needed: fix them on its branch and merge it, or close it to stay on the installed version."
+            echo "::error::#$PR left open: its checks failed"; exit 1
+          fi
+          gh pr merge "$PR" --merge --delete-branch

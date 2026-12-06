@@ -112,7 +112,7 @@ gather_context() {
 }
 
 run_repair_agent() { # run_repair_agent <attempt> <feedback>
-  local tools prompt
+  local tools prompt rc=0
   # shellcheck disable=SC2034 # read by apply_deletions in lib.sh
   CHANGE_DIR=$CTX # deletions listed by the repair agent go through apply_deletions like any stage's
   tools="Read,Glob,Grep$(edit_rules "$CTX/**" ".factory/local/**" "$FACTORY_DOCS/**" "${FACTORY_CODE_PATHS[@]}")"
@@ -140,8 +140,9 @@ $2"
     --model "$MODEL" --effort "$EFFORT" --max-turns "$MAX_TURNS" \
     --tools "$(tool_names "$tools")" --strict-mcp-config \
     --allowedTools "$tools" --disallowedTools "$SECRET_READS" \
-    --output-format json >"$LOG_DIR/repair.json" 2>"$LOG_DIR/repair.err" \
-    || { agent_log repair; agent_failed repair; }
+    --output-format json >"$LOG_DIR/repair.json" 2>"$LOG_DIR/repair.err" || rc=$?
+  drop_placeholders # before check_fix and the commit of the fix
+  [ "$rc" -eq 0 ] || { agent_log repair; agent_failed repair; }
   agent_log repair
   if jq -e 'type == "object" and .is_error == true' "$LOG_DIR/repair.json" >/dev/null 2>&1; then agent_failed repair; fi
   apply_deletions "$tools"
