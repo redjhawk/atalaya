@@ -15,7 +15,44 @@ limit_pattern() {
 log() { printf '\n[factory %s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 # FAIL_DETAIL is read by the EXIT trap of factory.sh, which reports the stop on the issue.
 # shellcheck disable=SC2034
-die() { log "ERROR: $*"; FAIL_DETAIL=$*; exit 1; }
+die() { group_close; log "ERROR: $*"; FAIL_DETAIL=$*; exit 1; }
+
+# ---- stage groups of the run log ----
+#
+# Each stage attempt of a run is a group of its own: a collapsible `::group::` in GitHub Actions (GITHUB_ACTIONS=true),
+# a `=== <name> ===` header line elsewhere. Groups never nest. Only the process that opened a group closes it, so a
+# die in a subshell (a command substitution, a reviewer in the background) never prints an unmatched ::endgroup::.
+LOG_GROUP_OPEN=0 LOG_GROUP_PID=""
+
+# group_name <stage> <attempt>: `<stage> · attempt <a> · round <r>`. state.json's `round` counts the finished
+# reviews: triage and merge belong to the review just counted, every other stage to the next one.
+group_name() {
+  local round
+  round=$(state_get round); round=${round:-0}
+  case $1 in
+    triage|merge) [ "$round" -ge 1 ] || round=1 ;;
+    *) round=$((round + 1)) ;;
+  esac
+  printf '%s · attempt %s · round %s' "$1" "$2" "$round"
+}
+
+group_open() { # group_open <stage> <attempt>
+  local name
+  group_close
+  name=$(group_name "$1" "$2")
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    printf '::group::%s\n' "$name" >&2
+    LOG_GROUP_OPEN=1 LOG_GROUP_PID=$BASHPID
+  else
+    printf '\n=== %s ===\n' "$name" >&2
+  fi
+}
+
+group_close() {
+  [ "$LOG_GROUP_OPEN" = 1 ] && [ "$LOG_GROUP_PID" = "$BASHPID" ] || return 0
+  printf '::endgroup::\n' >&2
+  LOG_GROUP_OPEN=0
+}
 
 # ---- configuration ----
 #

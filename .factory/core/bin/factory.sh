@@ -125,6 +125,7 @@ FAIL_REASON=error FAIL_EXTRA='{}' FAIL_DETAIL='' FAIL_COMMAND=''
 report_failure() {
   local code=$? detail
   set +e
+  group_close # a crash or an abort never leaves the stage's group open
   [ -z "${SYSTEM_PID:-}" ] || stop_system # a run that dies during verify leaves no system behind
   [ "$code" -ne 0 ] && [ "${FACTORY_PUSH:-1}" = 1 ] || return 0
   detail=${FAIL_DETAIL:-"\`${FAIL_COMMAND:-?}\` failed with exit status $code"}
@@ -149,7 +150,7 @@ run_link() { [ -z "${GITHUB_RUN_ID:-}" ] || echo "Run: $GITHUB_SERVER_URL/$GITHU
 set -E # the ERR trap also runs in functions
 trap 'FAIL_COMMAND=$BASH_COMMAND' ERR
 trap report_failure EXIT
-trap 'trap - EXIT; [ -z "${SYSTEM_PID:-}" ] || stop_system; exit 130' INT TERM
+trap 'trap - EXIT; group_close; [ -z "${SYSTEM_PID:-}" ] || stop_system; exit 130' INT TERM
 
 # ---- stage transitions ----
 
@@ -198,6 +199,7 @@ stop_for_user() {
     dependency) next="Answer in a comment once the dependency is on the base branch." ;;
     *) next="Answer in a comment to resume it." ;;
   esac
+  group_close # the reason the run stops is outside the stage's group
   printf '%s\n\n_Agent factory, stage `%s`. %s_\n' "$3" "$(state_get stage)" "$next" | issue_comment "$(stop_marker "$2" "${4:-}")"
   checkpoint "chore(factory): stop at $(state_get stage) ($2)"
   set_stage_label "$1"
@@ -224,6 +226,7 @@ $(gate_log <<<"$2" | tail -30)
 run_stage() {
   local name=$1 profile=$2 gate=$3 extra=${4:-} attempt out feedback="" refused
   for attempt in $(seq 1 "$STAGE_ATTEMPTS"); do
+    [ "$attempt" = 1 ] || group_open "$name" "$attempt" # the main loop opened attempt 1
     run_agent "$name" "$profile" "$extra$feedback"
     # Every stage but implement (which handles it in its own loop) may report a block outside the change; for a
     # specification stage it is above all another issue whose change is not on the base branch yet.
@@ -660,6 +663,7 @@ stage_implement() {
 - An earlier implementation of this change is in commit $earlier: the tests stage reset the code to write new tests. Start from it (\`git show $earlier\`)."
   fi
   for attempt in $(seq 1 "$MAX_ATTEMPTS"); do
+    [ "$attempt" = 1 ] || group_open implement "$attempt" # the main loop opened attempt 1
     discard_test_edits
     run_agent implement code "- Attempt $attempt of $MAX_ATTEMPTS
 $feedback"
@@ -1146,8 +1150,10 @@ while :; do
     verify) if ! verify_enabled; then advance "chore(factory): skip verify"; continue; fi ;;
   esac
   set_stage_label "$stage"
+  group_open "$stage" 1 # its retries open their own groups (run_stage, stage_implement)
   run_hook before "$stage"
   "stage_$stage"
   run_hook after "$stage"
+  group_close
   [ "$stage" != "$UNTIL" ] || { log "stopped after --until $UNTIL"; break; }
 done

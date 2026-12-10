@@ -45,6 +45,14 @@ Every agent stage is a separate `claude -p` process with its own prompt and only
 - Monorepos (`FACTORY_COMPONENTS`, see `config.example.sh`): before `techspec` a change has no component, and the agents see every component's stack. From `techspec` on it is bound to the components whose roots its technical specification names; a component without `project_start` has no `verify` stage (a log line says so). A component's sub-issue of a split change cannot edit the contract (deny rule, and the factory restores it); its test cases must include contract tests (`testcases` gate), and a gap in the contract is a `blocked.md` with `Category: contract`: the run stops as `contract` for the owner and reports the gap on the parent issue.
 - To move a change back by hand, edit `stage` in its `state.json`, commit and push, and run the factory again.
 
+## Run log
+
+- In GitHub Actions (`GITHUB_ACTIONS=true`), the `Factory` step's log holds one collapsible group per stage attempt, in the order they ran, named `<stage> · attempt <a> · round <r>` (for example `implement · attempt 2 · round 1`). The group in progress grows live.
+- A group holds everything of its attempt: the stage's preparation (merging the base branch, resetting paths), the project's hooks, the agent's output and the gate. A failed gate is the last line of its group; a retried stage has one group per attempt.
+- Attempts: for `spec`, `usecases`, `testcases`, `techspec` and `tests`, up to `FACTORY_STAGE_ATTEMPTS`; for `implement`, up to `FACTORY_MAX_ATTEMPTS`, from 1 again each time the stage runs; every other stage is attempt 1 (a reviewer run again stays in the `review` group). Round `N` is the work up to and including the `N`-th review and its triage.
+- Outside any group: the start of the run, skipped stages, the line saying why the run stopped, and the end of the run. A skipped stage has no group.
+- To find a stage, open the `Factory` step and expand the group named after it. A local run prints the same names as header lines, `=== <stage> · attempt <a> · round <r> ===`, and no group marker.
+
 ## Security model
 
 - Agents run without `GH_TOKEN`/`GITHUB_TOKEN` and with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`; tests, builds and the system under verification run with every credential removed. Only the scripts use the token, to push, comment, open and merge.
