@@ -15,7 +15,50 @@ limit_pattern() {
 log() { printf '\n[factory %s] %s\n' "$(date -u +%H:%M:%S)" "$*" >&2; }
 # FAIL_DETAIL is read by the EXIT trap of factory.sh, which reports the stop on the issue.
 # shellcheck disable=SC2034
-die() { log "ERROR: $*"; FAIL_DETAIL=$*; exit 1; }
+die() { group_close; log "ERROR: $*"; FAIL_DETAIL=$*; exit 1; }
+
+# ---- stage groups of the run log ----
+#
+# Each stage attempt of a run is a group of its own: a collapsible `::group::` in GitHub Actions (GITHUB_ACTIONS=true),
+# a `=== <name> ===` header line elsewhere. Groups never nest. Only the process that opened a group closes it, so a
+# die in a subshell (a command substitution, a reviewer in the background) never prints an unmatched ::endgroup::.
+LOG_GROUP_OPEN=0 LOG_GROUP_PID=""
+
+# stage_round <stage>: the round a stage belongs to. state.json's `round` counts the finished reviews: triage and
+# merge belong to the review just counted, every other stage to the next one.
+stage_round() {
+  local round
+  round=$(state_get round); round=${round:-0}
+  case $1 in
+    triage|merge) [ "$round" -ge 1 ] || round=1 ;;
+    *) round=$((round + 1)) ;;
+  esac
+  printf '%s' "$round"
+}
+
+# group_name <stage> <attempt>: `<stage> · attempt <a> · round <r>`.
+group_name() { printf '%s · attempt %s · round %s' "$1" "$2" "$(stage_round "$1")"; }
+
+# group_open <stage> <attempt>: also marks the stage running in the progress comment (progress.sh, when sourced),
+# with the numbers of its group.
+group_open() {
+  local name
+  group_close
+  name=$(group_name "$1" "$2")
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    printf '::group::%s\n' "$name" >&2
+    LOG_GROUP_OPEN=1 LOG_GROUP_PID=$BASHPID
+  else
+    printf '\n=== %s ===\n' "$name" >&2
+  fi
+  if declare -F progress_running >/dev/null; then progress_running "$1" "$2"; fi
+}
+
+group_close() {
+  [ "$LOG_GROUP_OPEN" = 1 ] && [ "$LOG_GROUP_PID" = "$BASHPID" ] || return 0
+  printf '::endgroup::\n' >&2
+  LOG_GROUP_OPEN=0
+}
 
 # ---- configuration ----
 #
@@ -192,6 +235,37 @@ stage_skipped() {
   [[ " $FACTORY_SKIP_STAGES " == *" $1 "* ]] && return 0
   [ "${SMALL_CHANGE:-0}" = 1 ] || return 1
   case $1 in usecases) return 0 ;; techspec) ! components_declared ;; *) return 1 ;; esac
+}
+# skip_reason <stage>: prints why the run skips the stage and returns 0; returns 1 when it does not, or when that is
+# not known yet. The one source of the skip rules: the run (next_stage, the main loop) and the progress comment
+# both read it. When several rules apply, the first one below wins.
+skip_reason() {
+  local comps parent
+  comps=$(jq -r 'if has("components") then (.components | length) else -1 end' "$STATE" 2>/dev/null || echo -1)
+  parent=$(state_get split_parent 2>/dev/null || true)
+  if [ "${SMALL_CHANGE:-0}" = 1 ] && { [ "$1" = usecases ] || { [ "$1" = techspec ] && ! components_declared; }; }; then
+    echo "small change"; return 0
+  fi
+  case $1 in usecases|techspec|verify) [[ " ${FACTORY_SKIP_STAGES:-} " != *" $1 "* ]] || { echo "skipped by configuration"; return 0; } ;; esac
+  # Without components there is no split stage; with them, the technical specification decides (unknown before it).
+  if [ "$1" = split ]; then
+    if ! components_declared || { [ "$comps" -ge 0 ] && [ "$comps" -le 1 ]; }; then echo "no split"; return 0; fi
+  fi
+  if [ "$1" = verify ] && ! verify_enabled; then echo "no system to verify"; return 0; fi
+  if [ "$1" = verify ] && [ -s "$CHANGE_DIR/no-feature-path.md" ] && [ "$(state_get stage)" != spec ]; then
+    echo "no feature path"; return 0
+  fi
+  case $1 in spec|usecases|techspec|split) [ -z "$parent" ] || { echo "in the split change #$parent"; return 0; } ;; esac
+  # Past the technical specification with no components recorded (techspec skipped, or components declared after
+  # it): no split, as the run has always done.
+  if [ "$1" = split ] && [ "$comps" -lt 0 ]; then
+    case $(state_get stage 2>/dev/null || true) in spec|usecases|techspec) ;; *) echo "no split"; return 0 ;; esac
+  fi
+  case $1 in
+    tests|implement|verify|pr|review|triage|merge)
+      [ -n "$parent" ] || [ "$comps" -le 1 ] || { echo "built in the sub-issues"; return 0; } ;;
+  esac
+  return 1
 }
 
 # Files the factory never merges on its own. The core list protects the pipeline, the agents' instructions

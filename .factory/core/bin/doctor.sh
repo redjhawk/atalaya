@@ -16,6 +16,19 @@ ok()   { printf '  ok    %s\n' "$*"; }
 warn() { printf '  warn  %s\n' "$*"; warnings=$((warnings + 1)); }
 err()  { printf '  ERROR %s\n' "$*"; errors=$((errors + 1)); }
 section() { printf '\n%s\n' "$*"; }
+# folder_rules: one line per Claude Code rule Bash(<prefix>/:*) of the command settings, which matches no command
+# under the folder, with its working form Bash(<prefix>/*).
+folder_rules() {
+  local s r all
+  for s in FACTORY_CODE_COMMANDS FACTORY_VERIFY_COMMANDS; do
+    declare -p "$s" >/dev/null 2>&1 || continue
+    all="${s}[@]"
+    for r in "${!all}"; do
+      [[ $r =~ ^Bash\(([^()]+/):\*\)$ ]] && printf '%s: %s matches no command under the folder; write Bash(%s*)\n' "$s" "$r" "${BASH_REMATCH[1]}"
+    done
+  done
+  return 0
+}
 
 section "Configuration"
 if ( load_config ) >/dev/null 2>&1; then
@@ -28,6 +41,9 @@ if [ -f "$FACTORY_HOME/config.example.sh" ]; then
   missing=$(comm -23 <(grep -oE 'FACTORY_[A-Z_]+' "$FACTORY_HOME/config.example.sh" | sort -u) <(grep -oE 'FACTORY_[A-Z_]+' "$FACTORY_HOME/config.sh" | sort -u) | tr '\n' ' ')
   [ -z "${missing// }" ] || warn "settings documented in config.example.sh that config.sh leaves at their default: $missing"
 fi
+# The top-level settings as config.sh sets them: with components declared, load_config has unset them.
+# shellcheck source=/dev/null
+while IFS= read -r line; do warn "$line"; done < <(source "$FACTORY_HOME/config.sh" >/dev/null 2>&1; folder_rules)
 if components_declared; then
   ok "components: $(component_names | tr '\n' ' ')(a change is bound to those its technical specification names)"
   for c in $(component_names); do
@@ -41,6 +57,7 @@ if components_declared; then
         ! is_sensitive "$q" || echo "err	FACTORY_CODE_PATHS entry $p is a sensitive path"
       done
       for t in ${FACTORY_REQUIRED_TOOLS[@]+"${FACTORY_REQUIRED_TOOLS[@]}"}; do command -v "$t" >/dev/null || echo "err	$t not found"; done
+      folder_rules | sed 's/^/warn	/'
       if declare -F project_start >/dev/null; then echo "ok	verify stage enabled"; else echo "ok	no project_start: no verify stage"; fi
     ) 2>/dev/null | while IFS=$'\t' read -r level msg; do printf '%s\t%s\n' "$level" "component $c: $msg"; done >"${TMPDIR:-/tmp}/doctor-components.$$"
     while IFS=$'\t' read -r level msg; do
