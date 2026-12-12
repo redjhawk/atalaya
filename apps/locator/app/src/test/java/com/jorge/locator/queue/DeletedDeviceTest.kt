@@ -3,7 +3,6 @@ package com.jorge.locator.queue
 import com.jorge.locator.location.T0
 import okhttp3.mockwebserver.MockResponse
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -97,16 +96,13 @@ class DeletedDeviceTest : QueueTestBase() {
 
     @Test
     fun `TC-205 telemetry uses only the telemetry route of this device`() = queueTest {
+        val id = DeviceIdStore(dir) { DEVICE_NAME }.id()
         responses.answer(status(401), status(404))
         enqueue(R1)
         at(T0 + 90_000L)
         enqueue(R2)
 
-        val paths = requests.map { it.path }.distinct()
-        assertTrue(
-            paths.toString(),
-            paths.size == 1 && paths.all { it.matches(Regex("^/telemetry/[a-z0-9][a-z0-9-]{0,63}$")) },
-        )
+        assertEquals(listOf("/telemetry/$id"), requests.map { it.path }.distinct())
     }
 
     private fun contractAnswerKeepsQueue(code: Int, body: String) = queueTest {
