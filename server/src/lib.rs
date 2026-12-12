@@ -133,6 +133,14 @@ pub fn panel_router(pool: SqlitePool) -> Router {
     })
 }
 
+/// `panel_router` with a controlled "now" for the deletion rule; the seam
+/// of the tests.
+pub fn panel_router_with_clock(pool: SqlitePool, clock: Clock) -> Router {
+    // Stub: the clock is not wired to the panel yet.
+    let _ = clock;
+    panel_router(pool)
+}
+
 /// Healthy only when the database answers a query.
 async fn health(State(pool): State<SqlitePool>) -> (StatusCode, &'static str) {
     match sqlx::query("SELECT 1").execute(&pool).await {
