@@ -1,0 +1,14 @@
+{
+  "issue": 139,
+  "stage": "implement",
+  "round": 1,
+  "series_start": 0,
+  "pr": 161,
+  "components": [
+    "locator"
+  ],
+  "split_parent": 117,
+  "contract": "docs/specifications/device-deletion/contract.md",
+  "parent_change": "docs/changes/2026-12-12-1034-issue-117-panel-suprimir-un-device-sin-conexion-de",
+  "reviewed_head": "a53732695fcdebbf0b9253e50f09371ffa17a3c4"
+}

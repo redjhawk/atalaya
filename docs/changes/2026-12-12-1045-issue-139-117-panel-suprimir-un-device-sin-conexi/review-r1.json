@@ -1,0 +1,58 @@
+[
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/queue/DeletedDeviceTest.kt",
+    "line": 108,
+    "category": "test",
+    "body": "TC-205 says 'the only paths are /telemetry/dev-a, ...'. The assertion accepts any path matching ^/telemetry/<any id>$, so a wrong implementation that posted to another device's telemetry route (e.g. /telemetry/dev-b) would still pass. Suggested fix: assert paths == listOf(\"/telemetry/<the harness device id>\") exactly.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/queue/DeletedDeviceTest.kt",
+    "line": 21,
+    "category": "readability",
+    "body": "rejectedKeepsQueue builds its expected list with `listOf(count(), queue.lastConfirmedMs()) + values().drop(1)`: values() returns count() first only to be dropped. This is convoluted. Make values() return only fixes and samples (or inline them) and assert the four values directly.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/queue/DeletedDeviceTest.kt",
+    "line": 119,
+    "category": "simplify",
+    "body": "contractAnswerKeepsQueue repeats rejectedKeepsQueue (same enqueue, same assertion on count and lastConfirmedMs, and 404 appears in both). Merge them into one helper that takes the response, or drop the duplicate 404 case (TC-201 404 vs TC-206 404).",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/queue/DeletedDeviceTest.kt",
+    "line": 98,
+    "category": "test",
+    "body": "TC-205 asserts the path with a regex copied from the contract (`^/telemetry/[a-z0-9][a-z0-9-]{0,63}$`). That is more than the test needs and it couples the test to the id format. Compare with the expected literal path `/telemetry/<device id>` instead.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/commands/DeletedDeviceChannelTest.kt",
+    "line": 131,
+    "category": "test",
+    "body": "TC-205 only checks that every used route is in an allow-list, so it passes if the channel makes no requests. The `waitFor` polls `pendingRequests` and discards the result. The test also mixes in ack setup and a socket. Assert that the expected routes were used, and keep the test to one behaviour.",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/commands/DeletedDeviceChannelTest.kt",
+    "line": 98,
+    "category": "readability",
+    "body": "The assertion `listOf(0, ChannelState.DISCONNECTED, listOf(...))` mixes types in a List<Any>, and the Pair-based asserts in the other tests are the same. A failure message is hard to read. Use separate assertEquals calls or a small data holder.",
+    "axis": "standards",
+    "id": "R1-06"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/commands/DeletedDeviceChannelTest.kt",
+    "line": 112,
+    "category": "nit",
+    "body": "Closing the sockets (`side.all.forEach { runCatching { it.close(1001, null) } }`) is repeated in two tests and sits in the test body, so it is skipped when an assertion fails first. Move it to the @After cleanup.",
+    "axis": "standards",
+    "id": "R1-07"
+  }
+]
