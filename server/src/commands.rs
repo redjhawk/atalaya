@@ -202,7 +202,7 @@ async fn request_location(
     }))
 }
 
-pub(crate) fn device_not_found() -> Response {
+fn device_not_found() -> Response {
     (StatusCode::NOT_FOUND, "device not found\n").into_response()
 }
 

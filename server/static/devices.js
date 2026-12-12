@@ -12,8 +12,6 @@
 
   const statusEl = document.getElementById('list-status');
   const listEl = document.getElementById('devices');
-  const deleteErrorEl = document.getElementById('delete-error');
-  const DELETE_ERROR = 'No se ha podido suprimir el device.';
 
   function setState(state) {
     statusEl.dataset.state = state;
@@ -57,52 +55,19 @@
       ? 'Sin contacto todavía'
       : 'Último contacto: ' + formatTime(device.last_contact);
     li.append(' ', contact);
-    if (device.deletable === true) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'delete';
-      button.textContent = 'Suprimir';
-      button.addEventListener('click', () => remove(device, button));
-      li.append(' ', button);
-    }
     return li;
   }
 
-  function showDeleteError(shown) {
-    deleteErrorEl.textContent = shown ? DELETE_ERROR : '';
-    deleteErrorEl.hidden = !shown;
-  }
-
-  /** Asks for confirmation, deletes the device, then reloads the list. */
-  function remove(device, button) {
-    const question = 'Se suprimirá el device «' + device.name + '» con todos sus datos. ' +
-      'No se puede deshacer. El servidor no revoca su certificado: revócalo en Cloudflare.';
-    if (!window.confirm(question)) return;
-    showDeleteError(false);
-    button.disabled = true;
-    fetch('/devices/' + encodeURIComponent(device.id) + '/delete', { method: 'POST' })
-      .then((response) => response.status === 204)
-      .catch(() => false)
-      .then((deleted) => {
-        if (!deleted) showDeleteError(true);
-        load();
-      });
-  }
-
-  function load() {
-    fetch('/devices', { cache: 'no-store' })
-      .then((response) => {
-        if (!response.ok) throw new Error('status ' + response.status);
-        return response.json();
-      })
-      .then((body) => {
-        const devices = body && body.devices;
-        if (!Array.isArray(devices)) throw new Error('unexpected body');
-        listEl.replaceChildren(...devices.map(item));
-        setState(devices.length ? 'list' : 'empty');
-      })
-      .catch(() => setState('error'));
-  }
-
-  load();
+  fetch('/devices', { cache: 'no-store' })
+    .then((response) => {
+      if (!response.ok) throw new Error('status ' + response.status);
+      return response.json();
+    })
+    .then((body) => {
+      const devices = body && body.devices;
+      if (!Array.isArray(devices)) throw new Error('unexpected body');
+      listEl.replaceChildren(...devices.map(item));
+      setState(devices.length ? 'list' : 'empty');
+    })
+    .catch(() => setState('error'));
 })();

@@ -152,13 +152,6 @@ impl Connections {
         outcome.await.unwrap_or(Delivery::NotSent)
     }
 
-    /// Closes `device`'s open connection, if any: dropping its entry drops
-    /// the request sender, so the connection ends normally.
-    pub(crate) fn close_device(&self, device: &str) {
-        let removed = self.entries().remove(device);
-        drop(removed);
-    }
-
     /// Makes `device`'s new connection the one that receives its commands,
     /// replacing (and so closing) the previous one; `None` once closing.
     fn register(&self, device: &str) -> Option<Session> {

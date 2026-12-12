@@ -311,45 +311,20 @@ Panel listener only (#65). `GET /devices` returns every enrolled device, ordered
 
 ```json
 {"devices": [
-  {"id": "phone-1", "name": "Móvil de ejemplo", "revoked": false, "last_contact": 1700000300000, "deletable": true},
-  {"id": "phone-2", "name": "Otro", "revoked": true, "last_contact": null, "deletable": false}
+  {"id": "phone-1", "name": "Móvil de ejemplo", "revoked": false, "last_contact": 1700000300000},
+  {"id": "phone-2", "name": "Otro", "revoked": true, "last_contact": null}
 ]}
 ```
 
-Exactly these five fields: `revoked` is `true` for a device whose fingerprint was revoked (its data is kept),
+Exactly these four fields: `revoked` is `true` for a device whose fingerprint was revoked (its data is kept), and
 `last_contact` is its last contact, as `GET /status/{device}` reports it: the server time, in Unix ms, of its last
-accepted batch, or `null`, and `deletable` is `true` when the device may be deleted now (see below). No fingerprint
-is ever listed. The answer is `no-store`; `503` when the database does not answer.
+accepted batch, or `null`. No fingerprint is ever listed. The answer is
+`no-store`; `503` when the database does not answer.
 
 `GET /`, the panel's root, is the list page. Each device shows its name, id, «Revocado» when revoked and its last
-contact, and links to its map, `/map/{device}`. A deletable device also shows a **Suprimir** button: after a
-confirmation it sends the deletion and reloads the list; on any failure it shows «No se ha podido suprimir el
-device.» and reloads. The map page links back to the list with «← Devices». Like the map, the page and its files are
-compiled into the binary, with the same content security policy. Neither route exists on the device API.
-
-## Delete a device: POST /devices/{device}/delete
-
-Panel listener only (port 8081, #117); the route does not exist on the device API, which answers `404`. No body,
-no required header and no fingerprint: body and headers are ignored.
-
-A device is deletable when more than 7 days have passed since its last contact, or, when it never had one, since
-its enrolment (`devices.created_at`, server clock). Exactly 7 days is not enough. The check and the deletion run in
-one write transaction: the device's rows in `fixes`, `samples` and `commands` (acks included) and then its `devices`
-row are deleted, all or nothing; nothing is kept. After the commit its open command connection is closed. The
-certificate is not revoked at the edge: see «Retirar un device» in `docs/OPERATIONS.md`. The same id can be enrolled
-again with `device add`.
-
-```
-POST /devices/dev-a/delete        -> 204 (empty body)
-POST /devices/dev-a/delete        -> 404 device not found
-```
-
-| Status | Meaning |
-| --- | --- |
-| `204` | Deleted. Empty body. |
-| `404` | No such device, already deleted, or an id that does not decode. Body `device not found`. |
-| `409` | The device had contact (else enrolment) 7 days ago or less; nothing written. Body `device not deletable`. |
-| `503` | The database fails; the transaction is rolled back. Body `database unavailable`. |
+contact, and links to its map, `/map/{device}`. The map page links back to the list with «← Devices». Like the
+map, the page and its files are compiled into the binary, with the same content security policy. Neither route
+exists on the device API.
 
 ## Map page: GET /map/{device}
 
