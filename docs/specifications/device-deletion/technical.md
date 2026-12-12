@@ -171,10 +171,10 @@ build their own, so the connection test (`TC-016`) uses `routers`, as `ws_*` tes
 
 ### Manual follow-up
 
-The code stages may edit only `src/**` and `tests/**` of the component. The migration, the static files and the two
-documents are outside those paths. A human (or a stage with wider rights) applies them as specified here; the tests are
-written against the behaviour, so they stay valid. Until `static/` and the migration land, `TC-003`, `TC-021..027` and
-the `created_at` tests cannot pass. No dependency is added; `Cargo.toml` is unchanged.
+The code stages may edit `server/src/**`, `server/tests/**`, `server/migrations/**`, `server/static/**` and
+`server/README.md`; the migration, the static files and the README are applied by the developer stage. Only
+`docs/OPERATIONS.md` is outside those paths: a human (or a stage with wider rights) adds its «Retirar un device»
+section as specified here. Until it lands, `TC-029` cannot pass. No dependency is added; `Cargo.toml` is unchanged.
 
 ## Tests (test case → file)
 

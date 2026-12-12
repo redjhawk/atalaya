@@ -4,6 +4,7 @@ pub mod cli;
 pub mod command_connection;
 pub mod commands;
 pub mod config;
+pub mod device_deletion;
 pub mod device_list;
 pub mod devices;
 pub mod identity;
@@ -45,6 +46,8 @@ pub struct Routers {
 pub struct PanelState {
     pub pool: SqlitePool,
     pub connections: Connections,
+    /// The panel's "now", for the deletion rule.
+    pub clock: Clock,
 }
 
 impl FromRef<PanelState> for SqlitePool {
@@ -56,6 +59,15 @@ impl FromRef<PanelState> for SqlitePool {
 /// The device API and the panel of one server. A refresh on the panel
 /// reaches the command connections opened on this device API only.
 pub fn routers(pool: SqlitePool, fingerprint_header: HeaderName, keep_alive: KeepAlive) -> Routers {
+    routers_with_clock(pool, fingerprint_header, keep_alive, Clock::system())
+}
+
+fn routers_with_clock(
+    pool: SqlitePool,
+    fingerprint_header: HeaderName,
+    keep_alive: KeepAlive,
+    clock: Clock,
+) -> Routers {
     let connections = Connections::new(keep_alive);
     Routers {
         device: device_routes(DeviceState {
@@ -66,6 +78,7 @@ pub fn routers(pool: SqlitePool, fingerprint_header: HeaderName, keep_alive: Kee
         panel: panel_routes(PanelState {
             pool,
             connections: connections.clone(),
+            clock,
         }),
         connections,
     }
@@ -86,6 +99,7 @@ fn panel_routes(state: PanelState) -> Router {
         .route("/healthz", get(health))
         .route("/", get(panel_assets::devices_page))
         .route("/devices", get(device_list::list))
+        .route("/devices/{device}/delete", post(device_deletion::delete))
         .route("/locations/{device}", get(locations::list))
         .route("/locations/{device}/latest", get(locations::latest))
         .route("/locations/{device}/stops", get(locations::stops))
@@ -127,18 +141,17 @@ pub fn device_router(pool: SqlitePool, fingerprint_header: HeaderName) -> Router
 /// Routes served to the panel, behind an interactive login at the edge. Its
 /// refreshes reach no command connection; `Server::run` uses `routers`.
 pub fn panel_router(pool: SqlitePool) -> Router {
-    panel_routes(PanelState {
-        pool,
-        connections: Connections::new(KeepAlive::default()),
-    })
+    panel_router_with_clock(pool, Clock::system())
 }
 
 /// `panel_router` with a controlled "now" for the deletion rule; the seam
 /// of the tests.
 pub fn panel_router_with_clock(pool: SqlitePool, clock: Clock) -> Router {
-    // Stub: the clock is not wired to the panel yet.
-    let _ = clock;
-    panel_router(pool)
+    panel_routes(PanelState {
+        pool,
+        connections: Connections::new(KeepAlive::default()),
+        clock,
+    })
 }
 
 /// Healthy only when the database answers a query.
@@ -233,10 +246,11 @@ impl Server {
             device,
             panel,
             connections,
-        } = routers(
+        } = routers_with_clock(
             self.pool.clone(),
             self.fingerprint_header,
             KeepAlive::default(),
+            self.clock.clone(),
         );
         let (stop, stopped) = watch::channel(());
         let closer = connections.clone();
