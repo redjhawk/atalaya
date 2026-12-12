@@ -1,0 +1,12 @@
+{
+  "issue": 117,
+  "stage": "split",
+  "round": 0,
+  "series_start": 0,
+  "pr": 137,
+  "components": [
+    "server",
+    "locator"
+  ],
+  "contract": "docs/specifications/device-deletion/contract.md"
+}

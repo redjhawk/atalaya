@@ -8,6 +8,7 @@
 - [command-queue](specifications/command-queue/functional.md): cola de comandos; forzar actualización desde el panel, consulta y ack del device (`FR-COMMAND`).
 - [device-status](specifications/device-status/functional.md): estado del device en el panel junto al mapa: batería, red y última vez visto (`FR-STATUS`).
 - [device-list](specifications/device-list/functional.md): listado de devices en la raíz del panel; cada uno abre su mapa y el mapa vuelve al listado (`FR-DEVLIST`).
+- [device-deletion](specifications/device-deletion/functional.md): supresión desde el listado de devices de un device sin contacto (o, si nunca contactó, dado de alta) desde hace más de 7 días, con confirmación; borra en una transacción su alta, huella, fixes, muestras y comandos, cierra su conexión de comandos y su huella se rechaza después (`FR-DELETE`).
 - [command-websocket](specifications/command-websocket/functional.md): conexión de comandos por WebSocket; envío inmediato de comandos al device conectado, envío al reconectar y ack por la conexión (`FR-WS`).
 - [refresh-button](specifications/refresh-button/functional.md): botón «Actualizar ahora» del mapa; indica si la petición se envió o quedó pendiente y muestra el fix nuevo al llegar (`FR-REFRESH`).
 - [live-map](specifications/live-map/functional.md): mapa de hoy en vivo; consulta periódica cada 30 s de los fixes posteriores a la última posición mostrada, solo con hoy seleccionado y la pestaña visible (`FR-LIVEMAP`).

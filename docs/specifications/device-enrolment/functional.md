@@ -21,7 +21,8 @@ ningún camino por red para crear o modificar un device.
 
 ## Exclusiones
 
-- Listar, renombrar o borrar devices.
+- Listar, renombrar o borrar devices por línea de comandos. La supresión de un device se hace desde el panel
+  (`device-deletion`, `FR-DELETE`, issue #117), que además hace que `device add` guarde el momento del alta.
 - Alta, sustitución o revocación por red (ningún endpoint, en ningún listener).
 - Seguimiento de la caducidad del certificado.
 - Generación o firma del certificado (pasos de `adb` y de Cloudflare del ADR 0003).
@@ -74,8 +75,8 @@ causa, y no modifica la base de datos.
 
 ## Sin alta por red
 
-- **FR-ENROL-016**: Ninguna ruta de ningún listener crea un device ni cambia o revoca su huella. El
-  device API solo sirve `GET /healthz` y `POST /telemetry/{device}`; el panel solo sirve `GET /healthz`.
+- **FR-ENROL-016**: Ninguna ruta de ningún listener crea un device ni cambia o revoca su huella. La
+  supresión desde el panel (`FR-DELETE`) borra el device entero, no cambia su huella. El device API solo sirve `GET /healthz` y `POST /telemetry/{device}`; el panel solo sirve `GET /healthz`.
 
 ## Criterios de aceptación
 

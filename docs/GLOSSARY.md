@@ -125,6 +125,12 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   locator lo genera una vez como `<uuid>-<nombre del aparato normalizado>`. No es la huella ni el nombre del alta.
   Evitar *device name*, *serial*.
 - **revocar** (*revoke*): dejar un device sin huella; sus peticiones se rechazan hasta asignarle otra.
+- **momento del alta** (*enrolled at*): hora del server en que `device add` creó el device. Evitar *fecha de registro*.
+- **suprimir** / **supresión** (*delete device*): borrar desde el panel un device y todos sus datos (alta, huella, fixes,
+  muestras, comandos); su huella se rechaza después como la de un device sin alta. No es revocar (que conserva el
+  alta) ni la purga (que solo borra fixes y muestras antiguos). Evitar *eliminar*, *dar de baja*, *borrar* a secas.
+- **suprimible** (*deletable*): device cuyo último contacto o, si nunca contactó, momento del alta tiene más de 7 días.
+  Evitar *inactivo*, *caducado*.
 - **device API**: listener del server para el device, tras mTLS en el edge; el único donde se confía
   en la cabecera de huella.
 - **panel**: listener del server para la interfaz web, tras login interactivo. Evitar *dashboard*,

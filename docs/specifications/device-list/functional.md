@@ -24,15 +24,17 @@ a la lista.
 
 - Login, sesiones o control de acceso en el server: el listado está tras el mismo login del edge que el resto del
   panel. Sin login válido, el edge no deja llegar la petición.
-- Alta, revocación o edición de devices desde el panel: siguen siendo solo por CLI.
+- Alta, revocación o edición de devices desde el panel: siguen siendo solo por CLI. La supresión desde el listado la
+  especifica `device-deletion` (`FR-DELETE`, issue #117).
 - Búsqueda, filtros, paginación o recarga automática de la lista.
 - Estado del device (batería, red) en la lista: está en el mapa (`device-status`).
 
 ## Requisitos
 
 - **FR-DEVLIST-001**: `GET /devices` en el panel responde `200` con `{"devices": [...]}`: un elemento por device dado
-  de alta, con exactamente `id`, `name`, `revoked` (booleano) y `last_contact` (su último contacto según
-  FR-STATUS-009: hora del server, en Unix ms, del último lote aceptado; `null` si nunca envió uno).
+  de alta, con exactamente `id`, `name`, `revoked` (booleano), `last_contact` (su último contacto según
+  FR-STATUS-009: hora del server, en Unix ms, del último lote aceptado; `null` si nunca envió uno) y `deletable`
+  (booleano: si es suprimible, `device-deletion`; añadido por #117).
 - **FR-DEVLIST-002**: La lista va ordenada por nombre sin distinguir mayúsculas y, a igual nombre, por id. Solo se igualan
   las mayúsculas ASCII: «É» y «é» cuentan como letras distintas.
 - **FR-DEVLIST-003**: Un device revocado aparece en la lista con `revoked: true`; sus datos se conservan.
