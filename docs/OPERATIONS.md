@@ -262,3 +262,15 @@ adb shell cmd connectivity airplane-mode disable   # reconecta al momento y env�
 ```
 
 Un «Actualizar ahora» pedido sin red queda pendiente en el servidor y se ejecuta una vez al reconectar.
+
+## 8. Retirar un device
+
+**Suprimir** un device en el panel (solo se ofrece si lleva más de 7 días sin conexión) borra el device y todos sus
+datos del servidor, pero **no revoca su certificado de cliente en Cloudflare**: el servidor no tiene credenciales de
+Cloudflare. Mientras no lo revoques, el certificado sigue pasando el mTLS del edge (el servidor ya no reconoce su
+huella y rechaza sus peticiones). Después de suprimirlo, revócalo a mano:
+
+1. En Cloudflare: SSL/TLS › Client Certificates, busca el certificado del device (por su fecha de alta o su huella) y
+   pulsa *Revoke*. La regla WAF del API bloquea desde ese momento cualquier petición con él.
+2. Sin dashboard, con la API de Cloudflare: `DELETE /zones/<zone-id>/client_certificates/<certificate-id>` revoca el
+   certificado.
