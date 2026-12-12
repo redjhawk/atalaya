@@ -6,8 +6,9 @@
 #
 # Finds the latest release of the factory's repository (the one the manifest records, or --repo), or takes --ref,
 # downloads it, checks its SHA256SUMS, and runs that release's own installer on this repository: what the new version
-# installs is decided by the new version. Your configuration and local extensions are never touched; files you
-# edited are merged (see install.sh). Prints the upgrade notes of every version in between.
+# installs is decided by the new version. Your configuration and local extensions are never touched, except that
+# the installer rewrites folder command rules in config.sh into their working form; files you edited are merged (see
+# install.sh). Prints the upgrade notes of every version in between.
 #   --check     only say whether an update exists: the last line is "available <tag>" or "up-to-date <tag>"
 #   --summary   also write a Markdown summary (versions, upgrade notes, what the installer did), for a pull request
 set -euo pipefail
