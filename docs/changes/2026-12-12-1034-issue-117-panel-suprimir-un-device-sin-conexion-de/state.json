@@ -7,5 +7,6 @@
   "components": [
     "server",
     "locator"
-  ]
+  ],
+  "contract": "docs/specifications/device-deletion/contract.md"
 }
