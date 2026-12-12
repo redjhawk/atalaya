@@ -15,6 +15,9 @@ por la persona que lleva el device.
 - **Gestión / políticas** (mini-EMM): habilitar/deshabilitar/suspender apps vía `pm`, cola de comandos.
 - **SOS**: activación por botón lateral → aviso al grupo (Telegram) + llamada en cascada + captura
   puntual del entorno (foto/audio) disparada por la persona.
+- **Modo antirrobo**: ante un robo o un peligro, activado desde el panel o desde el móvil, da
+  durante un tiempo limitado rastreo de alta frecuencia y ráfagas de captura puntual (foto/audio);
+  cada activación se registra y se avisa por SMS y llamada a los números configurados del device.
 - **Infra**: servidor Rust + SQLite, expuesto por Cloudflare Tunnel; app y agente systemizados.
 - **Seguridad del canal y del acceso**: ver la sección siguiente; es parte del alcance, no un extra.
 
@@ -34,8 +37,9 @@ por la persona que lleva el device.
 ## Fuera de alcance (no se implementa)
 - **Captura o exfiltración de contenido privado**: leer mensajes de apps de mensajería, capturas de
   pantalla en bucle, interceptar tráfico de red, grabar el micro de forma continua o encubierta.
-- **Vigilancia de fondo oculta**: toda captura (cámara/audio) es **puntual y disparada por el SOS**,
-  nunca silenciosa y permanente.
+- **Vigilancia de fondo oculta**: toda captura (cámara/audio) es **puntual y disparada por el SOS
+  o por el modo antirrobo**, con **duración limitada**, **registrada** en el panel y **avisada** a los
+  números configurados del device; nunca permanente ni sin registro.
 - **Elusión de cifrado de terceros** o acceso a cuentas ajenas.
 
 ## Principio
