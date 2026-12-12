@@ -168,6 +168,19 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **cascada**: llamada telefónica secuencial a los contactos (1 → si no contesta, 2 → …).
 - **captura del entorno**: foto(s) silenciosas (trasera + frontal) y audio opcional al disparar el SOS.
 
+## Modo antirrobo
+- **modo antirrobo**: estado temporal de un device, activado ante un robo o un peligro, con rastreo
+  de alta frecuencia (un fix cada 30 s) y ráfagas de captura. Dura como máximo 1 hora por activación
+  o renovación. Evitar *modo pánico*, *modo espía*.
+- **ráfaga**: una captura puntual del modo antirrobo: foto frontal, foto trasera y 30 s de audio. Se
+  repite cada intervalo configurado del device (por defecto 5 min).
+- **renovación**: acción explícita que da al modo antirrobo otra hora desde ese momento; sin límite
+  de renovaciones, cada una registrada y avisada.
+- **números de aviso**: teléfonos configurados por device en el panel que reciben un SMS con la
+  ubicación y una llamada en cada activación, renovación y desactivación del modo antirrobo.
+- **historial del modo**: registro en el panel de cada activación (quién, cuándo, cuánto duró y qué
+  se capturó), del que se seleccionan capturas para descargarlas en un fichero (p. ej. para una denuncia).
+
 ## Factoría
 - **task**: tipo reutilizable de trabajo de la factoría (p. ej. revisión o implementación).
 - **trigger**: evento que inicia un run.
