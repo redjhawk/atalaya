@@ -87,6 +87,19 @@ Listado de devices en el panel (`docs/specifications/device-list/functional.md`,
 - [UC-DEVLIST-001](device-list/UC-DEVLIST-001-elegir-device-del-listado.md): elegir un device del listado y abrir su mapa.
 - [UC-DEVLIST-002](device-list/UC-DEVLIST-002-volver-al-listado-desde-el-mapa.md): volver al listado desde el mapa.
 
+## device-deletion
+
+Supresión de un device desde el panel (`docs/specifications/device-deletion/functional.md`, `FR-DELETE`, #117).
+
+- [UC-DELETE-001](device-deletion/UC-DELETE-001-suprimir-un-device-desde-el-listado.md): suprimir un device sin contacto desde hace más de 7 días, con confirmación.
+- [UC-DELETE-002](device-deletion/UC-DELETE-002-rechazar-la-supresion-de-un-device-reciente.md): rechazar la supresión de un device reciente, inexistente o desde el device API.
+- [UC-DELETE-003](device-deletion/UC-DELETE-003-suprimir-un-device-que-nunca-contacto.md): suprimir un device que nunca contactó, medido desde el alta.
+- [UC-DELETE-004](device-deletion/UC-DELETE-004-rechazar-al-device-suprimido.md): rechazar al device suprimido y cerrar su conexión de comandos.
+- [UC-DELETE-005](device-deletion/UC-DELETE-005-volver-a-dar-de-alta-un-device-suprimido.md): volver a dar de alta un device suprimido como uno nuevo.
+
+FR-DELETE-026 y FR-DELETE-027 (documentación en `server/README.md` y `docs/OPERATIONS.md`) no tienen comportamiento
+visible en el panel y no pertenecen a ningún caso de uso.
+
 ## refresh-button
 
 Botón «Actualizar ahora» del mapa (`docs/specifications/refresh-button/functional.md`, `FR-REFRESH`).
