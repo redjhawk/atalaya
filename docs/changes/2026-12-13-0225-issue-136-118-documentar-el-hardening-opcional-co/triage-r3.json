@@ -1,0 +1,4 @@
+[
+  {"id": "R3-01", "blocking": true, "fix": "code", "reason": "docs/OPERATIONS.md has no FDN content (grep finds none), so the runbook the FR-FDN requirements ask for is still missing. The issue is unmet. The section must be added to docs/OPERATIONS.md, which needs a human because it lies outside the code stages' editable paths.", "followup": "none"},
+  {"id": "R3-02", "blocking": false, "reason": "This is wording only. It goes away once the runbook exists in docs/OPERATIONS.md (R3-01).", "followup": "note", "todo": "**Problem:** `apps/locator/README.md:158` says the FDN runbook 'belongs in docs/OPERATIONS.md', but that content does not exist yet.\n\n**Suggested work:** once the section is added, change the sentence to link to it."}
+]
