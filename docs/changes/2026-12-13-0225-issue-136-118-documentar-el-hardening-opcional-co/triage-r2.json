@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Verified: docs/OPERATIONS.md has sections 0-7 only, yet apps/locator/README.md:157-158 points to 'docs/OPERATIONS.md, section 8'. The FDN section required by FR-FDN-001..010 is still missing, and the README references a section that does not exist.",
+    "followup": "none"
+  }
+]
