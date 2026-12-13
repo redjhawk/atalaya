@@ -154,8 +154,8 @@ The actions are broadcasts to `.enrolment.EnrolmentReceiver`, which the manifest
 
 An uninstall destroys the key and the certificate, so a reinstalled locator must be enrolled again. The step-by-step
 runbook for the first enrolment and for re-enrolment (replace the key, then `set-fingerprint` for the same device) is
-`docs/OPERATIONS.md`, section 2. The optional FDN (fixed dialing numbers) hardening of the SIM, done by hand once
-and not managed by the locator, is described in `docs/OPERATIONS.md`, section 8.
+`docs/OPERATIONS.md`, section 2. The optional FDN (fixed dialing numbers) hardening of the SIM is done by hand once
+and is not managed by the locator; its runbook belongs in `docs/OPERATIONS.md`.
 
 ```sh
 R=com.jorge.locator/.enrolment.EnrolmentReceiver
