@@ -12,5 +12,7 @@ A good test proves behaviour a caller or a user cares about, through a public in
 - **Independent expected values.** Write the expected value as a literal or a state you know. A test that recomputes it with the code's own logic is *tautological*: it passes by construction.
 - **Verify through the interface.** After creating something, read it back through the API, not through a direct database query or another side channel.
 - **One logical assertion per test**, and a name that says *what* behaviour it proves, not *how*.
+- **Independent tests.** Each test prepares the data it needs itself (its own fixtures, records, files or state) and never depends on what another test created, changed or left behind, or on the order the tests run in. A test passes run alone, with the others, and in any order.
+- **The entry under test, not the latest.** A test about one entry of a growing record (a changelog, a history, a log) finds that entry by what identifies it (its version, date, key or title) and checks it. It never takes the latest, the first or the topmost entry as the one under test, so adding a newer entry never breaks it.
 
 Examples of each rule, good and bad: [tests.md](tests.md). Designing code so that boundaries are easy to mock (dependency injection, one function per external operation): [mocking.md](mocking.md).
