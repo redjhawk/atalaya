@@ -99,6 +99,6 @@ $blockers"
   link_sub_issue "$ISSUE" "${url##*/}" || log "could not make #${url##*/} a sub-issue of #$ISSUE"
 done
 
-printf '## Use cases of this request\n\n%s\n_Agent factory, tickets. Created with the owner'"'"'s token, so the factory follows their bodies. Add the label `%s` to a use case to start it, or let the supervisor queue them._\n' \
-  "$created" "$FACTORY_LABEL" | issue_comment
+printf '## Use cases of this request\n\n%s\n_Agent factory, tickets. Created with the owner'"'"'s token, so the factory follows their bodies. Launched by the supervisor'"'"'s queue, or one by one by dispatching the factory workflow with the issue number or `factory run <n>`._\n' \
+  "$created" | issue_comment
 log "created ${#numbers[@]} use case(s) of #$ISSUE: ${numbers[*]}"
