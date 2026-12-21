@@ -18,6 +18,11 @@ por la persona que lleva el device.
 - **Modo antirrobo**: ante un robo o un peligro, activado desde el panel o desde el móvil, da
   durante un tiempo limitado rastreo de alta frecuencia y ráfagas de captura puntual (foto/audio);
   cada activación se registra y se avisa por SMS y llamada a los números configurados del device.
+- **Políticas de uso**: bloqueo programado del device (kiosko de reloj) y bloqueo/desbloqueo
+  inmediato; lista blanca de llamadas celulares (salientes y entrantes), al estilo de Family Link.
+  Para gestionarla, el locator sincroniza con el server los **nombres y números (E.164) de la
+  agenda**, y nada más de ella (ni notas, ni correos, ni fotos). No se registra qué llamadas se
+  hacen o se intentan. Emergencias y SOS siempre disponibles.
 - **Infra**: servidor Rust + SQLite, expuesto por Cloudflare Tunnel; app y agente systemizados.
 - **Seguridad del canal y del acceso**: ver la sección siguiente; es parte del alcance, no un extra.
 
@@ -37,6 +42,9 @@ por la persona que lleva el device.
 ## Fuera de alcance (no se implementa)
 - **Captura o exfiltración de contenido privado**: leer mensajes de apps de mensajería, capturas de
   pantalla en bucle, interceptar tráfico de red, grabar el micro de forma continua o encubierta.
+  Los nombres y números de la agenda que sincroniza la lista blanca de llamadas no cuentan como
+  tal: son la configuración de una política, no el contenido de comunicaciones. No se guarda ningún
+  registro de llamadas ni de intentos de llamada.
 - **Vigilancia de fondo oculta**: toda captura (cámara/audio) es **puntual y disparada por el SOS
   o por el modo antirrobo**, con **duración limitada**, **registrada** en el panel y **avisada** a los
   números configurados del device; nunca permanente ni sin registro.
