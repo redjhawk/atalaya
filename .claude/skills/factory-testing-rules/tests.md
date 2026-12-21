@@ -77,3 +77,40 @@ test("calculateTotal sums line items", () => {
   expect(calculateTotal([{ price: 10 }, { price: 5 }])).toBe(15);
 });
 ```
+
+<!-- The two examples below are the factory's own, not from mattpocock/skills. -->
+
+**Dependent tests**: A test relies on data another test left behind, so it fails run alone or in another order.
+
+```typescript
+// BAD: The second test needs the record the first one saved
+test("saves a user", async () => {
+  await store.save({ id: "u1", name: "Alice" });
+});
+test("finds a saved user", async () => {
+  expect((await store.find("u1")).name).toBe("Alice");
+});
+
+// GOOD: Each test prepares its own data in its own store
+test("finds a saved user", async () => {
+  const store = createStore(freshTempFile());
+  await store.save({ id: "u1", name: "Alice" });
+  expect((await store.find("u1")).name).toBe("Alice");
+});
+```
+
+**Latest-entry tests**: A test about one entry of a growing record reads whichever entry is newest, so the next entry breaks it.
+
+```typescript
+// BAD: Takes the topmost changelog section as the 2.0.0 one
+test("the 2.0.0 entry lists the fix", () => {
+  const sections = readChangelog().split(/^## /m).slice(1);
+  expect(sections[0]).toContain("Fixed");
+});
+
+// GOOD: Finds the entry by its version
+test("the 2.0.0 entry lists the fix", () => {
+  const section = readChangelog().split(/^## /m).find((s) => s.startsWith("2.0.0"));
+  expect(section).toContain("Fixed");
+});
+```
