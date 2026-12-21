@@ -1,0 +1,18 @@
+[
+  {
+    "file": "apps/locator/README.md",
+    "line": 158,
+    "category": "spec",
+    "body": "Blocking finding R2-01 (and R1-01) is still unfixed. FR-FDN-001..010 require a runbook section for the FDN hardening in docs/OPERATIONS.md. This round only rewords the README so it no longer names 'section 8'. It now says the runbook 'belongs in docs/OPERATIONS.md', but the diff still does not touch docs/OPERATIONS.md, so the documentation the issue asks for is still missing. The README sentence is accurate now, but it points to content that does not exist. Fix: a human adds the FDN section to docs/OPERATIONS.md, which is outside the code stages' editable paths. Until then this PR does not satisfy the issue.",
+    "axis": "spec",
+    "id": "R3-01"
+  },
+  {
+    "file": "apps/locator/README.md",
+    "line": 158,
+    "category": "nit",
+    "body": "The dangling 'section 8' reference is fixed, but 'its runbook belongs in docs/OPERATIONS.md' is a forward reference to content that does not exist yet. Reword it to say what is true now, or link the runbook once it exists. This does not affect standards compliance.",
+    "axis": "standards",
+    "id": "R3-02"
+  }
+]
