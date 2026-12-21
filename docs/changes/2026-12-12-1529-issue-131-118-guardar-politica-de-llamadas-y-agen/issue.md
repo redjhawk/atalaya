@@ -18,3 +18,7 @@ El server guarda la foto de la agenda (`ContactSync`) y la política de llamadas
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-21T20:58:50Z
+
+La enmienda de `SCOPE.md` con la decisión del 2026-12-06 ya está en `main` (PR #177): las políticas de uso entran en el alcance, la agenda sincroniza solo nombres y números E.164 y no se guarda ningún registro de llamadas ni de intentos. Quita de este issue la parte de `SCOPE.md` y especifica solo las tres rutas, el reemplazo de la foto de la agenda y los términos del glosario.
+
