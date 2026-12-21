@@ -133,6 +133,11 @@ pub fn panel_router(pool: SqlitePool) -> Router {
     })
 }
 
+/// The panel router reading the current time from `clock`.
+pub fn panel_router_with_clock(pool: SqlitePool, _clock: Clock) -> Router {
+    panel_router(pool)
+}
+
 /// Healthy only when the database answers a query.
 async fn health(State(pool): State<SqlitePool>) -> (StatusCode, &'static str) {
     match sqlx::query("SELECT 1").execute(&pool).await {

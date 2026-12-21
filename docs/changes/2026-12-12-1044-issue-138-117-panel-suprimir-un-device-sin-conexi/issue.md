@@ -14,3 +14,7 @@ _Opened by the agent factory when it split #117 by component. The other componen
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-21T21:16:25Z
+
+La sección `## 8. Retirar un device` (FR-DELETE-027) ya está en `docs/OPERATIONS.md` de `main` (PR #162). Trae `main` a la rama: los tests de TC-029 pueden pasar ya. Sigue.
+
