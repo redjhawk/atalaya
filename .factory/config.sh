@@ -4,7 +4,6 @@
 
 # ---- repository ----
 FACTORY_BASE_BRANCH=main
-FACTORY_LABEL=ai-dev
 
 # ---- documentation layout ----
 FACTORY_DOCS=docs                   # specifications/, use-cases/, changes/, adr/, GLOSSARY.md

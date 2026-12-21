@@ -262,3 +262,54 @@ adb shell cmd connectivity airplane-mode disable   # reconecta al momento y env�
 ```
 
 Un «Actualizar ahora» pedido sin red queda pendiente en el servidor y se ejecuta una vez al reconectar.
+
+## 8. Retirar un device
+
+**Suprimir** un device en el panel (solo se ofrece si lleva más de 7 días sin conexión) borra el device y todos sus
+datos del servidor, pero **no revoca su certificado de cliente en Cloudflare**: el servidor no tiene credenciales de
+Cloudflare. Mientras no lo revoques, el certificado sigue pasando el mTLS del edge (el servidor ya no reconoce su
+huella y rechaza sus peticiones). Después de suprimirlo, revócalo a mano:
+
+1. En Cloudflare: SSL/TLS › Client Certificates, busca el certificado del device (por su fecha de alta o su huella) y
+   pulsa *Revoke*. La regla WAF del API bloquea desde ese momento cualquier petición con él.
+2. Sin dashboard, con la API de Cloudflare: `DELETE /zones/<zone-id>/client_certificates/<certificate-id>` revoca el
+   certificado.
+
+## 9. Marcación fija en la SIM (FDN), opcional
+
+La marcación fija (FDN, *Fixed Dialing Numbers*) limita las llamadas y los SMS salientes a los números de una lista
+guardada en la propia SIM. Como la lista vive en la SIM, sigue valiendo aunque la SIM se ponga en otro móvil.
+
+Es una capa **extra e independiente**: Atalaya no la necesita, y el locator, el agente, el server y el panel funcionan
+igual con ella activada o sin ella. **No se gestiona en remoto**: ni el server, ni el panel, ni el locator, ni el agente
+la activan, la desactivan, cambian su lista o muestran su estado. Cualquier cambio se hace a mano en el device.
+
+### Antes de empezar
+
+- Necesitas el **PIN2** de la SIM. Es distinto del PIN de la SIM. Tras varios intentos fallidos se bloquea, y entonces
+  hace falta el **PUK2** del operador. Guarda el PIN2 y el PUK2 fuera del repositorio y no los escribas en issues.
+- Decide qué números añadir: todos aquellos a los que el device tenga que llamar o enviar SMS. Una llamada o un SMS a un
+  número que no está en la lista **no sale**.
+- El nombre de los menús puede variar según la versión de Android, y la SIM o el operador pueden no admitir la marcación
+  fija.
+
+### Activarla (a mano, una sola vez)
+
+1. En el device, abre la app Teléfono › Ajustes › Llamadas (o Ajustes de llamada) › Marcación fija (FDN). Con dos SIM,
+   elige la SIM.
+2. Entra en la lista de números de marcación fija y añade cada número permitido (`<nombre>`, `<número>`). Cada alta pide
+   el PIN2.
+3. Vuelve al menú de marcación fija y pulsa «Activar marcación fija». Escribe el PIN2.
+
+### Comprobarla
+
+No llames a un número de emergencia para probarla.
+
+1. Llama a un número de la lista: la llamada sale.
+2. Llama a un número que no está en la lista: la llamada no sale.
+3. Con datos móviles, la pantalla de estado del locator sigue mostrando «Conexión de comandos: conectada».
+
+### Deshacerla
+
+En el mismo menú (Marcación fija), pulsa «Desactivar marcación fija» y escribe el PIN2. La lista queda guardada en la
+SIM y se puede volver a activar.
