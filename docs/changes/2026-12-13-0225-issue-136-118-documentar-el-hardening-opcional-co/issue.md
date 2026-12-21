@@ -9,3 +9,7 @@ Part of #118
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-21T20:58:51Z
+
+La sección de FDN ya está en `docs/OPERATIONS.md` de `main` (sección 9, PR #178) y cubre FR-FDN-001..010. Trae `main` a la rama y apunta en `apps/locator/README.md` a `docs/OPERATIONS.md`, sección 9. No hay más pasos que verificar en el sistema en marcha.
+
