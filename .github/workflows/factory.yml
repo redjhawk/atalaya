@@ -1,17 +1,16 @@
-# Agent factory (.factory/core/bin/factory.sh): takes an issue labelled with the factory label from specification
-# to a merged pull request. State lives on branch ai-dev/issue-<n>; a comment by the owner on the issue
-# (answering questions) resumes it. The factory is copied from the base branch before switching to the work
-# branch, so a change cannot rewrite its own pipeline, and .factory/, .github/ and the agent instructions are
-# never merged automatically.
+# Agent factory (.factory/core/bin/factory.sh): takes one issue from specification to a merged pull request.
+# A dispatch of this workflow with the issue number starts it: the supervisor's queue dispatches it, and the owner
+# can dispatch it by hand (or run `factory run <n>` locally). No label starts it. State lives on branch
+# ai-dev/issue-<n>; a comment by the owner on an issue in the factory (a factory:<stage> label, no factory-hold)
+# resumes it. The factory is copied from the base branch before switching to the work branch, so a change cannot
+# rewrite its own pipeline, and .factory/, .github/ and the agent instructions are never merged automatically.
 # Installed by the agent factory installer. Local edits are kept on update (the new version goes to *.factory-new).
 #
 # Repository settings: secrets FACTORY_TOKEN (contents, pull requests, issues) and CLAUDE_CODE_OAUTH_TOKEN;
-# variables FACTORY_LABEL (ai-dev), FACTORY_BASE_BRANCH (main), FACTORY_RUNNER (ubuntu-latest), FACTORY_GIT_NAME.
+# variables FACTORY_BASE_BRANCH (main), FACTORY_RUNNER (ubuntu-latest), FACTORY_GIT_NAME.
 name: factory
 run-name: "factory #${{ github.event.issue.number || inputs.issue }}"
 on:
-  issues:
-    types: [labeled]
   issue_comment:
     types: [created]
   workflow_dispatch:
@@ -22,13 +21,15 @@ jobs:
     if: >-
       github.actor == github.repository_owner && (
         github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'issues' && github.event.label.name == (vars.FACTORY_LABEL || 'ai-dev')) ||
         (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
-          contains(github.event.issue.labels.*.name, vars.FACTORY_LABEL || 'ai-dev') &&
+          contains(join(github.event.issue.labels.*.name, ','), 'factory:') &&
+          !contains(github.event.issue.labels.*.name, 'factory-hold') &&
           !contains(github.event.comment.body, '<!-- agent-factory -->'))
       )
-    # At job level, so that runs whose job is skipped (the factory's own label changes and comments) never join
-    # the group: a pending run is cancelled when another run of its group queues behind it.
+    # The 'factory:' test is coarse (an expression cannot tell factory:small from a stage label); factory run checks
+    # that a commented issue is in the factory (FACTORY_EVENT).
+    # At job level, so that runs whose job is skipped (the factory's own comments) never join the group: a pending
+    # run is cancelled when another run of its group queues behind it.
     concurrency:
       group: factory-${{ github.event.issue.number || inputs.issue }}
       cancel-in-progress: false
@@ -88,6 +89,8 @@ jobs:
           git config user.name "${{ vars.FACTORY_GIT_NAME || 'agent-factory' }}"
           git config user.email "${{ vars.FACTORY_GIT_EMAIL || 'agent-factory@users.noreply.github.com' }}"
       - name: Factory
+        env:
+          FACTORY_EVENT: ${{ github.event_name }}
         run: FACTORY_HOME="$RUNNER_TEMP/factory" "$RUNNER_TEMP/factory/core/bin/factory" run "$ISSUE"
       - name: Agent logs
         if: always()
