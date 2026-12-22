@@ -39,9 +39,9 @@ async fn the_list_has_every_device_by_name_with_revoked_ones_marked() {
     assert_eq!(
         list.json(),
         json!({"devices": [
-            {"id": "dev-b", "name": "alfa", "revoked": false, "last_contact": null},
-            {"id": "dev-c", "name": "Alfa", "revoked": true, "last_contact": null},
-            {"id": "dev-a", "name": "beta", "revoked": false, "last_contact": last_contact},
+            {"id": "dev-b", "name": "alfa", "revoked": false, "last_contact": null, "deletable": false},
+            {"id": "dev-c", "name": "Alfa", "revoked": true, "last_contact": null, "deletable": false},
+            {"id": "dev-a", "name": "beta", "revoked": false, "last_contact": last_contact, "deletable": false},
         ]})
     );
 }

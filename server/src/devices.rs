@@ -158,11 +158,13 @@ pub async fn add(
         return Err(EnrolError::FingerprintTaken);
     }
     let inserted = sqlx::query(
-        "INSERT INTO devices (id, name, fingerprint, last_contact) VALUES (?, ?, ?, NULL)",
+        "INSERT INTO devices (id, name, fingerprint, last_contact, created_at) \
+         VALUES (?, ?, ?, NULL, ?)",
     )
     .bind(id.as_str())
     .bind(name.as_str())
     .bind(fingerprint.as_str())
+    .bind(crate::identity::now_ms())
     .execute(&mut *tx)
     .await;
     match inserted {

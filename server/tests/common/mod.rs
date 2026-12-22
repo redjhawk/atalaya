@@ -9,6 +9,7 @@
 
 pub mod ws;
 
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader};
 use std::net::SocketAddr;
@@ -19,14 +20,15 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atalaya_server::retention::Clock;
 use atalaya_server::{
-    Config, KeepAlive, Routers, Server, device_router, open_database, panel_router, routers,
+    Config, KeepAlive, Routers, Server, device_router, open_database, panel_router,
+    panel_router_with_clock, routers,
 };
 use axum::Router;
 use axum::body::Body;
 use axum::http::{HeaderName, Method, Request, StatusCode, header};
 use serde_json::Value;
 use sqlx::sqlite::SqliteConnectOptions;
-use sqlx::{Connection, Row, SqliteConnection, SqlitePool};
+use sqlx::{AssertSqlSafe, Connection, Row, SqliteConnection, SqlitePool};
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -530,6 +532,11 @@ impl Db {
 
     pub fn panel_router(&self) -> Router {
         panel_router(self.pool.clone())
+    }
+
+    /// The panel router whose "now" is `clock`.
+    pub fn panel_router_with_clock(&self, clock: Clock) -> Router {
+        panel_router_with_clock(self.pool.clone(), clock)
     }
 
     pub async fn device(&self, id: &str) -> Option<DeviceRow> {
@@ -1389,6 +1396,174 @@ pub async fn until_purges(purges: &mut tokio::sync::watch::Receiver<u64>, count:
         matches!(finished, Ok(Ok(_))),
         "purge {count} must finish within {DEADLINE:?}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Device deletion (#117)
+// ---------------------------------------------------------------------------
+
+/// One day in ms (`D` of the deletion cases).
+pub const D: i64 = 86_400_000;
+/// The inactivity limit: exactly 7 days in ms.
+pub const WEEK: i64 = 604_800_000;
+
+/// `POST /devices/{device}/delete` with the given headers and body; `device`
+/// is written into the path as is (already percent-encoded when needed).
+pub fn delete_request(device: &str, headers: &[(&str, &str)], body: &str) -> Request<Body> {
+    request(
+        Method::POST,
+        &format!("/devices/{device}/delete"),
+        headers,
+        body,
+    )
+}
+
+/// Deletes `device` on a panel router, with no header and no body.
+pub async fn delete(panel: &Router, device: &str) -> Reply {
+    reply(panel, delete_request(device, &[], "")).await
+}
+
+/// The `deletable` field of `id` in a `GET /devices` body; `None` when the
+/// device is not listed or the field is not a boolean.
+pub fn deletable_in(list: &Value, id: &str) -> Option<bool> {
+    list["devices"]
+        .as_array()?
+        .iter()
+        .find(|device| device["id"] == id)?
+        .get("deletable")?
+        .as_bool()
+}
+
+/// The ids of a `GET /devices` body, in body order.
+pub fn listed_ids(list: &Value) -> Vec<String> {
+    list["devices"]
+        .as_array()
+        .map(|devices| {
+            devices
+                .iter()
+                .filter_map(|device| device["id"].as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+impl Db {
+    /// Inserts a device row with the given enrolment moment and last
+    /// contact, as the deletion cases need ages the wall clock never gives.
+    pub async fn insert_device(
+        &self,
+        id: &str,
+        name: &str,
+        fingerprint: Option<&str>,
+        created_at: Option<i64>,
+        last_contact: Option<i64>,
+    ) {
+        let mut connection = connect(&self.path).await;
+        sqlx::query(
+            "INSERT INTO devices (id, name, fingerprint, last_contact, created_at) \
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(id)
+        .bind(name)
+        .bind(fingerprint)
+        .bind(last_contact)
+        .bind(created_at)
+        .execute(&mut connection)
+        .await
+        .expect("the device row is inserted");
+        connection.close().await.unwrap();
+    }
+
+    /// Sets the last contact of `id` (the batches set it to the wall clock).
+    pub async fn set_last_contact(&self, id: &str, last_contact: Option<i64>) {
+        let mut connection = connect(&self.path).await;
+        sqlx::query("UPDATE devices SET last_contact = ? WHERE id = ?")
+            .bind(last_contact)
+            .bind(id)
+            .execute(&mut connection)
+            .await
+            .expect("the last contact is set");
+        connection.close().await.unwrap();
+    }
+
+    /// Every row that belongs to `id`, per table of the schema: the `devices`
+    /// row by `id` and the rows of every table with a `device_id` column.
+    /// Tables are read from `sqlite_master`, not from a fixed list.
+    pub async fn rows_of(&self, id: &str) -> BTreeMap<String, Vec<String>> {
+        dump(&self.path, Some(id)).await
+    }
+
+    /// Every row of every table of the schema.
+    pub async fn all_rows(&self) -> BTreeMap<String, Vec<String>> {
+        dump(&self.path, None).await
+    }
+
+    /// The tables of `rows_of(id)` that still hold a row of `id`.
+    pub async fn tables_with_rows_of(&self, id: &str) -> Vec<String> {
+        self.rows_of(id)
+            .await
+            .into_iter()
+            .filter(|(_, rows)| !rows.is_empty())
+            .map(|(table, _)| table)
+            .collect()
+    }
+}
+
+/// `Db::rows_of` for a database file that a server process owns.
+pub async fn rows_of_file(path: &Path, id: &str) -> BTreeMap<String, Vec<String>> {
+    dump(path, Some(id)).await
+}
+
+/// Each row as the `quote()` of its columns joined by `|`, in rowid order.
+async fn dump(path: &Path, device: Option<&str>) -> BTreeMap<String, Vec<String>> {
+    let mut connection = connect(path).await;
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'table' \
+         AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_sqlx%' ORDER BY name",
+    )
+    .fetch_all(&mut connection)
+    .await
+    .expect("the schema can be read");
+    let mut dumped = BTreeMap::new();
+    for table in tables {
+        let columns: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info(?)")
+            .bind(&table)
+            .fetch_all(&mut connection)
+            .await
+            .expect("the columns can be read");
+        let key = if columns.iter().any(|column| column == "device_id") {
+            Some("device_id")
+        } else if table == "devices" {
+            Some("id")
+        } else {
+            None
+        };
+        let row = columns
+            .iter()
+            .map(|column| format!("quote(\"{column}\")"))
+            .collect::<Vec<_>>()
+            .join(" || '|' || ");
+        // The names come from the schema of the test database itself.
+        let rows: Vec<String> = match (device, key) {
+            (None, _) => sqlx::query_scalar(AssertSqlSafe(format!(
+                "SELECT {row} FROM \"{table}\" ORDER BY rowid"
+            )))
+            .fetch_all(&mut connection)
+            .await
+            .expect("the table can be read"),
+            (Some(id), Some(key)) => sqlx::query_scalar(AssertSqlSafe(format!(
+                "SELECT {row} FROM \"{table}\" WHERE \"{key}\" = ? ORDER BY rowid"
+            )))
+            .bind(id)
+            .fetch_all(&mut connection)
+            .await
+            .expect("the table can be read"),
+            (Some(_), None) => continue,
+        };
+        dumped.insert(table, rows);
+    }
+    connection.close().await.unwrap();
+    dumped
 }
 
 /// The status and `status` field of a refresh, e.g. `(201, "sent")`.
