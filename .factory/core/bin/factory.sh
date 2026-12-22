@@ -19,6 +19,7 @@ set -euo pipefail
 FACTORY_BIN="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$FACTORY_BIN/lib.sh"
 source "$FACTORY_BIN/progress.sh"
+source "$FACTORY_BIN/runsummary.sh"
 source "$FACTORY_BIN/gates.sh"
 
 usage() { sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -29,7 +30,8 @@ while [ $# -gt 0 ]; do
     --no-push) export FACTORY_PUSH=0 ;;
     --until) UNTIL=$2; shift ;;
     -h|--help) usage ;;
-    *) [[ "$1" =~ ^[0-9]+$ ]] || usage; ISSUE=$1 ;;
+    -?*) usage ;;
+    *) [[ "$1" =~ ^[0-9]+$ ]] || { echo "factory: issue must be a number, not '$1'" >&2; exit 2; }; ISSUE=$1 ;;
   esac
   shift
 done
@@ -61,6 +63,12 @@ REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 TRUSTED_ACTORS=${FACTORY_TRUSTED_ACTORS:-${REPO%%/*}}
 LOG_DIR=${FACTORY_LOG_DIR:-$(mktemp -d)}; mkdir -p "$LOG_DIR"
 BRANCH="ai-dev/issue-$ISSUE"
+# A comment resumes only an issue in the factory; a dispatch or a local run starts any issue (FACTORY_EVENT is the
+# event of the factory workflow, unset locally).
+if [ "${FACTORY_EVENT:-}" = issue_comment ] && ! in_factory "$ISSUE"; then
+  log "#$ISSUE is not in the factory: the comment starts no run"
+  exit 0
+fi
 STAGES=(spec usecases testcases techspec split tests implement verify pr review triage merge)
 
 # ---- branch and change folder ----
@@ -127,6 +135,9 @@ report_failure() {
   local code=$? detail
   set +e
   group_close # a crash or an abort never leaves the stage's group open
+  # The run summary, however the run ends (a stop by stop_for_user has closed its row already).
+  [ "$code" -eq 0 ] || runsum_stop_reason "$FAIL_REASON"
+  runsum_write
   [ -z "${SYSTEM_PID:-}" ] || stop_system # a run that dies during verify leaves no system behind
   [ "$code" -ne 0 ] && [ "${FACTORY_PUSH:-1}" = 1 ] || return 0
   progress_stop "$FAIL_REASON"
@@ -152,7 +163,7 @@ run_link() { [ -z "${GITHUB_RUN_ID:-}" ] || echo "Run: $GITHUB_SERVER_URL/$GITHU
 set -E # the ERR trap also runs in functions
 trap 'FAIL_COMMAND=$BASH_COMMAND' ERR
 trap report_failure EXIT
-trap 'trap - EXIT; group_close; progress_settle; [ -z "${SYSTEM_PID:-}" ] || stop_system; exit 130' INT TERM
+trap 'trap - EXIT; group_close; progress_settle; runsum_end "❌ error"; runsum_write; [ -z "${SYSTEM_PID:-}" ] || stop_system; exit 130' INT TERM
 
 # ---- stage transitions ----
 
@@ -215,6 +226,7 @@ stop_for_user() {
     base-bug|waiting-issue) next="The supervisor resumes it when that issue is closed." ;;
     blocked-env|merge-failed) next="The supervisor retries it; you can also answer in a comment." ;;
     dependency) next="Answer in a comment once the dependency is on the base branch." ;;
+    usage-limit) next="The supervisor relaunches it after the reset; it resumes at this stage." ;;
     *) next="Answer in a comment to resume it." ;;
   esac
   group_close # the reason the run stops is outside the stage's group
@@ -348,7 +360,7 @@ stage_split() {
   if [ -z "$pr" ]; then
     pr=$(gh pr list --head "$BRANCH" --state all --json number -q '.[0].number')
     [ -n "$pr" ] || pr=$(gh pr create --base "$FACTORY_BASE_BRANCH" --head "$BRANCH" \
-      --title "$FACTORY_LABEL #$ISSUE: specification and contract" --body "$(split_pr_body "$contracts")" | grep -oE '[0-9]+$')
+      --title "ai-dev #$ISSUE: specification and contract" --body "$(split_pr_body "$contracts")" | grep -oE '[0-9]+$')
     state_set pr "$pr"; checkpoint "chore(factory): pull request #$pr (specification and contract)"
   fi
   if [ "$(gh pr view "$pr" --json state -q .state)" != MERGED ]; then
@@ -358,7 +370,7 @@ stage_split() {
       failed=$(pr_checks "$pr") || rc=$?
       [ "$rc" = 0 ] || stop_for_user needs-input checks "The checks of the specification and contract PR #$pr fail or never finish:
 
-$failed
+$(format_checks "$failed")
 Fix them on the branch \`$BRANCH\` and answer here."
     fi
     out=$(gh pr merge "$pr" --squash --match-head-commit "$(git rev-parse HEAD)" 2>&1) ||
@@ -377,7 +389,6 @@ Fix the cause, or merge it by hand, then run the factory again."
     state_set subs "$(jq -c --arg c "$c" --argjson n "$n" '(.subs // {}) + {($c): $n}' "$STATE")"
     checkpoint "chore(factory): sub-issue #$n for component $c"
     link_sub_issue "$ISSUE" "$n" || log "could not make #$n a sub-issue of #$ISSUE"
-    gh issue edit "$n" --add-label "$FACTORY_LABEL" >/dev/null || log "could not add the $FACTORY_LABEL label to #$n"
   done
   subs=$(jq -r '.subs | to_entries[] | "- #\(.value): component `\(.key)`"' "$STATE")
   state_set stage "done"
@@ -388,7 +399,9 @@ Fix the cause, or merge it by hand, then run the factory again."
 
 $subs
 
-This issue is closed when they all are merged. A sub-issue that finds the contract wrong stops and reports it here." | issue_comment
+This issue is closed when they all are merged. A sub-issue that finds the contract wrong stops and reports it here.
+
+The sub-issues are launched by the supervisor's queue, or one by one by a dispatch of the factory workflow with the issue number or \`factory run <n>\`." | issue_comment
 }
 
 split_pr_body() { # split_pr_body <contract files>
@@ -630,16 +643,31 @@ BASE_BUG_LABEL="base-bug" # no factory: prefix, which set_stage_label replaces o
 # A confirmed bug on the base branch blocks this change: open an issue for the factory to fix it on the base
 # branch, then stop until that issue is closed; the supervisor resumes this one then. Base bugs are fixed one
 # at a time: while a base-bug issue is open, other blocked changes wait for it instead of opening a duplicate.
+# A new base bug is the work of an AI request with priority:must, opened first so the bug's body can name it. An AI
+# request left empty by a base bug whose creation failed is reused (retitled), never opened twice.
 wait_for_base_fix() {
-  local bug url
+  local bug url ai title reused=""
   bug=$(gh issue list --state open --label "$BASE_BUG_LABEL" --json number -q 'map(.number) | min // empty')
   if [ -z "$bug" ]; then
+    title="Tests fail on $FACTORY_BASE_BRANCH (blocks #$ISSUE)"
+    ai=$(find_empty_base_ai_request)
+    if [ -n "$ai" ]; then
+      reused=$title
+    else
+      ai=$(open_ai_request must "a base bug blocks #$ISSUE in the factory" \
+        "the whole test suite fails on \`$FACTORY_BASE_BRANCH\`, which blocks #$ISSUE; its work is the base bug that fixes it" "$title") ||
+        die "could not open the AI request for the base bug: $ai"
+      ai=${ai##*/}
+    fi
     gh label create "$BASE_BUG_LABEL" --color D93F0B --description "Tests fail on the base branch; blocks agent factory runs" --force >/dev/null 2>&1 || true
     ensure_type_label "$TYPE_TECHNICAL"
-    url=$(gh issue create --title "Tests fail on $FACTORY_BASE_BRANCH (blocks #$ISSUE)" --label "$BASE_BUG_LABEL" --label "$TYPE_TECHNICAL" --body "$(base_bug_body "$1" "$2")") ||
-      die "could not open the base-bug issue: $url"
+    url=$(gh issue create --title "$title" --label "$BASE_BUG_LABEL" --label "$TYPE_TECHNICAL" --body "$(base_bug_body "$1" "$2")
+
+Part of #$ai.") || die "could not open the base-bug issue: $url"
     bug=${url##*/}
-    gh issue edit "$bug" --add-label "$FACTORY_LABEL" >/dev/null || die "could not add the $FACTORY_LABEL label to #$bug"
+    # Name and link the bug right after its creation, before any other write that can fail or stop the run
+    # (FR-AIREQ-020): a rerun finds the open base bug and never comes back here to link it.
+    finish_ai_request "$ai" "$bug" "$reused"
   fi
   stop_for_user waiting base-bug "The developer reports tests that fail outside this change, and the factory confirmed that the whole suite fails on \`$FACTORY_BASE_BRANCH\` too ($(git rev-parse --short "origin/$FACTORY_BASE_BRANCH")). The fix goes to \`$FACTORY_BASE_BRANCH\` first, in #$bug.
 
@@ -837,7 +865,7 @@ stage_pr() {
   local pr title
   pr=$(gh pr list --head "$BRANCH" --state open --json number -q '.[0].number')
   if [ -z "$pr" ]; then
-    title="$FACTORY_LABEL #$ISSUE: $(gh issue view "$ISSUE" --json title -q .title)"
+    title="ai-dev #$ISSUE: $(gh issue view "$ISSUE" --json title -q .title)"
     pr=$(gh pr create --base "$FACTORY_BASE_BRANCH" --head "$BRANCH" --title "$title" --body "$(pr_body)" | grep -oE '[0-9]+$')
   fi
   state_set pr "$pr"
@@ -996,16 +1024,20 @@ Answer with how to resolve them; the next run returns to implementation with $MA
 }
 
 # Non-blocking findings: an issue only when the triage named the concrete consequence of leaving it; a note in
-# the change's followups.md otherwise. followups.md also records the issues opened, so resuming never
-# duplicates one.
+# the change's followups.md otherwise. An issue of an open request is a sub-issue of the issue in development; one of
+# no open request is the work of a new AI request, its priority from the triage's kind. followups.md also records
+# the issues opened (and an AI request before its work), so resuming never duplicates one.
 create_followups() {
-  local pr=$1 triage=$2 file="$CHANGE_DIR/followups.md" id title body url
+  local pr=$1 triage=$2 file="$CHANGE_DIR/followups.md" id title body url section ai kind priority parent
   [ -f "$file" ] || printf '# Follow-ups of #%s\n\nNon-blocking review findings. Issues were opened only for those with a named consequence.\n' "$ISSUE" >"$file"
   # Lines of the files the factory writes never end with whitespace: a project's lint would fail on them.
-  local prefix=""
+  local prefix="" placed=""
   for id in $(jq -r '.[] | select((.blocking | not) and .followup != "none") | .id' "$triage"); do
     [[ "$id" =~ ^R[0-9]+-[0-9]+$ ]] || die "unsafe review id: $id"
-    grep -q "^## $id " "$file" && continue # done by an earlier run
+    section=$(followup_section "$file" "$id")
+    if [ -n "$section" ]; then # done by an earlier run, unless it opened the AI request and not its work
+      grep -q '^AI request: ' <<<"$section" && ! grep -qE '^Issue( creation failed)?: ' <<<"$section" || continue
+    fi
     # A title is never empty: the triage's, else the first line of its todo, else "Note".
     title=$(jq -r --arg id "$id" '.[] | select(.id == $id) | [(.title // ""), ((.todo // "") | split("\n")[])] |
       map(gsub("^[\\s#>*-]+|\\s+$"; "")) | map(select(length > 0)) | (first // "Note") | .[0:90] | sub("\\s+$"; "")' "$triage")
@@ -1014,13 +1046,38 @@ create_followups() {
       body+=$'\n\n'"**If left as is:** $(jq -r --arg id "$id" '.[] | select(.id == $id) | .consequence' "$triage" | sed 's/[[:space:]]*$//')"
       ensure_type_label "$TYPE_TECHNICAL"
       [ -n "$prefix" ] || prefix=$(origin_prefix "$ISSUE")
+      [ -n "$placed" ] || { if in_open_request "$ISSUE"; then placed=request; else placed=ai; fi; }
+      parent=$ISSUE ai=""
+      if [ -n "$section" ]; then
+        ai=$(sed -n 's/^AI request: //p' <<<"$section" | head -1)
+        ai=${ai##*/}
+        parent=$ai
+      elif [ "$placed" = ai ]; then
+        kind=$(jq -r --arg id "$id" '.[] | select(.id == $id) | .kind // "" | tostring' "$triage")
+        priority=$(priority_for_kind "$kind")
+        if ! ai=$(open_ai_request "$priority" "$(kind_rule "$kind" "$priority")" \
+          "review finding $id on pull request #$pr of #$ISSUE, which belongs to no open request, asks for this work" "$prefix $title"); then
+          printf '\n## %s %s\n\nIssue creation failed: could not open the AI request: %s\n\n%s\n' "$id" "$title" "$ai" "$body" >>"$file"
+          log "could not open the AI request for $id: $ai"
+          continue
+        fi
+        printf '\n## %s %s\n\nAI request: %s\n\n%s\n' "$id" "$title" "$ai" "$body" >>"$file"
+        ai=${ai##*/}
+        parent=$ai
+      fi
       if url=$(gh issue create --title "$prefix $title" --label "$TYPE_TECHNICAL" --body "$body
 
-Part of #$ISSUE. From review finding $id on #$pr (\`$file\`)." 2>&1); then
-        printf '\n## %s %s\n\nIssue: %s\n\n%s\n' "$id" "$title" "$url" "$body" >>"$file"
-        link_sub_issue "$ISSUE" "${url##*/}" || log "could not make ${url##*/} a sub-issue of #$ISSUE"
+Part of #$parent. From review finding $id on #$pr (\`$file\`)." 2>&1); then
+        if [ -n "$ai" ]; then
+          record_after_ai_request "$file" "$id" "Issue: $url"
+          finish_ai_request "$ai" "${url##*/}"
+        else
+          printf '\n## %s %s\n\nIssue: %s\n\n%s\n' "$id" "$title" "$url" "$body" >>"$file"
+          link_sub_issue "$ISSUE" "${url##*/}" || log "could not make ${url##*/} a sub-issue of #$ISSUE"
+        fi
       else
-        printf '\n## %s %s\n\nIssue creation failed: %s\n\n%s\n' "$id" "$title" "$url" "$body" >>"$file"
+        if [ -n "$ai" ]; then record_after_ai_request "$file" "$id" "Issue creation failed: $url"
+        else printf '\n## %s %s\n\nIssue creation failed: %s\n\n%s\n' "$id" "$title" "$url" "$body" >>"$file"; fi
         log "could not create the issue for $id: $url"
       fi
     else
@@ -1029,27 +1086,48 @@ Part of #$ISSUE. From review finding $id on #$pr (\`$file\`)." 2>&1); then
   done
 }
 
-# pr_checks <pr>: wait for the pull request's checks on its head commit and print the failed ones (name, link,
-# end of the log), one block each. Exit status 0 when every check passed or none exists, 1 when one failed,
+# followup_section <followups.md> <id>: the record of a finding, from its "## <id> " heading to the next heading.
+followup_section() {
+  awk -v id="$2" 'index($0, "## " id " ") == 1 {on = 1; print; next} on && /^## / {exit} on' "$1"
+}
+
+# record_after_ai_request <followups.md> <id> <line>: adds the line (made one line) after the AI request of a record.
+record_after_ai_request() {
+  local file=$1
+  LINE=${3//$'\n'/ } awk -v id="$2" 'index($0, "## " id " ") == 1 {on = 1} on && !done && /^AI request: / {print; print ENVIRON["LINE"]; done = 1; next}
+    /^## / && index($0, "## " id " ") != 1 {on = 0} {print}' "$file" >"$file.tmp" && mv "$file.tmp" "$file"
+}
+
+# kind_rule <kind> <priority>: why an AI request of a follow-up got its priority, for its body.
+kind_rule() {
+  case $1 in
+    bug) printf 'the triage judges the finding a bug (behaviour that will go wrong), which gets %s' "$2" ;;
+    improvement) printf 'the triage judges the finding an improvement, which gets %s' "$2" ;;
+    documentation) printf 'the triage judges the finding documentation, which gets %s' "$2" ;;
+    *) printf 'the triage did not judge the finding a bug, an improvement or documentation, which gets %s' "$2" ;;
+  esac
+}
+
+# pr_checks <pr>: wait for the pull request's checks on its head commit and print the unsuccessful ones (failed or
+# cancelled; skipped after a cancellation counts as cancelled), one record each: kind<TAB>name<TAB>log file<TAB>link.
+# The kind comes from classify_check; the log file holds the job's log (timestamps and group lines stripped), or is
+# `-` when none was fetched. Exit status 0 when every check passed or none exists, 1 when one is unsuccessful,
 # 2 when they are still running after FACTORY_CHECKS_TIMEOUT minutes. Checks that do not appear within
 # FACTORY_CHECKS_GRACE seconds (no CI on pull requests) count as none.
 pr_checks() {
-  local pr=$1 started out job
+  local pr=$1 started out
   started=$(date +%s)
   while :; do
-    out=$(gh pr checks "$pr" --json name,bucket,link 2>/dev/null) || out='[]'
+    out=$(gh pr checks "$pr" --json name,bucket,state,link 2>/dev/null) || out='[]'
     jq -e 'type == "array"' <<<"$out" >/dev/null 2>&1 || out='[]'
     if jq -e 'length == 0' <<<"$out" >/dev/null; then
       [ $(( $(date +%s) - started )) -lt "${FACTORY_CHECKS_GRACE:-60}" ] || return 0
     elif ! jq -e 'any(.[]; .bucket == "pending")' <<<"$out" >/dev/null; then
-      jq -e 'any(.[]; .bucket == "fail" or .bucket == "cancel")' <<<"$out" >/dev/null || return 0
-      jq -r '.[] | select(.bucket == "fail" or .bucket == "cancel") | "\(.name)\t\(.link // "")"' <<<"$out" |
-        while IFS=$'\t' read -r name link; do
-          printf '### %s\n\n%s\n\n' "$name" "$link"
-          job=$(grep -oE '/job/[0-9]+' <<<"$link" | grep -oE '[0-9]+' || true)
-          [ -z "$job" ] || { printf '```\n'; gh api "repos/$REPO/actions/jobs/$job/logs" 2>/dev/null |
-            sed -E 's/^[0-9T:.-]+Z //' | gate_log | grep -vE '^##\[(group|endgroup)\]' | tail -40; printf '```\n\n'; }
-        done
+      out=$(jq -c 'map(if .bucket == "skipping" and .state == "CANCELLED" then .bucket = "cancel" else . end)
+        | map(select(.bucket == "fail" or .bucket == "cancel"))' <<<"$out")
+      jq -e 'length > 0' <<<"$out" >/dev/null || return 0
+      jq -r '.[] | [.bucket, .name, (.link // "")] | @tsv' <<<"$out" |
+        while IFS=$'\t' read -r bucket name link; do check_record "$bucket" "$name" "$link"; done
       return 1
     fi
     [ $(( $(date +%s) - started )) -lt $(( ${FACTORY_CHECKS_TIMEOUT:-30} * 60 )) ] || return 2
@@ -1057,17 +1135,122 @@ pr_checks() {
   done
 }
 
-# checks_gate <pr>: the project's own CI on the pull request. A failed check goes back to implementation with its
-# log (FACTORY_MAX_CHECKS times; returns 1, and the run goes on from implement), then the run stops for the owner;
-# checks that never finish stop it too.
-checks_gate() {
-  local pr=$1 rc=0 failed returns
-  [ "${FACTORY_CHECKS:-1}" = 1 ] || return 0
-  failed=$(pr_checks "$pr") || rc=$?
-  [ "$rc" != 0 ] || return 0
-  if [ "$rc" = 2 ]; then
-    stop_for_user needs-input checks "The checks of PR #$pr were still running after ${FACTORY_CHECKS_TIMEOUT:-30} minutes. Answer in a comment once they finish; the next run checks them again."
+# check_record <bucket> <name> <link>: fetches the log of a failed check's job and prints the check's record.
+check_record() {
+  local bucket=$1 name=$2 link=$3 job file=- fetched=0
+  job=$(grep -oE '/job/[0-9]+' <<<"$link" | grep -oE '[0-9]+' || true)
+  if [ "$bucket" = fail ] && [ -n "$job" ]; then
+    mkdir -p "$LOG_DIR/checks"; file="$LOG_DIR/checks/$job.log"
+    if gh api "repos/$REPO/actions/jobs/$job/logs" >"$file.raw" 2>/dev/null; then
+      sed -E 's/^[0-9T:.-]+Z //' "$file.raw" | gate_log | { grep -vE '^##\[(group|endgroup)\]' || true; } >"$file"
+    else
+      fetched=1
+    fi
   fi
+  printf '%s\t%s\t%s\t%s\n' "$(classify_check "$bucket" "$file" "$fetched")" "$name" "$file" "$link"
+}
+
+# check_records <records> <kind>: the records of one kind.
+check_records() { awk -F'\t' -v k="$2" '$1 == k' <<<"$1"; }
+
+# format_checks <records>: name, link and end of the log of each check, one block each.
+format_checks() {
+  local kind name file link
+  while IFS=$'\t' read -r kind name file link; do
+    [ -n "$kind" ] || continue
+    printf '### %s\n\n%s\n\n' "$name" "$link"
+    [ "$file" = - ] || [ ! -f "$file" ] || { printf '```\n'; tail -40 "$file"; printf '```\n\n'; }
+  done <<<"$1"
+}
+
+# list_checks <records>: one line per check, its name and its link.
+list_checks() {
+  local kind name file link
+  while IFS=$'\t' read -r kind name file link; do
+    [ -n "$kind" ] || continue
+    printf -- '- `%s`: %s\n' "$name" "${link:-it has no link}"
+  done <<<"$1"
+}
+
+# rerun_checks <pr> <records>: re-runs the failed and cancelled jobs of each workflow run of these checks, once per
+# run. A cancelled check without a workflow run, or a refused re-run, stops the run for the owner; a failed check
+# without one is skipped.
+rerun_checks() {
+  local pr=$1 kind name file link run out
+  local -A done_runs=()
+  while IFS=$'\t' read -r kind name file link; do
+    [ -n "$kind" ] || continue
+    run=$(grep -oE '/runs/[0-9]+' <<<"$link" | grep -oE '[0-9]+' || true)
+    # A failed check without a workflow run (an external status) is left to the next read of the checks.
+    [ -n "$run" ] || [ "$kind" = cancelled ] || continue
+    [ -n "$run" ] || stop_for_user needs-input checks "The factory could not re-run the check \`$name\` of PR #$pr (${link:-it has no link}): no workflow run to re-run.
+Re-run it (or fix the cause), then answer here; the next run reads the checks again."
+    [ -z "${done_runs[$run]:-}" ] || continue
+    done_runs[$run]=1
+    out=$(gh run rerun "$run" --failed 2>&1) || stop_for_user needs-input checks "The factory could not re-run the check \`$name\` of PR #$pr ($link):
+\`\`\`
+$out
+\`\`\`
+Re-run it (or fix the cause), then answer here; the next run reads the checks again."
+    log "re-ran the failed and cancelled checks of run $run"
+  done <<<"$2"
+  sleep "${FACTORY_CHECKS_POLL:-30}" # GitHub shows the new attempt as pending after a moment
+}
+
+# code_head: the last commit that changes something outside the change folder. The factory's own commits (state,
+# stops) do not change it, so consecutive runs on the same code see the same head.
+code_head() { git log -1 --format=%H -- . ":(exclude)$CHANGE_DIR"; }
+
+# checks_limit_stop <pr> <records>: stops the run until the usage limit resets, the checks to re-run then. After
+# three consecutive stops on the same code, stops for the owner instead.
+checks_limit_stop() {
+  local pr=$1 limited head stops=0 resets extra logs
+  limited=$(check_records "$2" usage-limited)
+  mapfile -t logs < <(cut -f3 <<<"$limited")
+  head=$(code_head)
+  [ "$(state_get checks_limit_head)" != "$head" ] || stops=$(state_get checks_limit_stops)
+  if [ "${stops:-0}" -ge 3 ]; then
+    state_set checks_limit_stops 0
+    stop_for_user needs-input checks "The checks of PR #$pr stopped on the account's usage limit ${stops} times in a row on the same commit:
+
+$(list_checks "$limited")
+
+Look at their logs: if they are failures of the change, say so; otherwise answer once the limit allows them to run. The next run reads the checks again."
+  fi
+  state_set checks_limit_head "$head"
+  state_set checks_limit_stops $(( ${stops:-0} + 1 ))
+  state_set checks_rerun 1
+  resets=$(check_resets_at "${logs[@]}")
+  extra=$(jq -cn --arg r "$resets" 'if $r == "" then {} else {resets_at: $r} end')
+  stop_for_user waiting-limit usage-limit "The checks of PR #$pr stopped on the account's usage limit, not on a failure of the change:
+
+$(list_checks "$limited")
+
+${resets:+The limit resets at $resets. }After the reset the run resumes at the merge stage and re-runs the failed and cancelled checks." "$extra"
+}
+
+# checks_unreadable_stop <pr> <records>: failed checks whose log the factory cannot read; only the owner can tell.
+checks_unreadable_stop() {
+  local pr=$1 kind name file link lines="" runlink
+  while IFS=$'\t' read -r kind name file link; do
+    [ "$kind" = unreadable ] || continue
+    if [ -n "$link" ]; then lines+="- \`$name\`: its log could not be read. Check: $link"$'\n'
+    else lines+="- \`$name\`: its log could not be read, and it has no link."$'\n'; fi
+  done <<<"$2"
+  runlink=$(run_link)
+  stop_for_user needs-input checks "The checks of PR #$pr failed, but the factory could not read their logs, so it cannot tell whether the change is at fault:
+
+$lines${runlink:+
+Factory $runlink
+}
+Look at these checks (re-run or fix them), then answer here; the next run reads the checks again."
+}
+
+# checks_real_failure <pr> <records>: back to implementation with the real failures as blocking findings
+# (FACTORY_MAX_CHECKS times), then the run stops for the owner.
+checks_real_failure() {
+  local pr=$1 failed returns
+  failed=$(format_checks "$(check_records "$2" real)")
   printf '# Failed checks of PR #%s\n\nThe project'"'"'s own CI fails on this change. Fix the cause in the code (or in the change folder, for a file the factory wrote):\n\n%s\n' "$pr" "$failed" |
     sed 's/[[:space:]]*$//' >"$CHANGE_DIR/blocking.md"
   returns=$(state_get checks_returns)
@@ -1080,8 +1263,43 @@ Answer with how to proceed; the next run returns to implementation with these ch
   fi
   state_set checks_returns $(( ${returns:-0} + 1 ))
   goto_stage implement "chore(factory): the checks of #$pr fail, back to implementation" checks
-  return 1
 }
+
+# checks_gate <pr>: the project's own CI on the pull request. A real failure goes back to implementation with its
+# log (returns 1, and the run goes on from implement). Checks stopped by the usage limit stop the run until the reset;
+# failed checks whose log cannot be read stop it for the owner; cancelled checks are re-run once. Checks that never
+# finish stop the run too. A run relaunched after a usage limit re-runs the failed and cancelled checks first.
+checks_gate() {
+  local pr=$1 rc records reran=0
+  [ "${FACTORY_CHECKS:-1}" = 1 ] || return 0
+  if [ "$(state_get checks_rerun)" = 1 ]; then
+    state_set checks_rerun 0
+    rc=0; records=$(pr_checks "$pr") || rc=$?
+    if [ "$rc" = 1 ]; then rerun_checks "$pr" "$records"; reran=1; fi
+  fi
+  while :; do
+    rc=0; records=$(pr_checks "$pr") || rc=$?
+    if [ "$rc" = 2 ]; then
+      stop_for_user needs-input checks "The checks of PR #$pr were still running after ${FACTORY_CHECKS_TIMEOUT:-30} minutes. Answer in a comment once they finish; the next run checks them again."
+    fi
+    if [ "$rc" = 0 ]; then clear_limit_stops; return 0; fi
+    if [ -n "$(check_records "$records" real)" ]; then clear_limit_stops; checks_real_failure "$pr" "$records"; return 1; fi
+    [ -z "$(check_records "$records" usage-limited)" ] || checks_limit_stop "$pr" "$records"
+    clear_limit_stops
+    [ -z "$(check_records "$records" unreadable)" ] || checks_unreadable_stop "$pr" "$records"
+    if [ "$reran" = 1 ]; then
+      stop_for_user needs-input checks "The checks of PR #$pr were cancelled again after the factory re-ran them:
+
+$(list_checks "$(check_records "$records" cancelled)")
+
+Re-run them (or find what cancels them), then answer here; the next run reads the checks again."
+    fi
+    rerun_checks "$pr" "$(check_records "$records" cancelled)"
+    reran=1
+  done
+}
+
+clear_limit_stops() { [ -z "$(state_get checks_limit_stops)" ] || state_set checks_limit_stops 0; }
 
 stage_merge() {
   local pr sensitive oneway
@@ -1153,6 +1371,18 @@ close_split_parent() {
 
 # ---- main loop ----
 
+# run_before_hook <stage>: the project's hook before a stage, inside the first attempt's group but not part of its
+# duration: the attempt's start is unknown while the hook runs (a failing hook ends the run with no duration) and is
+# the time the hook returns.
+run_before_hook() {
+  declare -F "hook_before_$1" >/dev/null || return 0
+  runsum_restart -
+  progress_restart "$1" hold
+  run_hook before "$1"
+  runsum_restart
+  progress_restart "$1"
+}
+
 # A stage this version does not know (renamed by an update, or edited by hand) stops the run before it changes
 # anything, with what to do.
 stage=$(state_get stage)
@@ -1178,10 +1408,13 @@ while :; do
   esac
   set_stage_label "$stage"
   group_open "$stage" 1 # its retries open their own groups (run_stage, stage_implement); each marks it running
-  run_hook before "$stage"
+  run_before_hook "$stage"
   "stage_$stage"
+  RUNSUM_AT=$(runsum_now) # the end of the stage's gate: the hooks after it are not part of its duration
   run_hook after "$stage"
   progress_stage_end "$stage"
+  runsum_end ✅ # only now: a crash in the after hook or the comment leaves the row open, and the EXIT trap closes it ❌ error
+  RUNSUM_AT=""
   group_close
   [ "$stage" != "$UNTIL" ] || { progress_refresh; log "stopped after --until $UNTIL"; break; }
 done

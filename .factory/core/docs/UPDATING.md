@@ -197,6 +197,39 @@ gh label create factory:small --color C2E0C6 --description "Agent factory: no us
 
 **A label of your own named `factory:small`?** Rename it before merging the update, or set `FACTORY_SMALL_LABEL` in `.factory/config.sh` to another name.
 
+## From 1.1 to 1.2: migration to request priorities
+
+Since 1.1 the supervisor launches only the use cases of a request with a priority, and every piece of the factory's own work belongs to a request. The update to 1.2 (from any earlier version) migrates the project's issues once, on GitHub, when `factory update` runs (by hand, or in the `factory-update` workflow), and prints what it decided in a section **Migration to request priorities** of its notice (in the update pull request's description, under "What the installer did"):
+
+- **Priorities of open requests.** A request that has one priority label (`priority:must`, `priority:should`, `priority:could` or `priority:wont`) keeps it. `priority:high` becomes `priority:must` and `priority:low` becomes `priority:could`. A request with neither (or both) gets the priority the **ranking agent** proposes, `must`, `should` or `could`, listed with its one-line reason. The old labels are removed from requests. A request with two priority labels is listed as conflicting, for you to fix. AI requests, use cases and closed issues are not changed.
+- **`ai-dev`.** The label is removed from every issue (open or closed) and every pull request (open, closed or merged) that carries it, and the notice gives one count for both; the label itself stays defined in the repository. Issues in the factory go on by their `factory:<stage>` label: no run is stopped, restarted or launched.
+- **AI requests.** Each open `type:technical` or `base-bug` issue that belongs to no open request becomes the sub-issue of a new AI request (`type:ai-request`), labelled `priority:must` for a base bug and `priority:could` otherwise.
+- **Loose issues.** Every other open issue outside a request is listed, and not changed.
+
+The ranking agent runs `claude` (another command with the environment variable `FACTORY_PRIORITY_AGENT`) on the model `FACTORY_RANK_MODEL` (by default the supervisor's ranking model), with no tools; when it cannot run, those requests are listed `no priority` for you to label. Running the update again changes nothing it already migrated. `--dry-run` lists the plan without changing anything on GitHub or running the ranking agent.
+
+**In the `factory-update` workflow** the ranking agent cannot run: the workflow installs neither `claude` nor its token. So when the migration runs there, every open request without a priority stays without a MoSCoW label and is listed `no priority`; this is expected, not a fault. To have those requests ranked, run `factory update` locally, with `claude` installed and signed in, before merging the update pull request (while the installed version on the base branch is still older than 1.2); the ranking agent then proposes their priorities. Otherwise label each request listed `no priority` by hand with one MoSCoW label (the `gh issue edit` commands below). Once the update pull request is merged, the migration does not run again, so labelling by hand is the only way left.
+
+**Review afterwards:** the priorities the ranking agent proposed (change any label you disagree with), the AI requests opened (change or remove their priority, or close one you do not want), and the loose issues (turn each into a request, or the use case of one, since the supervisor ranks them after the work of every request). Lines marked `failed` or `no priority` are yours to do by hand.
+
+**When the migration did not run** (the section says so and why: no `gh`, not authenticated, no GitHub repository), or to do part of it by hand, from the repository with `gh` authenticated:
+
+```sh
+# a request with priority:high (priority:low: --add-label priority:could --remove-label priority:low)
+gh issue edit <n> --add-label priority:must --remove-label priority:high
+# a request without a priority: choose must, should or could
+gh issue edit <n> --add-label priority:should
+# ai-dev, from every issue (open or closed) and every pull request (open, closed or merged) that carries it
+gh issue list --state all -l ai-dev --limit 1000 --json number -q '.[].number' |
+  xargs -r -I{} gh issue edit {} --remove-label ai-dev
+gh pr list --state all -l ai-dev --limit 1000 --json number -q '.[].number' |
+  xargs -r -I{} gh pr edit {} --remove-label ai-dev
+```
+
+For a `type:technical` or `base-bug` issue outside any request, open an issue labelled `type:ai-request` and a priority, and make the work its sub-issue: `gh api -X POST repos/{owner}/{repo}/issues/<ai request>/sub_issues -F sub_issue_id=$(gh api repos/{owner}/{repo}/issues/<work> -q .id) -F replace_parent=true`.
+
+To undo a choice of the migration, relabel the request, or close the AI request it opened.
+
 ## What an update changes, and what it never does
 
 | Files | On update |

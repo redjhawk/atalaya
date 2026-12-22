@@ -39,8 +39,8 @@ stage_round() {
 # group_name <stage> <attempt>: `<stage> · attempt <a> · round <r>`.
 group_name() { printf '%s · attempt %s · round %s' "$1" "$2" "$(stage_round "$1")"; }
 
-# group_open <stage> <attempt>: also marks the stage running in the progress comment (progress.sh, when sourced),
-# with the numbers of its group.
+# group_open <stage> <attempt>: also starts the attempt's row of the run summary (runsummary.sh) and marks the stage
+# running in the progress comment (progress.sh), when sourced, with the numbers of its group.
 group_open() {
   local name
   group_close
@@ -51,8 +51,13 @@ group_open() {
   else
     printf '\n=== %s ===\n' "$name" >&2
   fi
+  if declare -F runsum_begin >/dev/null; then runsum_begin "$1" "$2"; fi
   if declare -F progress_running >/dev/null; then progress_running "$1" "$2"; fi
 }
+
+# format_duration <seconds>: a stage's duration as the progress comment and the run summary show it (45s, 12m,
+# 1h 05m); the jq definition `dur` of progress.sh, so there is one implementation.
+format_duration() { jq -nr --argjson s "$1" "$PROGRESS_JQ"' $s | dur'; }
 
 group_close() {
   [ "$LOG_GROUP_OPEN" = 1 ] && [ "$LOG_GROUP_PID" = "$BASHPID" ] || return 0
@@ -79,7 +84,6 @@ load_config() {
   FACTORY_BASE_BRANCH=${FACTORY_BASE_BRANCH:-main}
   FACTORY_DOCS=${FACTORY_DOCS:-docs}
   FACTORY_API_CONTRACT=${FACTORY_API_CONTRACT:-}
-  FACTORY_LABEL=${FACTORY_LABEL:-ai-dev}
   FACTORY_SKIP_STAGES=${FACTORY_SKIP_STAGES:-}
   FACTORY_SMALL_LABEL=${FACTORY_SMALL_LABEL:-factory:small}
   FACTORY_SKILL_DIRS=${FACTORY_SKILL_DIRS:-".agents/skills .claude/skills project-skills skills"}
@@ -423,6 +427,37 @@ limit_resets_at() {
   date -u -d "@$when" +%Y-%m-%dT%H:%M:%SZ
 }
 
+# classify_check <bucket> <log file|-> <fetch status>: the kind of a pull request check. `cancelled` (bucket cancel),
+# `passed` (any bucket but fail and cancel), and for a failed check: `usage-limited` when its log matches an account
+# limit (even next to a test failure), `unreadable` when it has no log, its fetch failed or it holds only blank lines,
+# `real` otherwise.
+classify_check() {
+  local bucket=$1 file=$2 fetched=$3 pattern
+  case $bucket in
+    cancel) echo cancelled; return 0 ;;
+    fail) ;;
+    *) echo passed; return 0 ;;
+  esac
+  if [ "$file" != - ] && [ "$fetched" = 0 ] && [ -f "$file" ]; then
+    pattern=$(limit_pattern)
+    if [ -n "$pattern" ] && grep -qiE "$pattern" "$file"; then echo usage-limited; return 0; fi
+    if grep -q '[^[:space:]]' "$file"; then echo real; return 0; fi
+  fi
+  echo unreadable
+}
+
+# check_resets_at <log file>...: the reset time of the first usage-limit message that states one, or nothing.
+check_resets_at() {
+  local file line when
+  for file in "$@"; do
+    [ -f "$file" ] || continue
+    while IFS= read -r line; do
+      when=$(limit_resets_at "$line")
+      [ -z "$when" ] || { echo "$when"; return 0; }
+    done < <(grep -iE "$(limit_pattern)" "$file" || true)
+  done
+}
+
 set_stage_label() { # mirrors the stage on the issue, for humans; failures never stop the factory
   local label="factory:$1" old
   gh label create "$label" --color BFD4F2 --force >/dev/null 2>&1 || true
@@ -434,9 +469,20 @@ set_stage_label() { # mirrors the stage on the issue, for humans; failures never
   gh issue edit "$ISSUE" --add-label "$label" >/dev/null 2>&1 || true
 }
 
+# in_factory <issue>: the issue is open, has a stage label (factory:<stage>, not the owner's small or tickets label)
+# and no factory-hold. Only such an issue is resumed by an owner comment. A failed read answers no.
+in_factory() {
+  local view
+  view=$(gh issue view "$1" --json state,labels 2>/dev/null) || return 1
+  jq -e --arg small "${FACTORY_SMALL_LABEL:-factory:small}" --arg tickets "${FACTORY_TICKETS_LABEL:-factory:tickets}" \
+    '[.labels[].name] as $l | .state == "OPEN" and (any($l[]; . == "factory-hold") | not) and
+      any($l[]; startswith("factory:") and . != $small and . != $tickets)' <<<"$view" >/dev/null 2>&1
+}
+
 # Issue kinds, for humans and the supervisor: the owner's request (a parent, never developed), its use cases (the
-# sub-issues the factory develops) and technical tasks (follow-ups, sub-issues of the use case they came from).
-TYPE_REQUEST="type:request" TYPE_USE_CASE="type:use-case" TYPE_TECHNICAL="type:technical"
+# sub-issues the factory develops) and technical tasks (follow-ups, sub-issues of the use case they came from). An AI
+# request is a request the factory opens for its own work (a base bug, a follow-up of no open request).
+TYPE_REQUEST="type:request" TYPE_USE_CASE="type:use-case" TYPE_TECHNICAL="type:technical" TYPE_AI_REQUEST="type:ai-request"
 
 # ensure_type_label <label>: creates it when missing. No --force: an existing label keeps its owner's colour.
 ensure_type_label() {
@@ -445,8 +491,90 @@ ensure_type_label() {
     "$TYPE_REQUEST") color=5319E7 desc="The owner's request; its use cases are its sub-issues" ;;
     "$TYPE_USE_CASE") color=1D76DB desc="A use case of a request, developed by the agent factory" ;;
     "$TYPE_TECHNICAL") color=C5DEF5 desc="A technical task: a follow-up of a use case, or a fix" ;;
+    "$TYPE_AI_REQUEST") color=FBCA04 desc="Work the factory opened for itself; the owner may change its priority" ;;
   esac
   gh label create "$1" --color "$color" --description "$desc" >/dev/null 2>&1 || true
+}
+
+# ensure_priority_label <must|should|could>: creates priority:<x> when missing, never edits an existing one.
+ensure_priority_label() {
+  gh label create "priority:$1" --color BFD4F2 --description "The priority of a request (MoSCoW)" >/dev/null 2>&1 || true
+}
+
+# in_open_request <issue>: 0 when an ancestor of the issue (its parent, the parent's parent...) is an open request,
+# the owner's or an AI request. An ancestor that cannot be read ends the search: no open request.
+in_open_request() {
+  local n=$1 level info
+  for ((level = 0; level < 10; level++)); do
+    n=$(parent_issue "$n")
+    [[ "$n" =~ ^[0-9]+$ ]] || return 1
+    info=$(gh issue view "$n" --json labels,state -q '"state \(.state)", (.labels[].name)' 2>/dev/null) || return 1
+    grep -qx 'state OPEN' <<<"$info" && grep -qxE "$TYPE_REQUEST|$TYPE_AI_REQUEST" <<<"$info" && return 0
+  done
+  return 1
+}
+
+# priority_for_kind <kind>: the priority of the AI request of a follow-up the triage judged: should for a bug, could
+# for anything else (an improvement, documentation, no or an unknown judgement).
+priority_for_kind() {
+  if [ "$1" = bug ]; then echo should; else echo could; fi
+}
+
+# priority_label_missing <must|should|could>: 0 only when the repository's labels were read and priority:<x> is not
+# among them. Labels that cannot be read count as existing. --search is a substring match, hence the exact grep.
+priority_label_missing() {
+  local names
+  names=$(gh label list --search "priority:$1" --limit 100 --json name -q '.[].name' 2>/dev/null) || return 1
+  ! grep -qxF "priority:$1" <<<"$names"
+}
+
+# open_ai_request <priority> <rule> <why> <title>: opens an AI request for one piece of the factory's own work and
+# prints its URL; returns 1 when it cannot be opened. The body records the priority the factory gave in a marker, so
+# the supervisor tells it from the owner's. The issue is created once; the priority label is left out only when the
+# labels were read and it is missing (it could not be created), never as a retry after a failed creation.
+open_ai_request() {
+  local priority=$1 rule=$2 why=$3 title=$4 body url label_args
+  ensure_type_label "$TYPE_AI_REQUEST"
+  ensure_priority_label "$priority"
+  label_args=(--label "$TYPE_AI_REQUEST")
+  priority_label_missing "$priority" || label_args+=(--label "priority:$priority")
+  body="The agent factory opened this AI request for work of its own: $why.
+
+Its work is its \`$TYPE_TECHNICAL\` sub-issue, which the factory develops; the factory never develops this issue itself.
+
+**Priority:** \`priority:$priority\`, given by the factory because $rule. The owner may change or remove the priority label: the factory never changes it again. At the same priority, the owner's requests go before AI requests; a base bug goes before everything.
+
+<!-- factory-priority: $priority -->"
+  url=$(gh issue create --title "$title" "${label_args[@]}" --body "$body" 2>&1) || { printf '%s\n' "$url"; return 1; }
+  printf '%s\n' "$url"
+}
+
+# finish_ai_request <AI request> <work> [<title>]: names the work in the AI request's body (the factory's own text,
+# edited once), sets the title when one is given (a reused AI request takes its work's), and makes the work its
+# sub-issue. Labels are never touched. Failures are logged only: the work's body says "Part of #<AI request>".
+finish_ai_request() {
+  local body title_args=()
+  [ -z "${3:-}" ] || title_args=(--title "$3")
+  body=$(gh issue view "$1" --json body -q .body 2>/dev/null) &&
+    gh issue edit "$1" ${title_args[@]+"${title_args[@]}"} --body "$body
+
+Work: #$2" >/dev/null 2>&1 || log "could not name #$2 in the body of AI request #$1"
+  link_sub_issue "$1" "$2" || log "could not make #$2 a sub-issue of #$1"
+}
+
+# find_empty_base_ai_request: the number of the lowest-numbered open AI request left empty by a base bug whose
+# creation failed (its body has the marker of priority must, no "Work: #" line, and it has no sub-issue); nothing
+# when there is none or the search fails. The marker is read, never the labels, which the owner may change.
+find_empty_base_ai_request() {
+  local n subs
+  for n in $(gh issue list --state open --label "$TYPE_AI_REQUEST" --json number,body --limit 200 -q '
+      map(select((.body | split("\n") | map(sub("\r$"; ""))) as $l
+        | ($l | index("<!-- factory-priority: must -->")) and (any($l[]; startswith("Work: #")) | not)))
+      | sort_by(.number) | .[].number' 2>/dev/null); do
+    subs=$(gh api "repos/{owner}/{repo}/issues/$n/sub_issues" -q length 2>/dev/null) || continue
+    [ "$subs" = 0 ] && { printf '%s\n' "$n"; return 0; }
+  done
+  return 0
 }
 
 # parent_issue <number>: the number of the issue's parent (GitHub sub-issues), empty when it has none or the

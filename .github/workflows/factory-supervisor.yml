@@ -29,8 +29,8 @@ jobs:
     permissions:
       contents: read
     env:
-      # The owner's token: a relaunch is a comment by the owner, and a launch a label added by the owner;
-      # both start the factory workflow.
+      # The owner's token: a relaunch is a comment by the owner, which starts the factory workflow, and a launch
+      # a dispatch of the factory workflow (FACTORY_TOKEN needs Actions write).
       GH_TOKEN: ${{ secrets.FACTORY_TOKEN }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       FACTORY_MAX_ACTIVE: ${{ vars.FACTORY_MAX_ACTIVE }}
@@ -38,7 +38,6 @@ jobs:
       FACTORY_QUEUE_SKIP_LABELS: ${{ vars.FACTORY_QUEUE_SKIP_LABELS }}
       FACTORY_QUEUE_BY_REQUEST: ${{ vars.FACTORY_QUEUE_BY_REQUEST }}
       FACTORY_LIMIT_PATTERN: ${{ vars.FACTORY_LIMIT_PATTERN }}
-      FACTORY_LABEL: ${{ vars.FACTORY_LABEL }}
       FACTORY_BASE_BRANCH: ${{ vars.FACTORY_BASE_BRANCH }}
       FACTORY_MODEL: ${{ vars.FACTORY_MODEL }}
     steps:

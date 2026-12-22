@@ -131,6 +131,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   alta) ni la purga (que solo borra fixes y muestras antiguos). Evitar *eliminar*, *dar de baja*, *borrar* a secas.
 - **suprimible** (*deletable*): device cuyo último contacto o, si nunca contactó, momento del alta tiene más de 7 días.
   Evitar *inactivo*, *caducado*.
+- **marcación fija** (*FDN*, *Fixed Dialing Numbers*): función de la SIM que limita las llamadas y los SMS salientes a
+  una lista de números guardada en ella; se activa a mano en el device con el PIN2 y Atalaya no la gestiona. Evitar
+  *lista blanca*, *whitelist*, *bloqueo de llamadas*.
 - **device API**: listener del server para el device, tras mTLS en el edge; el único donde se confía
   en la cabecera de huella.
 - **panel**: listener del server para la interfaz web, tras login interactivo. Evitar *dashboard*,

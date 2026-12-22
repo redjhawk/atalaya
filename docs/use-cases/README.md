@@ -242,3 +242,10 @@ Estado del rastreo en el panel (`docs/specifications/tracking-status/functional.
 ## agent-permissions
 
 - [UC-AGENTPERM-001 Permisos del locator sin tocar el móvil](agent-permissions/UC-AGENTPERM-001-permisos-del-locator-sin-tocar-el-movil.md)
+
+## fdn-hardening
+
+Especificación: [fdn-hardening](../specifications/fdn-hardening/functional.md).
+
+- [UC-FDN-001 Activar la marcación fija en la SIM](fdn-hardening/UC-FDN-001-activar-la-marcacion-fija-en-la-sim.md)
+- [UC-FDN-002 Desactivar la marcación fija](fdn-hardening/UC-FDN-002-desactivar-la-marcacion-fija.md)
