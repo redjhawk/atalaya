@@ -1,0 +1,18 @@
+[
+  {
+    "file": "server/src/lock.rs",
+    "line": 172,
+    "category": "nit",
+    "body": "`i64::try_from(position).unwrap_or(i64::MAX)` silently hides an impossible overflow and could store duplicate positions. Use `position as i64` with a comment, or `expect` on the bounded schedule count.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/lock.rs",
+    "line": 101,
+    "category": "readability",
+    "body": "`Desired::of` maps every non-`Lock` kind to `Normal`, so a non-lock `CommandType` is silently read as `UNLOCK`. Return `Option<Self>` or match `Lock`/`Unlock` explicitly to make the precondition visible.",
+    "axis": "standards",
+    "id": "R1-02"
+  }
+]

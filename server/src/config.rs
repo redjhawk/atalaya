@@ -6,11 +6,14 @@ use std::time::Duration;
 
 use axum::http::HeaderName;
 
+use crate::Zone;
+
 pub const DEVICE_PORT: &str = "ATALAYA_DEVICE_PORT";
 pub const PANEL_PORT: &str = "ATALAYA_PANEL_PORT";
 pub const DATABASE_PATH: &str = "ATALAYA_DATABASE_PATH";
 pub const FINGERPRINT_HEADER: &str = "ATALAYA_FINGERPRINT_HEADER";
 pub const RETENTION_HOURS: &str = "ATALAYA_RETENTION_HOURS";
+pub const TIMEZONE: &str = "ATALAYA_TIMEZONE";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
@@ -25,6 +28,8 @@ pub struct Config {
     pub fingerprint_header: HeaderName,
     /// Age after which fixes and samples are purged.
     pub retention: Duration,
+    /// Zone in which the lock schedules are read.
+    pub timezone: Zone,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,6 +47,9 @@ pub enum ConfigError {
         port: u16,
     },
     InvalidRetention {
+        value: String,
+    },
+    InvalidTimezone {
         value: String,
     },
 }
@@ -68,6 +76,12 @@ impl fmt::Display for ConfigError {
                 write!(
                     f,
                     "{RETENTION_HOURS} must be a whole number of hours from 1 to 87600, got {value:?}"
+                )
+            }
+            Self::InvalidTimezone { value } => {
+                write!(
+                    f,
+                    "{TIMEZONE} must be an IANA time zone name such as Europe/Madrid, got {value:?}"
                 )
             }
         }
@@ -101,12 +115,18 @@ impl Config {
 
         let retention = retention(&lookup)?;
 
+        let timezone = match lookup(TIMEZONE) {
+            None => Zone::default_madrid(),
+            Some(value) => Zone::parse(&value).ok_or(ConfigError::InvalidTimezone { value })?,
+        };
+
         Ok(Self {
             device_port,
             panel_port,
             database_path,
             fingerprint_header,
             retention,
+            timezone,
         })
     }
 }
