@@ -14,3 +14,9 @@ _Opened by the agent factory when it split #117 by component. The other componen
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-22T12:05:33Z
+
+Arreglado a mano en `ai-dev/issue-139` (commit 08a09da, `chore(factory): merge main into #139 (tests relocked)`): he mergeado `main` y he recalculado `tests.lock` con los ficheros de test actuales, idénticos a los del commit rojo `cbc842d`. Ahora el lock tiene el hash correcto de `DeletedDeviceTest.kt`.
+
+Decisión: se mantienen los tests como tests de regresión y de contrato (TC-201..TC-206) y se acepta `no-tests.md`, porque el contrato dice que el locator no necesita cambios. Sigue con la implementación y el merge.
+
