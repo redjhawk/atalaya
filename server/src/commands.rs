@@ -29,11 +29,17 @@ const ACK_LIMIT: usize = 64 * 1024;
 pub(crate) enum CommandType {
     #[serde(rename = "REQUEST_LOCATION")]
     RequestLocation,
+    #[serde(rename = "UPDATE_CALL_POLICY")]
+    UpdateCallPolicy,
 }
 
 impl CommandType {
     fn parse(text: &str) -> Option<Self> {
-        (text == "REQUEST_LOCATION").then_some(Self::RequestLocation)
+        match text {
+            "REQUEST_LOCATION" => Some(Self::RequestLocation),
+            "UPDATE_CALL_POLICY" => Some(Self::UpdateCallPolicy),
+            _ => None,
+        }
     }
 }
 

@@ -334,7 +334,7 @@ no required header and no fingerprint: body and headers are ignored.
 
 A device is deletable when more than 7 days have passed since its last contact, or, when it never had one, since
 its enrolment (`devices.created_at`, server clock). Exactly 7 days is not enough. The check and the deletion run in
-one write transaction: the device's rows in `fixes`, `samples` and `commands` (acks included) and then its `devices`
+one write transaction: the device's rows in `contacts`, `call_policies`, `fixes`, `samples` and `commands` (acks included) and then its `devices`
 row are deleted, all or nothing; nothing is kept. After the commit its open command connection is closed. The
 certificate is not revoked at the edge: see «Retirar un device» in `docs/OPERATIONS.md`. The same id can be enrolled
 again with `device add`.
@@ -350,6 +350,57 @@ POST /devices/dev-a/delete        -> 404 device not found
 | `404` | No such device, already deleted, or an id that does not decode. Body `device not found`. |
 | `409` | The device had contact (else enrolment) 7 days ago or less; nothing written. Body `device not deletable`. |
 | `503` | The database fails; the transaction is rolled back. Body `database unavailable`. |
+
+## Contact photo: POST /contacts/{device}/sync
+
+Device listener only (port 8080, #131); the panel answers `404`. Identity is checked first, exactly as for telemetry
+(ADR 0003). The body is the device's whole contact list, which replaces the stored contact photo of that device in one
+transaction; an empty list empties it. No route reads the photo, and the server keeps no call log: no call, attempt
+or duration is ever stored.
+
+```
+POST /contacts/dev-a/sync
+{"contacts":[{"name":"Ana Ejemplo","number":"+15555550101"}]}
+-> 200 {"contacts":1}
+```
+
+Rules: `contacts` is an array of at most 5000 objects; each `name` is a string of 1 to 100 characters, not only
+whitespace; each `number` is E.164 (`+`, then 2 to 15 digits, the first not `0`). Other fields are ignored.
+Duplicates are stored as sent. One invalid contact rejects the whole body. Body limit 1 MiB.
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Stored. Body `{"contacts": N}`. |
+| `400` | Invalid body; nothing written. Body `invalid contacts`. |
+| `401` | Identity failure, same response as telemetry. |
+| `503` | The database fails; the old photo is kept. Body `database unavailable`. |
+
+## Call policy: GET and PUT /policies/{device}/call
+
+The policy has three fields: `mode` (`OFF`, `ALL_CONTACTS` or `EXPLICIT_LIST`), `allowed_numbers` (at most 1000
+E.164 numbers, order kept) and `default_region` (two uppercase letters). A device without a stored policy has the
+default `{"mode":"OFF","allowed_numbers":[],"default_region":"ES"}` (`OFF`, no numbers, region `ES`).
+
+`GET /policies/{device}/call`: device listener only. Identity as telemetry (`401` on failure); `200` with the policy;
+writes nothing. `503` when the database fails.
+
+`PUT /policies/{device}/call`: panel listener only; headers are ignored. The body is a policy (other fields
+ignored), which replaces the stored one. When it differs from the current policy (mode, numbers or their order, or
+region) and the device has no pending `UPDATE_CALL_POLICY` command, one is created in the same transaction and sent at
+once over an open command connection; the command carries no policy, and the device then reads it with `GET`.
+
+```
+PUT /policies/dev-a/call
+{"mode":"EXPLICIT_LIST","allowed_numbers":["+15555550101"],"default_region":"ES"}
+-> 200 {"mode":"EXPLICIT_LIST","allowed_numbers":["+15555550101"],"default_region":"ES"}
+```
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Stored; body is the policy. |
+| `400` | Invalid policy; nothing written. Body `invalid policy`. |
+| `404` | No such device. Body `device not found`. |
+| `503` | The database fails; neither policy nor command is written. Body `database unavailable`. |
 
 ## Map page: GET /map/{device}
 
@@ -381,6 +432,8 @@ Migrations in `migrations/`, applied on startup and by every subcommand:
 - `fixes`: `device_id`, `client_id` (the device's `id`, unique per device; `NULL` on fixes stored before batches), `lat`, `lon`, `acc`, `ts` (device clock), `prov`, `received_at` (server clock). Indexed by `(device_id, ts)` for range reads.
 - `samples`: `device_id`, `client_id` (unique per device), `ts` (device clock), `battery_level`, `battery_charging`, `network_type`, `network_signal` (dBm, `NULL` when absent), `tracking_state` (`NULL` when absent), `tracking_since` (Unix ms, only with `still`), `received_at` (server clock). Indexed by `(device_id, ts)` for the latest sample.
 - `commands`: `id`, `device_id`, `type`, `status` (`pending`, `sent`, `ok` or `error`), `created_at` (server clock). Indexed by `(device_id, status)`.
+- `contacts`: `device_id`, `position` (order as sent, from 0), `name`, `number` (E.164). The contact photo.
+- `call_policies`: `device_id` (primary key), `mode`, `allowed_numbers` (JSON array, order kept), `default_region`.
 
 ## Configuration
 

@@ -191,10 +191,9 @@ permitidos, región por defecto) are added to `docs/GLOSSARY.md` if the amendmen
 
 ### Manual follow-up
 
-The code stages may edit only `src/**` and `tests/**` of the component. The migration, `server/README.md` and
-`docs/GLOSSARY.md` are outside those paths, so a human (or a stage with wider rights) applies them as specified here.
-Until the migration lands, the tests that touch `contacts` and `call_policies` cannot pass; `TC-016` also needs the
-README. No dependency is added; `Cargo.toml` is unchanged.
+The migration and `server/README.md` are within the code stages' paths and were applied by the implementation.
+`docs/GLOSSARY.md` is outside them: if the terms are missing there, a human adds them. No dependency is added;
+`Cargo.toml` is unchanged.
 
 ## Tests (test case → file)
 
