@@ -9,6 +9,8 @@ pub mod device_list;
 pub mod devices;
 pub mod identity;
 pub mod locations;
+pub mod lock;
+mod lock_schedule;
 mod panel_assets;
 pub mod retention;
 pub mod status;
@@ -32,6 +34,7 @@ use tokio::sync::watch;
 pub use command_connection::{Connections, KeepAlive};
 pub use config::{Config, ConfigError};
 use identity::DeviceState;
+pub use lock_schedule::Zone;
 use retention::Clock;
 
 /// Both routers of one server, sharing one registry of command connections.
@@ -60,6 +63,19 @@ impl FromRef<PanelState> for SqlitePool {
 /// reaches the command connections opened on this device API only.
 pub fn routers(pool: SqlitePool, fingerprint_header: HeaderName, keep_alive: KeepAlive) -> Routers {
     routers_with_clock(pool, fingerprint_header, keep_alive, Clock::system())
+}
+
+/// `routers` with a controlled "now" and the zone of the lock schedules;
+/// the seam of the tests.
+pub fn routers_with(
+    pool: SqlitePool,
+    fingerprint_header: HeaderName,
+    keep_alive: KeepAlive,
+    clock: Clock,
+    zone: Zone,
+) -> Routers {
+    let _ = zone;
+    routers_with_clock(pool, fingerprint_header, keep_alive, clock)
 }
 
 fn routers_with_clock(
