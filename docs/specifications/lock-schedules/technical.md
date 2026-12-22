@@ -116,9 +116,10 @@ No I/O, no clock. Everything is a function of instants (Unix ms) and a `Zone`.
 - `covered(schedules, zone, at_ms) -> bool` and `changed_between(schedules, zone, after_ms, up_to_ms) -> bool`
   (a slot change exists in `(after, up_to]`), both over **boundaries**: for each enabled schedule, each day `d` of
   `days` and each local date `D` whose weekday is `d`, a start instant `local(D, start)` and an end instant
-  `local(D + (start > end ? 1 : 0), end)`. Local to instant uses
-  `zone.to_ambiguous_zoned_datetime(civil_datetime).compatible()`, which is the later instant in a gap (the 03:00 jump,
-  FR-LOCK-029) and the earlier one in an overlap (first occurrence). `covered` checks the local dates of `at`
+  `local(D + (start > end ? 1 : 0), end)`. Local to instant uses `tz.to_ambiguous_timestamp(civil_datetime)`: in an
+  overlap `.compatible()` (the first occurrence); in a gap the transition itself (`tz.following(after_offset
+  .to_timestamp(dt)).next()`, the 03:00 jump, FR-LOCK-029), because jiff's `compatible()` maps a gap time to the same
+  clock reading after the jump (02:30 → 03:30), not to the jump. `covered` checks the local dates of `at`
   minus 1 and `at`: `start <= at < end` for any boundary pair. `changed_between` scans the local dates from the date of
   `after` minus 1 to `min(date of up_to + 1, date of after + 8)`: the pattern repeats weekly, so one week is enough to
   know that a change exists, however long the server was stopped. Disabled schedules never produce a boundary.
@@ -132,8 +133,10 @@ Types: `LockKind { Lock, Unlock }`, `Reason { Schedule, Manual }` (serde `lowerc
 Shared SQL helpers run inside the caller's `BEGIN IMMEDIATE` transaction:
 
 - `create_lock_command(tx, device, kind, reason, now) -> Option<i64>`: if a pending `LOCK`/`UNLOCK` of the same kind
-  exists, return `None` without a write (FR-LOCK-036); a pending one of the other kind is `DELETE`d (FR-LOCK-035); then
-  `INSERT INTO commands (device_id, type, reason, status, created_at) ... 'pending'` and return the id.
+  exists, return `None` without a write (FR-LOCK-036); else `INSERT INTO commands (device_id, type, reason, status,
+  created_at) ... 'pending'`, then `DELETE` a pending one of the other kind (FR-LOCK-035), and return the id. The
+  insert goes first because `commands` has no `AUTOINCREMENT`: deleting the newest row first would give its id to the
+  new command, and the annulled id's ack would not answer `404`. The manual handler uses the same order.
 - `create_reload(tx, device, now) -> Option<i64>`: `None` when a `RELOAD_LOCK_SCHEDULES` is pending (FR-LOCK-053);
   else insert one with `reason` `NULL`.
 - `current_desired(tx, device, schedules, zone, now) -> Desired`: with `lock_control` row `c`: if `c.order_type` is set

@@ -19,21 +19,45 @@ use sqlx::{Row, SqlitePool};
 use crate::PanelState;
 use crate::command_connection::Delivery;
 use crate::identity::{
-    self, DeviceState, Identity, database_unavailable, now_ms, still_enrolled, unauthorized,
+    self, DeviceState, Identity, database_unavailable, still_enrolled, unauthorized,
 };
+use crate::lock::{self, Reason};
 
 /// Largest ack body read, in bytes: 64 KiB.
 const ACK_LIMIT: usize = 64 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub(crate) enum CommandType {
-    #[serde(rename = "REQUEST_LOCATION")]
     RequestLocation,
+    Lock,
+    Unlock,
+    ReloadLockSchedules,
 }
 
 impl CommandType {
-    fn parse(text: &str) -> Option<Self> {
-        (text == "REQUEST_LOCATION").then_some(Self::RequestLocation)
+    const ALL: [Self; 4] = [
+        Self::RequestLocation,
+        Self::Lock,
+        Self::Unlock,
+        Self::ReloadLockSchedules,
+    ];
+
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::RequestLocation => "REQUEST_LOCATION",
+            Self::Lock => "LOCK",
+            Self::Unlock => "UNLOCK",
+            Self::ReloadLockSchedules => "RELOAD_LOCK_SCHEDULES",
+        }
+    }
+
+    pub(crate) fn parse(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == text)
+    }
+
+    pub(crate) fn is_lock(self) -> bool {
+        matches!(self, Self::Lock | Self::Unlock)
     }
 }
 
@@ -64,25 +88,36 @@ impl CommandStatus {
 }
 
 /// A command as every route returns it, and as the command connection sends
-/// it: exactly these four fields, in this order.
+/// it: these fields, in this order; `reason` only on `LOCK`/`UNLOCK`.
 #[derive(Debug, Serialize)]
 pub(crate) struct Command {
     pub id: i64,
     #[serde(rename = "type")]
     pub kind: CommandType,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<Reason>,
     pub status: CommandStatus,
     pub created_at: i64,
 }
 
 impl Command {
-    /// Reads a row with `id`, `type`, `status` and `created_at`. A stored
-    /// value the server does not know is a database fault.
+    /// Reads a row with `id`, `type`, `reason`, `status` and `created_at`. A stored value the server does
+    /// not know, or a `LOCK`/`UNLOCK` without a reason, is a database fault.
     pub(crate) fn from_row(row: &SqliteRow) -> Result<Self, sqlx::Error> {
         let kind: String = row.try_get("type")?;
         let status: String = row.try_get("status")?;
+        let reason: Option<String> = row.try_get("reason")?;
+        let kind = CommandType::parse(&kind).ok_or_else(|| unknown("type", &kind))?;
+        let reason = if kind.is_lock() {
+            let text = reason.unwrap_or_default();
+            Some(Reason::parse(&text).ok_or_else(|| unknown("reason", &text))?)
+        } else {
+            None
+        };
         Ok(Self {
             id: row.try_get("id")?,
-            kind: CommandType::parse(&kind).ok_or_else(|| unknown("type", &kind))?,
+            kind,
+            reason,
             status: CommandStatus::parse(&status).ok_or_else(|| unknown("status", &status))?,
             created_at: row.try_get("created_at")?,
         })
@@ -138,7 +173,7 @@ pub async fn refresh(
     State(state): State<PanelState>,
     device: Result<Path<String>, PathRejection>,
 ) -> Response {
-    let created_at = now_ms();
+    let created_at = state.clock.now_ms();
     // A segment that does not decode names a device that cannot exist.
     let Ok(Path(device)) = device else {
         return device_not_found();
@@ -173,7 +208,7 @@ async fn request_location(
         return Ok(Refresh::NoDevice);
     }
     let pending = sqlx::query(
-        "SELECT id, type, status, created_at FROM commands \
+        "SELECT id, type, reason, status, created_at FROM commands \
          WHERE device_id = ? AND type = 'REQUEST_LOCATION' AND status = 'pending' \
          ORDER BY created_at, id LIMIT 1",
     )
@@ -197,6 +232,7 @@ async fn request_location(
     Ok(Refresh::Created(Command {
         id,
         kind: CommandType::RequestLocation,
+        reason: None,
         status: CommandStatus::Pending,
         created_at,
     }))
@@ -241,7 +277,7 @@ async fn deliver(
     }
     let rows = sqlx::query(
         "UPDATE commands SET status = 'sent' WHERE device_id = ? AND status = 'pending' \
-         RETURNING id, type, status, created_at",
+         RETURNING id, type, reason, status, created_at",
     )
     .bind(&identity.device)
     .fetch_all(&mut *tx)
@@ -289,7 +325,7 @@ pub async fn ack(
     let Some(ack) = bytes.as_deref().and_then(parse_ack) else {
         return (StatusCode::BAD_REQUEST, "invalid ack\n").into_response();
     };
-    match apply_ack(&state.pool, &identity, &ack).await {
+    match apply_ack(&state.pool, &identity, &ack, state.clock.now_ms()).await {
         Ok(AckOutcome::Applied(command) | AckOutcome::Unchanged(command)) => {
             Json(command).into_response()
         }
@@ -309,18 +345,20 @@ pub(crate) fn parse_ack(bytes: &[u8]) -> Option<Ack> {
 
 /// Only a `sent` command takes an ack; repeating the status it already has
 /// succeeds without a write. Unknown ids and other devices' ids are looked
-/// up the same way, so they get the same answer.
+/// up the same way, so they get the same answer. An `ok` of a `LOCK` or
+/// `UNLOCK` updates the lock state in the same transaction, at `now`.
 pub(crate) async fn apply_ack(
     pool: &SqlitePool,
     identity: &Identity,
     ack: &Ack,
+    now: i64,
 ) -> Result<AckOutcome, sqlx::Error> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     if !still_enrolled(&mut tx, identity).await? {
         return Ok(AckOutcome::NotEnrolled);
     }
     let row = sqlx::query(
-        "SELECT id, type, status, created_at FROM commands WHERE id = ? AND device_id = ?",
+        "SELECT id, type, reason, status, created_at FROM commands WHERE id = ? AND device_id = ?",
     )
     .bind(ack.id)
     .bind(&identity.device)
@@ -342,6 +380,9 @@ pub(crate) async fn apply_ack(
         .bind(command.id)
         .execute(&mut *tx)
         .await?;
+    if target == CommandStatus::Ok && command.kind.is_lock() {
+        lock::apply_lock_ack(&mut tx, &identity.device, &command, now).await?;
+    }
     tx.commit().await?;
     command.status = target;
     Ok(AckOutcome::Applied(command))

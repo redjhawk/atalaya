@@ -25,6 +25,7 @@ use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep_until, timeout
 
 use crate::commands::{self, AckOutcome, Command, CommandStatus};
 use crate::identity::{self, DeviceState, Identity, still_enrolled};
+use crate::retention::Clock;
 
 /// Largest message or frame accepted from the device, as the HTTP ack body.
 const MESSAGE_LIMIT: usize = 64 * 1024;
@@ -245,10 +246,11 @@ pub async fn open(
         return (StatusCode::SERVICE_UNAVAILABLE, "shutting down\n").into_response();
     };
     let pool = state.pool.clone();
+    let clock = state.clock.clone();
     upgrade
         .max_message_size(MESSAGE_LIMIT)
         .max_frame_size(MESSAGE_LIMIT)
-        .on_upgrade(move |socket| run(socket, identity, pool, session))
+        .on_upgrade(move |socket| run(socket, identity, pool, clock, session))
 }
 
 /// How a connection ends.
@@ -261,7 +263,13 @@ enum End {
 
 /// The connection task: sends the pending commands, then serves requests,
 /// acks and the keep-alive until the connection ends.
-async fn run(mut socket: WebSocket, identity: Identity, pool: SqlitePool, session: Session) {
+async fn run(
+    mut socket: WebSocket,
+    identity: Identity,
+    pool: SqlitePool,
+    clock: Clock,
+    session: Session,
+) {
     let Session {
         mut requests,
         mut closing,
@@ -273,6 +281,7 @@ async fn run(mut socket: WebSocket, identity: Identity, pool: SqlitePool, sessio
             serve(
                 &mut socket,
                 &pool,
+                &clock,
                 &identity,
                 &mut requests,
                 &mut closing,
@@ -317,6 +326,7 @@ async fn flush_pending(
 async fn serve(
     socket: &mut WebSocket,
     pool: &SqlitePool,
+    clock: &Clock,
     identity: &Identity,
     requests: &mut mpsc::Receiver<Deliver>,
     closing: &mut watch::Receiver<bool>,
@@ -337,7 +347,8 @@ async fn serve(
                 last_heard = Instant::now();
                 match message {
                     Message::Text(text) => {
-                        if !receive_ack(pool, identity, text.as_str().as_bytes()).await {
+                        let now = clock.now_ms();
+                        if !receive_ack(pool, identity, text.as_str().as_bytes(), now).await {
                             return End::Close(POLICY);
                         }
                     }
@@ -373,12 +384,12 @@ async fn serve(
 /// Applies a text message as an ack with the HTTP ack's rules; anything that
 /// is not a valid ack, and every outcome, is ignored. `false` when the
 /// fingerprint is no longer the enrolled one.
-async fn receive_ack(pool: &SqlitePool, identity: &Identity, text: &[u8]) -> bool {
+async fn receive_ack(pool: &SqlitePool, identity: &Identity, text: &[u8], now: i64) -> bool {
     let Some(ack) = commands::parse_ack(text) else {
         return true;
     };
     !matches!(
-        commands::apply_ack(pool, identity, &ack).await,
+        commands::apply_ack(pool, identity, &ack, now).await,
         Ok(AckOutcome::NotEnrolled)
     )
 }
@@ -411,7 +422,7 @@ async fn try_send_command(
     let row = sqlx::query(
         "UPDATE commands SET status = 'sent' \
          WHERE id = ? AND device_id = ? AND status = 'pending' \
-         RETURNING id, type, status, created_at",
+         RETURNING id, type, reason, status, created_at",
     )
     .bind(command_id)
     .bind(&identity.device)

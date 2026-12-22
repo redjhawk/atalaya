@@ -115,13 +115,18 @@ impl Config {
 
         let retention = retention(&lookup)?;
 
+        let timezone = match lookup(TIMEZONE) {
+            None => Zone::default_madrid(),
+            Some(value) => Zone::parse(&value).ok_or(ConfigError::InvalidTimezone { value })?,
+        };
+
         Ok(Self {
             device_port,
             panel_port,
             database_path,
             fingerprint_header,
             retention,
-            timezone: Zone::default_madrid(),
+            timezone,
         })
     }
 }
