@@ -22,3 +22,7 @@ El server guarda la foto de la agenda (`ContactSync`) y la política de llamadas
 
 La enmienda de `SCOPE.md` con la decisión del 2026-12-06 ya está en `main` (PR #177): las políticas de uso entran en el alcance, la agenda sincroniza solo nombres y números E.164 y no se guarda ningún registro de llamadas ni de intentos. Quita de este issue la parte de `SCOPE.md` y especifica solo las tres rutas, el reemplazo de la foto de la agenda y los términos del glosario.
 
+### redjhawk at 2026-12-22T07:08:57Z
+
+El borrado de devices del server (#138, parte server de #117) ya está en `main` con el PR #179: `POST /devices/{device}/delete` y `CHILD_DELETES` en `server/src/device_deletion.rs`. #117 sigue abierto solo por su parte del locator (#139), que este issue no necesita. Sigue con la especificación técnica sobre `main`.
+
