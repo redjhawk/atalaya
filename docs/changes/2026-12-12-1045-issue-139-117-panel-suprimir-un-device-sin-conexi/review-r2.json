@@ -1,0 +1,10 @@
+[
+  {
+    "file": "apps/locator/README.md",
+    "line": 157,
+    "category": "refactor-pr",
+    "body": "Issue #139 is about deleting an offline device from the panel and the locator's behaviour after it is deleted. Round 2 adds a README sentence about optional FDN (fixed dialing numbers) SIM hardening and a runbook in docs/OPERATIONS.md section 9. Nothing in the issue, the specs or triage-r1 asks for this, so it is an unrelated documentation change. Suggested fix: drop the sentence from this PR and propose it in its own PR.",
+    "axis": "spec",
+    "id": "R2-01"
+  }
+]
