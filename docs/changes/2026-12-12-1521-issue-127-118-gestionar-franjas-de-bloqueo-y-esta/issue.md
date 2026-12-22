@@ -34,3 +34,7 @@ Respuestas:
    - b) No se envía el `UNLOCK` redundante de fin de franja si el device ya está desbloqueado por orden manual.
 6. **a)** Al guardar franjas que cubren el instante actual, el server crea en ese momento un `LOCK` con `reason: schedule`. Además, al cambiar las franjas el server avisa al device por la conexión de comandos para que vuelva a leerlas.
 
+### redjhawk at 2026-12-22T12:02:34Z
+
+`jiff` 1.1.1 ya está en `server/Cargo.toml` y `Cargo.lock` de `main` (PR #181), con la feature `tzdb-bundle-always`: la base de zonas va dentro del binario estático y no depende de `/usr/share/zoneinfo`. Lo he comprobado con musl: 22:00 Europe/Madrid = 21:00Z en invierno y 20:00Z en verano, y `Europe/Nowhere` se rechaza. En jiff 1.x la conversión de hora local a instante es `TimeZone::to_zoned_datetime`, o `to_ambiguous_zoned_datetime(..).compatible()` para FR-LOCK-029. Sigue con la especificación técnica.
+
