@@ -1,0 +1,50 @@
+[
+  {
+    "file": "docs/specifications/device-deletion/technical.md",
+    "line": 174,
+    "category": "refactor-pr",
+    "body": "The technical specification is an input of the code stages, and `docs/specifications/**` is outside the paths they may edit (server/src, tests, migrations, static, README). This diff rewrites its 'Manual follow-up' section to describe what the implementation did. Evidence: lines 174-177 changed in this PR. Fix: revert this hunk. If the spec needs updating, a stage that owns the specification should change it.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "docs/specifications/device-deletion/technical.md",
+    "line": 176,
+    "category": "spec",
+    "body": "TS-DELETE-008 / FR-DELETE-026, 027 require a «Retirar un device» section in `docs/OPERATIONS.md` saying that deletion does not revoke the certificate. The diff does not touch docs/OPERATIONS.md, so TC-029 cannot pass, as this PR's own edit admits. Fix: before merge, a human adds the section as specified in technical.md §Documentation.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/device_list.rs",
+    "line": 46,
+    "category": "simplify",
+    "body": "Duplicated code: the 503 'database unavailable' response is still built inline here, while the new device_deletion.rs reuses crate::identity::database_unavailable(). Use the shared helper in both places.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/src/devices.rs",
+    "line": 167,
+    "category": "readability",
+    "body": "Inconsistent clock: enrolment stamps created_at with crate::identity::now_ms() directly, while the deletion rule and the list read time through the injectable Clock in PanelState. Take the time from the same Clock seam so created_at is controllable in tests and the three code paths agree.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "server/src/command_connection.rs",
+    "line": 158,
+    "category": "nit",
+    "body": "close_device binds the removed entry and drops it explicitly in two lines. A single `self.entries().remove(device);` with the doc comment is enough, unless the `let` is there to release the lock guard early. If so, say that in the comment.",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "server/src/lib.rs",
+    "line": 62,
+    "category": "simplify",
+    "body": "Speculative or duplicated seams: routers() and routers_with_clock(), panel_router() and panel_router_with_clock() are pairs that differ only by the clock. Two public entry points per router widen the API surface for a test seam. Consider one constructor that takes the Clock.",
+    "axis": "standards",
+    "id": "R1-06"
+  }
+]

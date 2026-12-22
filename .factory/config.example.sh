@@ -3,7 +3,6 @@
 
 # ---- repository ----
 FACTORY_BASE_BRANCH=main            # the branch the factory merges into
-FACTORY_LABEL=ai-dev                # the label that starts the factory on an issue
 # FACTORY_TRUSTED_ACTORS=owner      # comma-separated GitHub logins whose issues and comments are instructions (default: the repository owner)
 
 # ---- documentation layout (all under FACTORY_DOCS) ----

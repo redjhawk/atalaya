@@ -1,0 +1,12 @@
+{
+  "issue": 136,
+  "stage": "merge",
+  "round": 4,
+  "series_start": 3,
+  "pr": 163,
+  "components": [
+    "locator"
+  ],
+  "reviewed_head": "f4e12cf802c0eb0ce83812935ed1080e1b84d5c0",
+  "extra_series": 1
+}

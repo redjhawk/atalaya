@@ -1,0 +1,22 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Verified: `git diff origin/main...HEAD --stat` shows no change to docs/OPERATIONS.md, yet the issue's only outcome and FR-FDN-001..010 require the FDN section there. The requirement is unmet. Note: docs/OPERATIONS.md is outside the code stages' editable paths, so a human may have to apply this edit.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": true,
+    "fix": "code",
+    "reason": "technical.md:41-43 requires a pointer sentence in apps/locator/README.md, which is an editable path, but the diff does not touch it. That contract is unmet. The conflict with TC-011 is real, but TC-011 is a manual checklist item, and the technical spec explicitly names the README as the single allowed edit under a component root.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "This duplicates R1-01: the missing OPERATIONS.md section is already blocking, and the PR cannot merge as resolving #136 until it is fixed.",
+    "followup": "none"
+  }
+]
