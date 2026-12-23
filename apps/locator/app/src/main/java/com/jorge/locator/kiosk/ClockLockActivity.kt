@@ -73,6 +73,10 @@ class ClockLockActivity : Activity() {
         @Volatile
         private var shown: WeakReference<ClockLockActivity>? = null
 
+        /** The kiosk activity exists, resumed or not. */
+        val exists: Boolean
+            get() = shown?.get()?.isFinishing == false
+
         /** Ends the kiosk if it exists; a no-op otherwise. */
         fun finishIfShown() {
             Handler(Looper.getMainLooper()).post { shown?.get()?.finish() }

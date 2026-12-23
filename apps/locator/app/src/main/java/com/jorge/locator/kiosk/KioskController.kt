@@ -8,6 +8,9 @@ interface KioskSurface {
     /** The kiosk is the visible, resumed screen. */
     val isInFront: Boolean
 
+    /** The kiosk exists, even paused behind a call, an alarm or the lock screen. */
+    val exists: Boolean get() = isInFront
+
     /** False when Android refuses to show it. */
     fun show(): Boolean
 
@@ -62,7 +65,7 @@ class KioskController(
         var ok = true
         if (locked && !surface.isInFront) {
             ok = surface.show()
-        } else if (!locked && surface.isInFront) {
+        } else if (!locked && surface.exists) {
             surface.hide()
         }
         val next = nextChange(set, zone, now)

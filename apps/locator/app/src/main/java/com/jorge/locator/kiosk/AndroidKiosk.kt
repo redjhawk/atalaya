@@ -20,6 +20,9 @@ class AndroidKioskSurface(private val context: Context) : KioskSurface {
     override val isInFront: Boolean
         get() = ClockLockActivity.inFront
 
+    override val exists: Boolean
+        get() = ClockLockActivity.exists
+
     override fun show(): Boolean {
         if (!Settings.canDrawOverlays(context)) return false
         return try {
