@@ -10,8 +10,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:name=".LocatorApplication"
@@ -44,21 +42,6 @@
                 <action android:name="com.jorge.locator.action.PROVISION_API" />
                 <action android:name="com.jorge.locator.action.GENERATE_KEY" />
                 <action android:name="com.jorge.locator.action.IMPORT_CERTIFICATE" />
-            </intent-filter>
-        </receiver>
-        <activity
-            android:name=".kiosk.ClockLockActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleInstance"
-            android:taskAffinity="" />
-        <receiver
-            android:name=".kiosk.KioskReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.jorge.locator.action.KIOSK_CHANGE" />
-                <action android:name="android.intent.action.TIME_SET" />
-                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
     </application>

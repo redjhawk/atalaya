@@ -32,14 +32,25 @@ class KioskReapplyTest {
     }
 
     @Test
-    fun `TC-035 going normal with the kiosk not in front hides nothing`() {
+    fun `TC-035 going normal finishes a kiosk paused behind another screen`() {
         val rig = KioskRig(tmp.root, "2026-01-05T16:00")
         rig.controller.lock()
         rig.surface.leave()
 
         rig.controller.unlock()
 
-        assertEquals(false to 0, rig.visible to rig.surface.hides)
+        assertEquals(false to 1, rig.surface.exists to rig.surface.hides)
+    }
+
+    @Test
+    fun `TC-035 going normal with no kiosk shown hides nothing`() {
+        val rig = KioskRig(tmp.root, "2026-01-05T16:00")
+        rig.controller.lock()
+        rig.controller.unlock()
+
+        rig.controller.unlock()
+
+        assertEquals(false to 1, rig.surface.exists to rig.surface.hides)
     }
 
     @Test

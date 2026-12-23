@@ -8,14 +8,6 @@ import com.jorge.locator.commands.MainLooperScheduler
 import com.jorge.locator.enrolment.AndroidKeyStoreDeviceKey
 import com.jorge.locator.enrolment.Enrolment
 import com.jorge.locator.enrolment.mutualTlsHttp
-import com.jorge.locator.kiosk.AndroidChangeAlarm
-import com.jorge.locator.kiosk.AndroidKioskSurface
-import com.jorge.locator.kiosk.Kiosk
-import com.jorge.locator.kiosk.KioskController
-import com.jorge.locator.kiosk.LockSchedulesHttp
-import com.jorge.locator.kiosk.OrderStore
-import com.jorge.locator.kiosk.ScheduleStore
-import com.jorge.locator.kiosk.SystemZone
 import com.jorge.locator.location.WallClock
 import com.jorge.locator.queue.DeviceIdStore
 import com.jorge.locator.queue.OfflineQueue
@@ -26,7 +18,6 @@ import com.jorge.locator.service.deviceName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -39,10 +30,6 @@ class LocatorApplication : Application() {
     lateinit var enrolment: Enrolment
         private set
     lateinit var commands: CommandChannel
-        private set
-    lateinit var kioskController: KioskController
-        private set
-    lateinit var kiosk: Kiosk
         private set
     private lateinit var deviceIds: DeviceIdStore
 
@@ -81,22 +68,6 @@ class LocatorApplication : Application() {
             CommandHttp(http),
             DoneCommands(filesDir),
         )
-        kioskController = KioskController(
-            WallClock,
-            SystemZone,
-            ScheduleStore(filesDir),
-            OrderStore(filesDir),
-            AndroidKioskSurface(this),
-            AndroidChangeAlarm(this),
-        )
-        val schedules = LockSchedulesHttp(http)
-        kiosk = Kiosk(kioskController) {
-            withContext(Dispatchers.IO) {
-                val api = enrolment.sendingApi()
-                val id = deviceId()
-                if (api == null || id == null) null else schedules.fetch(api, id)
-            }
-        }
     }
 
     /** Enrolment changed (#28): send and connect now instead of waiting for the next trigger. */

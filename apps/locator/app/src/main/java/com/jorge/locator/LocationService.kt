@@ -35,7 +35,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Always-on location foreground service: a thin Android adapter over [LocationServiceCore]. */
@@ -81,16 +80,13 @@ class LocationService : Service() {
             onPoint = { sender.enqueue(it) },
         )
         // The command connection lives while the always-on service does.
-        val app = application as LocatorApplication
-        app.commands.apply {
+        (application as LocatorApplication).commands.apply {
             executor = CommandExecutor {
                 val request = withContext(Dispatchers.Main) { core.requestFix() }
                 request?.await()?.fix != null
             }
-            kiosk = app.kiosk
             start()
         }
-        scope.launch(Dispatchers.IO) { app.kiosk.onServiceStarted() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -107,7 +103,6 @@ class LocationService : Service() {
         (application as LocatorApplication).commands.apply {
             stop()
             executor = null
-            kiosk = null
         }
         battery.stop()
         scope.cancel()

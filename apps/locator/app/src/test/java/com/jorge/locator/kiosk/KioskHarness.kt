@@ -67,6 +67,11 @@ class FakeKioskSurface : KioskSurface {
     override var isInFront: Boolean = false
         private set
 
+    /** The activity exists; stays true while it is paused behind another screen after [leave]. */
+    @Volatile
+    override var exists: Boolean = false
+        private set
+
     @Volatile
     var allowShow: Boolean = true
 
@@ -87,14 +92,17 @@ class FakeKioskSurface : KioskSurface {
         if (!allowShow) return false
         shows++
         isInFront = true
+        exists = true
         return true
     }
 
     override fun hide() {
         hides++
         isInFront = false
+        exists = false
     }
 
+    /** Another screen comes over the kiosk: it is paused, no longer in front, but still exists. */
     fun leave() {
         isInFront = false
     }

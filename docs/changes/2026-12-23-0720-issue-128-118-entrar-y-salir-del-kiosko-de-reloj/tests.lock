@@ -4,9 +4,9 @@
 e276c1862cb96cd8d83afb1375908cd4c94454bb8ce561d134a4c6df8eb7089c  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskAlarmTest.kt
 1bec40da3645bfa05f92ffc43df809f2043eafc5221b1341f8d9b947609472e0  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskCommandTest.kt
 2f0d592336fb6060ebdeeaa05afbf3f679e0beb36f9eaa793e0cef1e38a103fe  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskDocsTest.kt
-da89db27b021075e7aa05db4c12678588426965e39ba7e59d990e13fd9ebe792  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskHarness.kt
+3e6f70826bdc85eafc58e500fe71f7d20798c1f56c1a4faedf8632b9dafe2118  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskHarness.kt
 768838726da80e9b8c58842138116df9c6f7a971caccb1bc6539ba062c9000ec  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskOrderTest.kt
-ec7dc74b7c96cf932eb69163d139801872f30c266383cb86c3ac63513ea3f7bf  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskReapplyTest.kt
+4cd31c1d84086d00086ea6f01136b490ac92192c563807c030193a819d635678  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskReapplyTest.kt
 6511b59b9d41955049613b593be26764f019a73c3132b02ca8c1597bb8db77ad  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskRestartTest.kt
 dcebb15be53e21bcd6e6eaad40cd9f9c35cd212ae3ea0d7113d7eea24ed8d086  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskScheduleTest.kt
 14039ed075e875091187e0cf1464aa2e0c01c7ac0cdca9d02d29d205079b89a2  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskSyncTest.kt
