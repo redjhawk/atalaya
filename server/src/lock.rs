@@ -620,6 +620,19 @@ struct LockState {
     origin: Option<String>,
     since: Option<i64>,
     desired: Desired,
+    last_command: Option<LastCommand>,
+}
+
+/// The last `LOCK`/`UNLOCK` of a device (#130).
+#[derive(Serialize)]
+struct LastCommand {
+    id: i64,
+    #[serde(rename = "type")]
+    kind: CommandType,
+    reason: Reason,
+    status: CommandStatus,
+    created_at: i64,
+    acked_at: Option<i64>,
 }
 
 /// The confirmed lock state and the desired state now. Read-only.
@@ -670,6 +683,37 @@ async fn read_state(
         origin,
         since,
         desired: control.at(&schedules, zone, now).desired,
+        last_command: load_last_command(&mut conn, device).await?,
+    }))
+}
+
+/// The newest `LOCK`/`UNLOCK` of the device, any reason and status.
+async fn load_last_command(
+    conn: &mut SqliteConnection,
+    device: &str,
+) -> Result<Option<LastCommand>, sqlx::Error> {
+    let row = sqlx::query(
+        "SELECT id, type, reason, status, created_at, acked_at FROM commands \
+         WHERE device_id = ? AND type IN ('LOCK', 'UNLOCK') \
+         ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(device)
+    .fetch_optional(conn)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let command = Command::from_row(&row)?;
+    let reason = command
+        .reason
+        .ok_or_else(|| fault("lock command reason", ""))?;
+    Ok(Some(LastCommand {
+        id: command.id,
+        kind: command.kind,
+        reason,
+        status: command.status,
+        created_at: command.created_at,
+        acked_at: row.try_get("acked_at")?,
     }))
 }
 
