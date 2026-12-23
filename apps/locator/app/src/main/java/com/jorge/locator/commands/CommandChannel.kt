@@ -180,6 +180,9 @@ class CommandChannel(
         try {
             val carried = when (command.type) {
                 REQUEST_LOCATION -> executor?.requestLocation() ?: false
+                LOCK -> kiosk?.lock() ?: false
+                UNLOCK -> kiosk?.unlock() ?: false
+                RELOAD_LOCK_SCHEDULES -> kiosk?.reloadSchedules() ?: false
                 else -> false
             }
             val status = if (carried) OK else ERROR

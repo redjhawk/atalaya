@@ -32,9 +32,10 @@ su -c am start-foreground-service -n com.jorge.locator/.LocationService
 su -c cat /data/data/com.jorge.locator/files/last.json
 ```
 
-The manifest declares exactly ten permissions: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`,
+The manifest declares exactly twelve permissions: `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`,
 `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION`, `INTERNET`, `ACCESS_NETWORK_STATE`,
-`RECEIVE_BOOT_COMPLETED`, `POST_NOTIFICATIONS` and `ACTIVITY_RECOGNITION`. Reports reach the server only once
+`RECEIVE_BOOT_COMPLETED`, `POST_NOTIFICATIONS`, `ACTIVITY_RECOGNITION`, `SCHEDULE_EXACT_ALARM` and
+`SYSTEM_ALERT_WINDOW` (the last two for the clock kiosk). Reports reach the server only once
 enrolment is complete (see "Sending").
 
 ## Continuous tracking
@@ -224,6 +225,43 @@ server sends each command as JSON (`{"id":7,"type":"REQUEST_LOCATION","status":"
 
 The status screen's «Conexión de comandos» row shows `conectada`, `conectando`, `desconectada, reconectando` or
 `sin alta`.
+
+## Clock kiosk
+
+Inside a lock schedule (#127) or after a `LOCK` command, the locator covers the screen with a full-screen clock kiosk
+(#128): the 24 h time, the date in Spanish and the battery level, with no button or control. Back does nothing; the
+kiosk does not appear in Recents. It never blocks the emergency call, alarms, calls or audio, does not keep the screen
+on, does not wake it, and does not touch the lock screen; when another screen comes over it, the next re-application
+(schedule change, command, time or zone change, service start) brings it back.
+
+- Schedules are fetched from `GET {device API}/lock-schedules/{device id}` when the service starts and on
+  `RELOAD_LOCK_SCHEDULES`, and stored in `files/lock-schedules.json`. They apply in the device time zone (ADR 0007)
+  without network: a failed fetch keeps the stored set. A different set from the server ends the order in force.
+- `LOCK` shows the kiosk and `UNLOCK` hides it, whatever the schedule; the order (in `files/lock-order.json`) rules
+  until the next schedule change, and survives restarts. The ack is `ok` once applied, `error` when Android refuses to
+  show the kiosk (no overlay permission). The `reason` field (`schedule`, `manual`) changes nothing.
+- An alarm at the next change (exact with `SCHEDULE_EXACT_ALARM`, inexact otherwise) applies the schedule even with no
+  service running. The time and zone broadcasts re-evaluate it.
+
+Deployment grants both permissions with root after install and updates (`appops`):
+
+```sh
+su -c appops set com.jorge.locator SCHEDULE_EXACT_ALARM allow
+su -c appops set com.jorge.locator SYSTEM_ALERT_WINDOW allow
+```
+
+Manual checklist for the kiosk (real enrolment, both permissions granted):
+
+1. Create a schedule from the panel starting in two minutes: the kiosk appears at its start and goes at its end.
+2. With the kiosk shown, press Back: nothing happens. Open Recents: the kiosk is not listed.
+3. With the kiosk shown, open the emergency call from the lock screen and dial: it works. An alarm rings and audio
+   plays over it; after the alarm, the kiosk comes back at the next re-application.
+4. Send `LOCK` and `UNLOCK` from the panel: the kiosk appears and goes within seconds; both commands are `ok`.
+5. Turn on airplane mode before a slot (without network): the kiosk still appears and goes on time.
+6. With the screen off when a slot starts, the screen stays off; unlocking shows the kiosk.
+7. Reboot inside a slot: after unlocking, the kiosk is shown without opening the app.
+8. In Doze, the change applies within the allowed delay; revoke `SCHEDULE_EXACT_ALARM` and it still applies, maybe later.
+9. Revoke `SYSTEM_ALERT_WINDOW` and send `LOCK`: the command is `error` and nothing is shown.
 
 ## Commands
 
