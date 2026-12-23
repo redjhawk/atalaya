@@ -1,0 +1,15 @@
+{"steps": [
+{"step": "Device sends contact photo with two contacts", "status": "pass", "observed": "POST /contacts/verify-phone/sync -> 200 {\"contacts\":2}"},
+{"step": "Device sends another photo with one contact", "status": "pass", "observed": "200 {\"contacts\":1}"},
+{"step": "Device sends a contact with number '600 000 000'", "status": "pass", "observed": "400 'invalid contacts'"},
+{"step": "Device queries its call policy (default)", "status": "pass", "observed": "200 {\"mode\":\"OFF\",\"allowed_numbers\":[],\"default_region\":\"ES\"}"},
+{"step": "Panel sets EXPLICIT_LIST with two numbers, region ES", "status": "pass", "observed": "PUT :8081/policies/verify-phone/call -> 200 echoing the same policy"},
+{"step": "Device queries commands: UPDATE_CALL_POLICY sent", "status": "pass", "observed": "200 {\"commands\":[{\"id\":1,\"type\":\"UPDATE_CALL_POLICY\",\"status\":\"sent\",...}]}"},
+{"step": "Device queries policy: step 2 policy, same order", "status": "pass", "observed": "EXPLICIT_LIST [+15555550101,+15555550102] ES"},
+{"step": "Device acks UPDATE_CALL_POLICY ok", "status": "pass", "observed": "200 command id 1 status ok"},
+{"step": "Panel resends identical policy", "status": "pass", "observed": "200 with the policy"},
+{"step": "Device queries commands: no new UPDATE_CALL_POLICY", "status": "pass", "observed": "200 {\"commands\":[]}"},
+{"step": "Panel sets ALL_CONTACTS, no numbers, ES", "status": "pass", "observed": "200 echoing the policy"},
+{"step": "Device sees new UPDATE_CALL_POLICY with different id, and policy ALL_CONTACTS", "status": "pass", "observed": "command id 2 status sent; policy {\"mode\":\"ALL_CONTACTS\",\"allowed_numbers\":[],\"default_region\":\"ES\"}"}
+],
+"findings": []}

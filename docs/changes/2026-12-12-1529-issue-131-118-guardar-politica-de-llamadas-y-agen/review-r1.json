@@ -1,0 +1,26 @@
+[
+  {
+    "file": "server/src/call_policy.rs",
+    "line": 24,
+    "category": "simplify",
+    "body": "Duplicated code: each Mode variant name appears three times (serde rename, as_str, ALL-based parse). Use #[serde(rename_all = \"SCREAMING_SNAKE_CASE\")] and derive Deserialize, or keep as_str/parse and drop the per-variant serde renames, so the wire strings live in one place.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/call_policy.rs",
+    "line": 19,
+    "category": "readability",
+    "body": "call_policy imports BODY_LIMIT and is_e164 from contact_sync, which couples two unrelated feature modules (shotgun surgery risk if contact_sync changes). Move the shared validation and body limit to a neutral module (e.g. a small validation module) used by both.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/commands.rs",
+    "line": 38,
+    "category": "nit",
+    "body": "CommandType::parse repeats the wire strings already declared in the serde renames; the same duplication as Mode. Consider one source for the names.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

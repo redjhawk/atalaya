@@ -209,6 +209,25 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **historial del modo**: registro en el panel de cada activación (quién, cuándo, cuánto duró y qué
   se capturó), del que se seleccionan capturas para descargarlas en un fichero (p. ej. para una denuncia).
 
+## Políticas de uso
+- **número E.164** (*E.164 number*): `+` y de 2 a 15 dígitos, el primero distinto de `0`, sin espacios ni signos
+  (p. ej. `+15555550101`). Evitar *teléfono normalizado*, *MSISDN*.
+- **foto de la agenda** (*contact snapshot*): la lista de contactos del device (solo nombre y número E.164 de cada
+  uno) que el server guarda; cada envío la reemplaza entera. Evitar *copia de la agenda*, *backup de contactos*,
+  *libreta*.
+- **política de llamadas** (*call policy*): qué números puede llamar o le pueden llamar un device; tiene un modo,
+  unos números permitidos y una región por defecto. La fija la persona del panel; la aplica el device. Evitar
+  *bloqueo de llamadas*, *filtro*, *lista blanca*.
+- **modo** (de la política de llamadas): `OFF` (sin restricción), `ALL_CONTACTS` (solo la foto de la agenda) o
+  `EXPLICIT_LIST` (solo los números permitidos). No es el modo antirrobo ni el rastreo reducido.
+- **números permitidos** (*allowed numbers*, campo `allowed_numbers`): lista de números E.164 de la política de
+  llamadas que cuenta en el modo `EXPLICIT_LIST`. Evitar *lista blanca*, *whitelist*.
+- **región por defecto** (*default region*, campo `default_region`): código de país de dos letras (por defecto `ES`)
+  con el que el device normaliza a E.164 los números sin prefijo. Evitar *país*, *locale*.
+- **política por defecto**: la de un device sin política guardada: `OFF`, sin números permitidos, región `ES`.
+- **`UPDATE_CALL_POLICY`**: comando que avisa al device de que su política de llamadas cambió; no lleva la
+  política, el device la consulta. Evitar *push de política*.
+
 ## Factoría
 - **task**: tipo reutilizable de trabajo de la factoría (p. ej. revisión o implementación).
 - **trigger**: evento que inicia un run.

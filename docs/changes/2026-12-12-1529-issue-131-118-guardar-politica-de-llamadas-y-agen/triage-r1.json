@@ -1,0 +1,23 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Confirmed: Mode wire names appear in serde renames and in as_str (call_policy.rs:25-48). Behaviour is correct; it is duplication only.",
+    "followup": "note",
+    "todo": "**Problem:** `Mode` wire strings are written twice (serde renames and `as_str`) in `server/src/call_policy.rs:25-48`.\n\n**Suggested work:** use `#[serde(rename_all = \"SCREAMING_SNAKE_CASE\")]` or serialize through `as_str`, so names live in one place."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Confirmed import of BODY_LIMIT and is_e164 from contact_sync (call_policy.rs:19). Works correctly; a structural coupling, not a bug.",
+    "followup": "note",
+    "todo": "**Problem:** `server/src/call_policy.rs:19` imports `BODY_LIMIT` and `is_e164` from `contact_sync`, coupling two feature modules.\n\n**Suggested work:** move shared phone validation and body limit to a neutral module used by both."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Nit about pre-existing-style duplication in CommandType::parse; no behavioural effect.",
+    "followup": "note",
+    "todo": "**Problem:** `CommandType::parse` in `server/src/commands.rs:38` repeats the wire names of its serde renames.\n\n**Suggested work:** keep one source for the names, as for `Mode`."
+  }
+]
