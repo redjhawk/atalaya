@@ -1,0 +1,6 @@
+[
+  {"id": "R1-01", "blocking": true, "fix": "code", "reason": "Confirmed: call_policy.js:59-66 pushes a contact's number on checkbox change without the MAX_NUMBERS check that addNumber (line 161) has, so FR-CALLPANEL-028 is unmet when adding via a contact.", "followup": "none"},
+  {"id": "R1-02", "blocking": false, "reason": "The device-exists query is repeated across several modules, most predating this PR; a refactor across modules is outside this change.", "followup": "note", "todo": "Extract a shared `device_exists` helper for `SELECT 1 FROM devices WHERE id = ?` (server/src/call_policy_panel.rs:71, call_policy.rs:161 and :215, commands.rs:206, locations.rs:86, lock.rs:119) and reuse it."},
+  {"id": "R1-03", "blocking": false, "reason": "Style preference; the explicit match is correct and readable.", "followup": "none"},
+  {"id": "R1-04", "blocking": false, "reason": "Cosmetic comment wrapping; fmt and clippy pass.", "followup": "none"}
+]
