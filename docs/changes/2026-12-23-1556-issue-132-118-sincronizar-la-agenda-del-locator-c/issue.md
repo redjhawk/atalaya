@@ -22,3 +22,7 @@ El locator envía nombres y números de la agenda al server cuando cambia y de f
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-23T21:31:20Z
+
+`libphonenumber` 9.0.46 (`com.googlecode.libphonenumber:libphonenumber`, la de Google, que funciona en los tests de JVM sin `Context`) ya está en `main` (PR #210): `libs.libphonenumber` en el catálogo y `implementation` en `app/build.gradle.kts`. Puedes seguir.
+
