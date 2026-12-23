@@ -73,9 +73,22 @@ pub fn lock_state(state: &str, origin: Option<&str>, since: Option<i64>, desired
     serde_json::json!({ "state": state, "origin": origin, "since": since, "desired": desired })
 }
 
-/// The empty lock state of a device that never confirmed anything.
+/// The whole lock state body of a device that has no lock command (#130
+/// added `last_command`, `null` here).
 pub fn empty_state() -> Value {
-    lock_state("NORMAL", None, None, "NORMAL")
+    let mut body = lock_state("NORMAL", None, None, "NORMAL");
+    body["last_command"] = Value::Null;
+    body
+}
+
+/// The four FR-LOCK-055 fields of a lock state body, without the
+/// `last_command` that #130 added.
+pub fn core_fields(body: &Value) -> Value {
+    let mut body = body.clone();
+    if let Some(object) = body.as_object_mut() {
+        object.remove("last_command");
+    }
+    body
 }
 
 // ---------------------------------------------------------------------------

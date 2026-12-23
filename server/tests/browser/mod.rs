@@ -424,6 +424,30 @@ pub enum Rule {
     Fail,
     /// Answered by the browser with this status and an empty body.
     Status(u16),
+    /// Answered by the browser with this status and this JSON body.
+    Json(u16, &'static str),
+}
+
+/// Standard base64 of `bytes`, for the bodies the browser answers itself.
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in bytes.chunks(3) {
+        let b = [
+            chunk[0],
+            chunk.get(1).copied().unwrap_or(0),
+            chunk.get(2).copied().unwrap_or(0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for (i, shift) in [18, 12, 6, 0].into_iter().enumerate() {
+            if i <= chunk.len() {
+                out.push(ALPHABET[((n >> shift) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
 }
 
 /// A request the page made.
@@ -514,6 +538,9 @@ pub struct Browser {
     pub rule: Rule,
     /// Rules for other path prefixes of the panel, checked before `rule`.
     routes: Vec<(String, Rule)>,
+    /// Rules for exact panel paths (query included), checked before
+    /// `routes`.
+    exact: Vec<(String, Rule)>,
     /// The init script of the frozen clock, when one is installed.
     clock_script: Option<String>,
     pub seen: Vec<Seen>,
@@ -615,6 +642,13 @@ impl Browser {
     pub fn route(&mut self, prefix: &str, rule: Rule) {
         self.routes.retain(|(known, _)| known != prefix);
         self.routes.push((prefix.to_string(), rule));
+    }
+
+    /// Applies `rule` to the panel requests whose path (query included) is
+    /// exactly `path`, before any prefix rule.
+    pub fn route_exact(&mut self, path: &str, rule: Rule) {
+        self.exact.retain(|(known, _)| known != path);
+        self.exact.push((path.to_string(), rule));
     }
 
     /// The number of requests the page made to the panel whose path starts
@@ -788,6 +822,7 @@ impl Browser {
             panel_host: format!("127.0.0.1:{panel_port}"),
             rule: Rule::Continue,
             routes: Vec::new(),
+            exact: Vec::new(),
             clock_script: None,
             seen: Vec::new(),
             held: Vec::new(),
@@ -941,9 +976,14 @@ impl Browser {
         });
         let (host, path) = host_and_path(&url);
         let routed = self
-            .routes
+            .exact
             .iter()
-            .find(|(prefix, _)| path.starts_with(prefix.as_str()))
+            .find(|(exact, _)| path == exact.as_str())
+            .or_else(|| {
+                self.routes
+                    .iter()
+                    .find(|(prefix, _)| path.starts_with(prefix.as_str()))
+            })
             .map(|(_, rule)| *rule);
         let rule = if host != self.panel_host {
             None
@@ -975,6 +1015,18 @@ impl Browser {
                 );
             }
             Some(Rule::Status(code)) => self.fulfil(&request_id, code),
+            Some(Rule::Json(code, body)) => {
+                self.post(
+                    "Fetch.fulfillRequest",
+                    json!({
+                        "requestId": request_id, "responseCode": code,
+                        "responseHeaders": [
+                            {"name": "content-type", "value": "application/json"},
+                        ],
+                        "body": base64(body.as_bytes()),
+                    }),
+                );
+            }
         }
     }
 

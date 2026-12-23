@@ -620,6 +620,20 @@ struct LockState {
     origin: Option<String>,
     since: Option<i64>,
     desired: Desired,
+    last_command: Option<LastCommand>,
+}
+
+/// The last `LOCK`/`UNLOCK` of a device (#130).
+#[derive(Serialize)]
+#[allow(dead_code)] // Stub: built by the implementation of #130.
+struct LastCommand {
+    id: i64,
+    #[serde(rename = "type")]
+    kind: CommandType,
+    reason: Reason,
+    status: CommandStatus,
+    created_at: i64,
+    acked_at: Option<i64>,
 }
 
 /// The confirmed lock state and the desired state now. Read-only.
@@ -670,6 +684,8 @@ async fn read_state(
         origin,
         since,
         desired: control.at(&schedules, zone, now).desired,
+        // Not implemented yet (#130).
+        last_command: None,
     }))
 }
 
