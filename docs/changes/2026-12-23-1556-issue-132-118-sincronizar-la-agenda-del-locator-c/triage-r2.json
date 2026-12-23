@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": false,
+    "reason": "Confirmed at ContactSync.kt:88: a failed run that settles while a debounce is pending returns before doubling backoffMs. Retries still happen (retryPending is set); only backoff growth pauses during agenda-change bursts, which are user-driven and rare. No functional or spec impact.",
+    "followup": "note",
+    "todo": "In `apps/locator/app/src/main/java/com/jorge/locator/contacts/ContactSync.kt:85-100` (`settle`), a FAILED outcome with `debouncePending` skips the `backoffMs` doubling. Either double `backoffMs` before the early return or add a comment stating it is intended."
+  }
+]
