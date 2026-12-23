@@ -16,3 +16,12 @@ El operador edita las franjas semanales en el panel, fuerza LOCK/UNLOCK y ve el 
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-23T13:44:20Z
+
+Respuestas: se aceptan las cuatro propuestas.
+
+1. **a)** Una página propia por device («Bloqueo»), enlazada desde el mapa y desde el listado de devices, con enlace de vuelta al mapa.
+2. **a)** El último `LOCK`/`UNLOCK` del device con su tipo, `reason`, estado (`pending`, `sent`, `ok`, `error`), hora de creación y, si tiene ack, hora y resultado del ack. El server empieza a guardar la hora del ack y lo añade a `lock-state` en un campo nuevo (`last_command`).
+3. **b)** Tres valores: «aplicada» si el estado coincide con el deseado; «pendiente» si no coinciden y hay un `LOCK`/`UNLOCK` en `pending` o `sent`; «no aplicada (el device respondió con error)» si no coinciden y el último `LOCK`/`UNLOCK` tiene ack `error`.
+4. **b)** Se vuelve a pedir cada 10 s mientras la pestaña está visible.
+

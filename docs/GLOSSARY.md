@@ -183,6 +183,12 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   server; las aplica sin red en la hora local del device (ADR 0007). Evitar *caché de franjas*.
 - **orden en vigor** (en el locator): el último `LOCK`/`UNLOCK` recibido, sea cual sea su `reason`, que manda sobre las
   franjas guardadas hasta el siguiente cambio de franja local o hasta que cambian las franjas. Evitar *override*.
+- **último comando de bloqueo** (*last lock command*, campo `last_command`): el `LOCK`/`UNLOCK` más reciente de un
+  device (por `created_at` y `id`), con su estado y, si tiene ack, `acked_at`. Evitar *último ack*, *último comando* a
+  secas.
+- **estado de la política** (*policy status*): en la página «Bloqueo», «aplicada» si el estado de bloqueo es el
+  deseado, «no aplicada» si no lo es y el último comando de bloqueo tiene ack `error`, «pendiente» en otro caso. Evitar
+  *sincronizado*, *en curso*.
 - **anular** (un comando): quitar un `LOCK`/`UNLOCK` en `pending` al crearse uno del tipo contrario; deja de existir y
   no se entrega nunca. Evitar *cancelar*, *sustituir*.
 - **fix nuevo**: en el mapa, un fix que el server recibe después de pulsar «Actualizar ahora».
