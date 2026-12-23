@@ -12,6 +12,11 @@ import com.jorge.locator.commands.CommandHttp
 import com.jorge.locator.commands.DoneCommands
 import com.jorge.locator.commands.CommandChannel
 import com.jorge.locator.commands.MainLooperScheduler
+import com.jorge.locator.contacts.AndroidContactSource
+import com.jorge.locator.contacts.ContactSync
+import com.jorge.locator.contacts.ContactsHttp
+import com.jorge.locator.contacts.ContactsNetwork
+import com.jorge.locator.contacts.SyncStore
 import com.jorge.locator.enrolment.AndroidKeyStoreDeviceKey
 import com.jorge.locator.enrolment.Enrolment
 import com.jorge.locator.enrolment.mutualTlsHttp
@@ -30,6 +35,7 @@ import com.jorge.locator.queue.QueueSender
 import com.jorge.locator.queue.TelemetryClient
 import com.jorge.locator.service.AndroidConnectivity
 import com.jorge.locator.service.deviceName
+import com.jorge.locator.status.AndroidPermissionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -54,6 +60,8 @@ class LocatorApplication : Application() {
     lateinit var callScreener: CallScreener
         private set
     lateinit var callPolicies: CallPolicies
+        private set
+    lateinit var contactSync: ContactSync
         private set
     private lateinit var deviceIds: DeviceIdStore
 
@@ -82,6 +90,29 @@ class LocatorApplication : Application() {
             scope,
         )
         sender.start()
+        val contactsHttp = ContactsHttp(http)
+        val contactsNetwork = object : ContactsNetwork {
+            override suspend fun region(): String? = withContext(Dispatchers.IO) {
+                val api = enrolment.sendingApi()
+                val id = deviceId()
+                if (api == null || id == null) null else contactsHttp.fetchRegion(api, id)
+            }
+
+            override suspend fun send(body: String): Boolean = withContext(Dispatchers.IO) {
+                val api = enrolment.sendingApi()
+                val id = deviceId()
+                api != null && id != null && contactsHttp.send(api, id, body)
+            }
+        }
+        contactSync = ContactSync(
+            WallClock,
+            AndroidPermissionState(this),
+            AndroidContactSource(this),
+            contactsNetwork,
+            SyncStore(filesDir),
+            scope,
+        )
+        connectivity.onAvailable { contactSync.networkAvailable() }
         commands = CommandChannel(
             http.newBuilder().pingInterval(25, TimeUnit.SECONDS).build(),
             enrolment::sendingApi,

@@ -186,6 +186,31 @@ class ManifestTest {
     }
 
     @Test
+    fun `TC-043 contact sync declares READ_CONTACTS and no call log or contact writing permission`() {
+        val declared = declaredPermissions(mergedXml())
+        val absent = listOf("android.permission.READ_CALL_LOG", "android.permission.WRITE_CONTACTS")
+
+        assertEquals(
+            listOf(true, true, emptyList<String>()),
+            listOf(
+                "android.permission.READ_CONTACTS" in declared,
+                checkManifest(fixture()).isEmpty(),
+                absent.filter { it in declared },
+            ),
+        )
+    }
+
+    @Test
+    fun `TC-044 the guard rejects a permission outside the list naming it`() {
+        val extras = listOf("READ_CALL_LOG", "WRITE_CONTACTS", "READ_SMS")
+
+        assertEquals(
+            List(3) { true },
+            extras.map { name -> checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.$name")).any { name in it } },
+        )
+    }
+
+    @Test
     fun `TC-160 fixtures with an extra look-alike or missing activity recognition are rejected naming it`() {
         val violations = listOf(
             checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.CAMERA")),

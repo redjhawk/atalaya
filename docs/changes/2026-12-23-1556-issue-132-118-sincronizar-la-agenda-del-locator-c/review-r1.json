@@ -1,0 +1,34 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/contacts/ContactSync.kt",
+    "line": 78,
+    "category": "bug",
+    "body": "FR-LOCCONTACTS-011/014: 'Tras un cambio en la agenda ... el locator hace una sincronización cuando han pasado 10 s sin otro cambio' and 'un motivo que llega con una en curso da una sincronización más cuando esta termina'. When agendaChanged() arrives while a sync is running (e.g. after source.read() already happened), arm(DEBOUNCE_MS) installs the debounce timer, but when the run ends settle() calls arm(DAY_MS) / arm(backoffMs), which cancels that debounce timer. The change is then lost until the 24 h sync (or the retry), so the server keeps a stale photo. Fix: in settle(), do not replace a pending debounce timer (e.g. track a `changePending` flag set by agendaChanged and keep/arm the debounce instead of the periodic wake-up), or make agendaChanged while running set `again = true` after the debounce. Add a test: change during an in-flight send (slow MockWebServer response) must produce a second send ~10 s later.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/contacts/SyncStore.kt",
+    "line": 58,
+    "category": "simplify",
+    "body": "Duplicated knowledge: the default region \"ES\" is defined here (DEFAULT_REGION) and again as FALLBACK_REGION in PhoneNumbers.kt. Keep one public constant (e.g. in PhoneNumbers.kt) and use it in both places.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/LocatorApplication.kt",
+    "line": 95,
+    "category": "readability",
+    "body": "The anonymous ContactsNetwork repeats the `enrolment.sendingApi()` / `deviceId()` null-check in both methods. Extract a small private helper (e.g. `inline fun <T> withTarget(block: (HttpUrl, String) -> T): T?`) or move the adapter into the contacts package as a named class so onCreate stays short.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/contacts/ContactsHttp.kt",
+    "line": 18,
+    "category": "nit",
+    "body": "The same URL construction (`api.newBuilder().addPathSegment(..)...build()`) appears twice. A tiny private `url(api, vararg segments)` helper removes the repetition.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]

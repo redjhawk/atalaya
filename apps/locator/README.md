@@ -309,6 +309,41 @@ Manual checklist on the reference device (Android 14), with fake test numbers su
 6. In `EXPLICIT_LIST`, place an outgoing call to a contact that is not in `EXPLICIT_LIST`: note whether it is cut
    (Android may not screen calls to contacts; report the result to the owner).
 
+## Contact sync
+
+The locator sends the agenda to the server (`POST {api}/contacts/{device id}/sync`) as a whole snapshot.
+It sends name and number only: no email, notes, photo or address is read. A contact with several numbers gives one entry per number;
+a contact without a name is named by its number; names are cut to 100 characters; repeated entries are sent once; at
+most 5000 entries are sent, ordered by name and number. An empty agenda sends an empty list.
+
+Numbers are normalised to E.164 with libphonenumber. National numbers are read in the default region of the
+call policy (`GET {api}/policies/{device id}/call`, `default_region`), asked before every sync and kept in
+`contact-sync.json`; until one is obtained the region is `ES`. Numbers that cannot be normalised are skipped.
+
+Triggers:
+
+- service start (also after a reboot or process death);
+- an agenda change, sent 10 s after the last change of a burst;
+- 24 hours after the last accepted sync, without changes.
+
+Only a `200` answer is accepted. A failure (no network, timeout, not enrolled, any other answer) is retried after
+30 s, doubling up to 30 min; the network coming back sends a pending retry at once, and an agenda change replaces it.
+Every attempt reads the agenda again. `contact-sync.json` holds only the region and the next periodic time.
+
+Without `READ_CONTACTS` nothing is read or sent and nothing is retried; the next trigger checks again. The app never
+asks the person; the operator grants it with root:
+
+```sh
+adb shell su -c pm grant com.jorge.locator android.permission.READ_CONTACTS
+```
+
+Manual checklist on the reference device (Android 14), with fake numbers such as `+34600000001`:
+
+1. A contact with two numbers is sent as two entries with the same name.
+2. A deleted contact disappears from the next sync, 10 s after the change.
+3. A change without network is sent as soon as the network returns.
+4. After the `pm grant` above, the next service start sends the agenda; after a reboot it is sent again.
+
 ## Commands
 
 From the repository root (no device or emulator needed):

@@ -1,0 +1,6 @@
+[
+  {"id": "R1-01", "blocking": true, "fix": "code", "reason": "Verified: agendaChanged() during a run arms the 10 s debounce (ContactSync.kt:46), but settle() then calls arm(DAY_MS/backoff/due) at lines 80-88, and arm() cancels the pending timer, so the change is lost until the next periodic or retry wake-up, violating FR-LOCCONTACTS-011/014.", "followup": "none"},
+  {"id": "R1-02", "blocking": false, "reason": "Real duplication of the default region constant in SyncStore.kt and PhoneNumbers.kt; harmless today but they could drift.", "followup": "note", "todo": "Duplicated default region `\"ES\"`: `DEFAULT_REGION` in `apps/locator/app/src/main/java/com/jorge/locator/contacts/SyncStore.kt:58` and `FALLBACK_REGION` in `PhoneNumbers.kt`. Keep one constant and reuse it."},
+  {"id": "R1-03", "blocking": false, "reason": "Readability only; the repeated null-check in the anonymous ContactsNetwork in LocatorApplication.kt is correct.", "followup": "note", "todo": "Move the anonymous `ContactsNetwork` in `apps/locator/app/src/main/java/com/jorge/locator/LocatorApplication.kt:95` into a named class in the contacts package, or extract a helper for the repeated `sendingApi()`/`deviceId()` null-check."},
+  {"id": "R1-04", "blocking": false, "reason": "Minor nit; two URL builds in ContactsHttp.kt are correct.", "followup": "none"}
+]
