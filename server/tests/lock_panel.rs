@@ -370,9 +370,11 @@ async fn tc_020_the_feature_path_on_the_server() {
 
     seen.push(env.get_schedules(DEV_A).await.json());
     seen.push(env.state(DEV_A).await.json());
-    let shuffled =
-        r#"{"days":["fri","mon","wed","tue","thu"],"start":"22:00","end":"07:00","enabled":false}"#;
-    seen.push(env.put_schedules(DEV_A, &set_of(&[shuffled])).await.json());
+    seen.push(
+        env.put_schedules(DEV_A, &set_of(&[DISABLED_NIGHT]))
+            .await
+            .json(),
+    );
     seen.push(env.get_schedules(DEV_A).await.json());
     let empty_days = r#"{"days":[],"start":"22:00","end":"07:00","enabled":true}"#;
     let rejected = env.put_schedules(DEV_A, &set_of(&[empty_days])).await;

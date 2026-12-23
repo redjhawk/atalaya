@@ -458,13 +458,8 @@ Lock state (`state`, `origin`, `since`): what the device confirmed. Only an `ok`
 server time of the ack when `state` changed. A late ack of a command older than the one that last set the state
 changes nothing. Before any such ack the state is `NORMAL`, `null`, `null`.
 
-Last command (`last_command`, #130, always present): the newest `LOCK`/`UNLOCK` of the device by `created_at` (then
-`id`), any `reason` and `status`, or `null` when there is none. Its fields are `id`, `type`, `reason`, `status`,
-`created_at` and `acked_at`: the server time of the ack that moved it to `ok` or `error`. `acked_at` is `null` for a
-`pending` or `sent` command and for commands acked before this change; a repeated or rejected ack keeps it.
-
 ```
-GET /policies/dev-a/lock-state -> 200 {"state":"LOCKED","origin":"SCHEDULE","since":1700000000000,"desired":"LOCKED","last_command":{"id":9,"type":"LOCK","reason":"schedule","status":"ok","created_at":1699999990000,"acked_at":1700000000000}}
+GET /policies/dev-a/lock-state -> 200 {"state":"LOCKED","origin":"SCHEDULE","since":1700000000000,"desired":"LOCKED"}
 ```
 
 | Status | Meaning |
@@ -475,20 +470,6 @@ GET /policies/dev-a/lock-state -> 200 {"state":"LOCKED","origin":"SCHEDULE","sin
 | `401` | `GET /lock-schedules/{device}`: identity failure, as on telemetry. Body `unauthorized`. |
 | `404` | Panel route for a device that does not exist (before the body is checked). Body `device not found`. |
 | `503` | The database fails; nothing is half written. Body `database unavailable`. |
-
-## Lock page: GET /lock/{device}
-
-Panel listener only (port 8081, #130); it does not exist on the device API. Open
-`http://127.0.0.1:8081/lock/phone-1`. Each device of the list and the map page link to it; it links back to the map.
-The page shows the device's lock schedules (days, `HH:MM – HH:MM`, «(día siguiente)» when the slot crosses midnight,
-enabled or not) and an editor to add, change and remove them; nothing is sent until «Guardar franjas», which replaces
-the whole set with `PUT /policies/{device}/lock-schedules` and shows the server's text when it is rejected.
-«Bloquear ahora» and «Desbloquear ahora» send the manual order and say whether it reached the device or stays pending.
-The page shows the confirmed state, its origin and time, the desired state, whether the policy is applied, pending or
-not applied (error ack), and the last lock command with its ack time. While the tab is visible it reads
-`GET /policies/{device}/lock-state` again every 10 s (at once when the tab is shown again); it never reloads the
-schedules or touches the editor. An unknown device shows only that it does not exist. The page, `lock.js` and
-`lock.css` are compiled into the binary.
 
 ## Map page: GET /map/{device}
 
@@ -522,7 +503,7 @@ Migrations in `migrations/`, applied on startup and by every subcommand:
 - `commands`: `id`, `device_id`, `type`, `status` (`pending`, `sent`, `ok` or `error`), `created_at` (server clock). Indexed by `(device_id, status)`.
 - `contacts`: `device_id`, `position` (order as sent, from 0), `name`, `number` (E.164). The contact photo.
 - `call_policies`: `device_id` (primary key), `mode`, `allowed_numbers` (JSON array, order kept), `default_region`.
-- `commands`: `id`, `device_id`, `type`, `reason` (`schedule` or `manual`, `LOCK`/`UNLOCK` only), `status` (`pending`, `sent`, `ok` or `error`), `created_at` (server clock), `acked_at` (server clock of the ack to `ok` or `error`, `NULL` before it and for rows acked before migration `20261223100000_command_acked_at`). Indexed by `(device_id, status)`.
+- `commands`: `id`, `device_id`, `type`, `reason` (`schedule` or `manual`, `LOCK`/`UNLOCK` only), `status` (`pending`, `sent`, `ok` or `error`), `created_at` (server clock). Indexed by `(device_id, status)`.
 - `lock_schedules`: `device_id`, `position`, `days`, `start`, `end`, `enabled`.
 - `lock_state`: per device, the confirmed `state`, `origin`, `since` and the command that set them.
 - `lock_control`: per device, the manual order in force and the last desired state.

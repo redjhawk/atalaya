@@ -41,11 +41,6 @@
     link.className = 'name';
     link.textContent = device.name;
     li.append(link);
-    const lock = document.createElement('a');
-    lock.href = '/lock/' + encodeURIComponent(device.id);
-    lock.className = 'lock';
-    lock.textContent = 'Bloqueo';
-    li.append(' ', lock);
     const id = document.createElement('span');
     id.className = 'id';
     id.textContent = device.id;

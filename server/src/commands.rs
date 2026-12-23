@@ -378,9 +378,8 @@ pub(crate) async fn apply_ack(
     if command.status != CommandStatus::Sent {
         return Ok(AckOutcome::Conflict);
     }
-    sqlx::query("UPDATE commands SET status = ?, acked_at = ? WHERE id = ?")
+    sqlx::query("UPDATE commands SET status = ? WHERE id = ?")
         .bind(target.as_str())
-        .bind(now)
         .bind(command.id)
         .execute(&mut *tx)
         .await?;
