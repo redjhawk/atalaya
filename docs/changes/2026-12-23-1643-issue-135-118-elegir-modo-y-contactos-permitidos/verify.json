@@ -1,0 +1,19 @@
+{"steps": [
+{"step": "Antes: consultar la política de llamadas del device de prueba en el panel", "status": "pass", "observed": "GET :8081/policies/verify-phone/call -> 200 {\"mode\":\"OFF\",\"allowed_numbers\":[],\"default_region\":\"ES\"}"},
+{"step": "Antes: consultar el estado de aplicación", "status": "pass", "observed": "GET :8081/policies/verify-phone/call-state -> 200 {\"state\":\"NONE\",\"last_ack\":null}"},
+{"step": "Antes: consultar la foto de la agenda en el panel", "status": "pass", "observed": "GET :8081/contacts/verify-phone -> 200 {\"synced_at\":null,\"contacts\":[]}"},
+{"step": "Antes: abrir la página de la política de llamadas", "status": "pass", "observed": "GET :8081/call-policy/verify-phone -> 200 text/html; charset=utf-8"},
+{"step": "El device envía la foto de la agenda con Ana Ejemplo y Luis Ejemplo", "status": "pass", "observed": "POST :8080/contacts/verify-phone/sync with fingerprint -> 200 {\"contacts\":2}"},
+{"step": "La persona del panel consulta la foto de la agenda", "status": "pass", "observed": "200, synced_at 1798048402447, contacts Ana Ejemplo +15555550101 then Luis Ejemplo +15555550102"},
+{"step": "Guardar la política EXPLICIT_LIST con +15555550101 y +15555550199, región ES", "status": "pass", "observed": "PUT :8081/policies/verify-phone/call -> 200 echoing the same policy"},
+{"step": "Consultar la política en el panel", "status": "pass", "observed": "Same policy, numbers in the same order"},
+{"step": "Consultar el estado de aplicación tras guardar", "status": "pass", "observed": "{\"state\":\"PENDING\",\"last_ack\":null}"},
+{"step": "El device consulta sus comandos", "status": "pass", "observed": "{\"commands\":[{\"id\":1,\"type\":\"UPDATE_CALL_POLICY\",\"status\":\"sent\",...}]}"},
+{"step": "Consultar el estado tras la entrega", "status": "pass", "observed": "Still {\"state\":\"PENDING\",\"last_ack\":null}"},
+{"step": "El device confirma con ack ok", "status": "pass", "observed": "POST :8080/commands/verify-phone/ack {id:1,status:ok} -> 200, command status ok"},
+{"step": "Consultar el estado tras el ack", "status": "pass", "observed": "{\"state\":\"APPLIED\",\"last_ack\":{\"status\":\"ok\",\"at\":1798048417129}}"},
+{"step": "Consultar otra vez la foto de la agenda", "status": "pass", "observed": "Same two contacts and same synced_at 1798048402447"},
+{"step": "Guardar la política en modo ALL_CONTACTS con los mismos números y región", "status": "pass", "observed": "200 {\"mode\":\"ALL_CONTACTS\",...}"},
+{"step": "Consultar el estado tras el segundo guardado", "status": "pass", "observed": "{\"state\":\"PENDING\",\"last_ack\":{\"status\":\"ok\",\"at\":1798048417129}} — same ack time as before"}
+],
+"findings": []}
