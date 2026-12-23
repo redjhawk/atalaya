@@ -1,0 +1,50 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "followup": "issue",
+    "reason": "The code follows the technical specification (technical.md 'Emergency return window', Limitation): without READ_PHONE_STATE (forbidden by FR-CALLSCREEN-024) the real end is unobservable, so the window opens at dial time; this is a documented limitation flagged for human review, not a deviation of the implementation.",
+    "consequence": "After an outgoing emergency call longer than 5 minutes, a callback from emergency services is rejected by the locator when the restriction is active (only the platform's own emergency-callback handling protects it).",
+    "kind": "bug",
+    "title": "Emergency return window starts at dial time, not at call end",
+    "todo": "**Problem:** `CallScreener.decide()` (`apps/locator/app/src/main/java/com/jorge/locator/calls/CallScreener.kt:58`) opens the 5-minute return window when the outgoing emergency call is screened, so calls longer than 5 minutes leave no window after hang-up (FR-CALLSCREEN-011).\n\n**Suggested work:** owner decides between a permission-free platform signal for call end (if one exists), a longer window from dial time, or amending FR-CALLSCREEN-011; add a test for an emergency call longer than 5 minutes."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "followup": "issue",
+    "reason": "The region table is the design chosen in technical.md (line 257: replacing it with a phone-number library needs a human-added dependency); the reviewer is right that the server accepts any ISO region, but the implementation matches its technical spec.",
+    "consequence": "With a policy whose default_region is outside ES/FR/PT/GB/US/CA, or with valid national numbers of non-standard length (e.g. some GB numbers), every national number has no normalized form and all such calls are blocked while the restriction is active, including allowed contacts.",
+    "kind": "bug",
+    "title": "Number normalization covers only six regions and one national length each",
+    "todo": "**Problem:** `NUMBERING` in `apps/locator/app/src/main/java/com/jorge/locator/calls/PhoneNumbers.kt:6` knows only six regions with a fixed national length.\n\n**Suggested work:** add a phone-number library (human adds the `libs.versions.toml` entry) or restrict accepted regions on the server and document it; add tests for an unsupported region and variable-length national numbers."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "followup": "note",
+    "reason": "Correct: `emergencyCallStarted()` is only called from tests, but it is part of the interface fixed in technical.md (line 107) and harmless.",
+    "todo": "`CallScreener.emergencyCallStarted()` (`CallScreener.kt:87`) and the `emergencyActive` flag are never used in production; wire them or remove them when the return-window issue is resolved."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "followup": "note",
+    "reason": "Naming concern only; the behaviour is documented in technical.md (Limitation) and the name comes from that spec.",
+    "todo": "Rename `emergencyCallEnded()` call site in `decide()` (`CallScreener.kt:58`) or add a comment pointing to the limitation, since the window opens at screening time."
+  },
+  {
+    "id": "R1-05",
+    "blocking": false,
+    "followup": "note",
+    "reason": "Style nit about member ordering and a forwarding property; no behavioural impact.",
+    "todo": "Move `roleHeld` (`CallScreener.kt:96`) next to the other public members, or pass `CallRole` directly where it is used."
+  },
+  {
+    "id": "R1-06",
+    "blocking": false,
+    "followup": "note",
+    "reason": "Style nit: fully qualified CancellationException instead of an import; no behavioural impact.",
+    "todo": "Import `kotlinx.coroutines.CancellationException` in `CallPolicies.kt:28` instead of the inline qualified name."
+  }
+]
