@@ -23,6 +23,8 @@ val ALLOWED_PERMISSIONS = listOf(
     "RECEIVE_BOOT_COMPLETED",
     "POST_NOTIFICATIONS",
     "ACTIVITY_RECOGNITION",
+    "SCHEDULE_EXACT_ALARM",
+    "SYSTEM_ALERT_WINDOW",
 ).map { "android.permission.$it" }
 
 val FORBIDDEN_PERMISSIONS = listOf(
@@ -101,12 +103,12 @@ class ManifestTest {
     }
 
     @Test
-    fun `TC-089 merged manifest declares exactly the ten allowed permissions`() {
+    fun `TC-089 merged manifest declares exactly the allowed permissions`() {
         assertEquals(ALLOWED_PERMISSIONS.toSet(), declaredPermissions(mergedXml()))
     }
 
     @Test
-    fun `TC-242 reading the battery adds no permission to the ten allowed`() {
+    fun `TC-242 reading the battery adds no permission to the allowed ones`() {
         val declared = declaredPermissions(mergedXml())
 
         assertEquals(
@@ -116,7 +118,7 @@ class ManifestTest {
     }
 
     @Test
-    fun `TC-159 merged manifest declares the ten permissions including activity recognition`() {
+    fun `TC-159 merged manifest declares the permissions including activity recognition`() {
         val expected = listOf(
             "ACCESS_FINE_LOCATION",
             "ACCESS_COARSE_LOCATION",
@@ -128,6 +130,8 @@ class ManifestTest {
             "RECEIVE_BOOT_COMPLETED",
             "POST_NOTIFICATIONS",
             "ACTIVITY_RECOGNITION",
+            "SCHEDULE_EXACT_ALARM",
+            "SYSTEM_ALERT_WINDOW",
         ).map { "android.permission.$it" }.toSet()
 
         assertEquals(expected, declaredPermissions(mergedXml()))
@@ -155,7 +159,7 @@ class ManifestTest {
     }
 
     @Test
-    fun `TC-161 fixture with exactly the ten allowed permissions is accepted`() {
+    fun `TC-161 fixture with exactly the allowed permissions is accepted`() {
         assertEquals(emptyList<String>(), checkManifest(fixture()))
     }
 
@@ -212,5 +216,67 @@ class ManifestTest {
         }
 
         assertEquals(listOf(true, true), listOf(serviceHasLocation, bootReceiver))
+    }
+
+    @Test
+    fun `TC-030 merged manifest adds exactly the exact alarm and overlay permissions`() {
+        val previous = ALLOWED_PERMISSIONS.toSet() -
+            setOf("android.permission.SCHEDULE_EXACT_ALARM", "android.permission.SYSTEM_ALERT_WINDOW")
+
+        assertEquals(
+            setOf("android.permission.SCHEDULE_EXACT_ALARM", "android.permission.SYSTEM_ALERT_WINDOW"),
+            declaredPermissions(mergedXml()) - previous,
+        )
+    }
+
+    @Test
+    fun `TC-030 fixtures with another extra permission or without one of the two are rejected naming it`() {
+        val violations = listOf(
+            checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.CAMERA")),
+            checkManifest(fixture(ALLOWED_PERMISSIONS - "android.permission.SCHEDULE_EXACT_ALARM")),
+            checkManifest(fixture(ALLOWED_PERMISSIONS - "android.permission.SYSTEM_ALERT_WINDOW")),
+        )
+        val named = listOf(
+            "CAMERA",
+            "missing android.permission.SCHEDULE_EXACT_ALARM",
+            "missing android.permission.SYSTEM_ALERT_WINDOW",
+        )
+
+        assertEquals(
+            listOf(emptyList<String>(), List(3) { true }),
+            listOf(
+                checkManifest(fixture()),
+                violations.zip(named).map { (found, name) -> found.isNotEmpty() && found.any { name in it } },
+            ),
+        )
+    }
+
+    @Test
+    fun `TC-031 the clock kiosk is a single, hidden from recents, not exported activity`() {
+        val activity = parse(mergedXml()).elements("activity")
+            .firstOrNull { it.androidAttr("name").endsWith(".kiosk.ClockLockActivity") }
+        val attributes = activity?.let {
+            listOf(it.androidAttr("launchMode"), it.androidAttr("excludeFromRecents"), it.androidAttr("exported"))
+        }
+
+        assertEquals(listOf("singleInstance", "true", "false"), attributes)
+    }
+
+    @Test
+    fun `TC-031 the kiosk receiver takes the change alarm and the time and zone broadcasts, not exported`() {
+        val receiver = parse(mergedXml()).elements("receiver")
+            .firstOrNull { it.androidAttr("name").endsWith(".kiosk.KioskReceiver") }
+        val seen = receiver?.let { r ->
+            r.androidAttr("exported") to r.elements("action").map { it.androidAttr("name") }.toSet()
+        }
+
+        assertEquals(
+            "false" to setOf(
+                "com.jorge.locator.action.KIOSK_CHANGE",
+                "android.intent.action.TIME_SET",
+                "android.intent.action.TIMEZONE_CHANGED",
+            ),
+            seen,
+        )
     }
 }
