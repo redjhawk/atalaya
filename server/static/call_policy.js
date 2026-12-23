@@ -38,6 +38,7 @@
   };
 
   const setMessage = text => { byId('message').textContent = text; };
+  const maxMessage = () => 'Se alcanzó el máximo de ' + MAX_NUMBERS + ' números permitidos.';
 
   const selectedMode = () => {
     const checked = document.querySelector('input[name=mode]:checked');
@@ -58,7 +59,14 @@
       box.checked = allowed.includes(contact.number);
       box.addEventListener('change', () => {
         if (box.checked) {
-          if (!allowed.includes(contact.number)) allowed.push(contact.number);
+          if (!allowed.includes(contact.number)) {
+            if (allowed.length >= MAX_NUMBERS) {
+              box.checked = false;
+              setMessage(maxMessage());
+              return;
+            }
+            allowed.push(contact.number);
+          }
         } else {
           allowed = allowed.filter(n => n !== contact.number);
         }
@@ -159,7 +167,7 @@
       return;
     }
     if (allowed.length >= MAX_NUMBERS) {
-      setMessage('Se alcanzó el máximo de ' + MAX_NUMBERS + ' números permitidos.');
+      setMessage(maxMessage());
       return;
     }
     allowed.push(number);
