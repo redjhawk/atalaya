@@ -7,5 +7,6 @@
   "components": [
     "locator",
     "agent"
-  ]
+  ],
+  "contract": "docs/specifications/agent-kiosk-hardening/contract.md"
 }
