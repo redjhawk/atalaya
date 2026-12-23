@@ -23,10 +23,12 @@ After each boot, a watchdog runs a cycle every 5 minutes. Each cycle:
    of its APK (#94), so it can put the locator back if it is removed.
 3. If the locator was installed or updated since the last cycle, or one of its permissions is not granted, it grants
    its permissions again.
-4. If the locator is not running, it starts the location service idle, as after a boot.
+4. Every cycle, if the locator does not hold the call-screening role (`android.app.role.CALL_SCREENING`), it gives
+   it back (#134), whether it was never assigned, lost after an update or removed in Settings.
+5. If the locator is not running, it starts the location service idle, as after a boot.
 
-A quiet cycle (installed, everything granted and running) runs `pm path`, `dumpsys package` and `pidof`, and writes
-nothing and copies nothing.
+A quiet cycle (installed, everything granted, role held and running) runs `pm path`, `dumpsys package`,
+`cmd role get-role-holders` and `pidof`, and writes nothing and copies nothing.
 
 ## Contract with the locator
 
@@ -35,6 +37,7 @@ nothing and copies nothing.
 | Package | `com.jorge.locator` (`LOCATOR_PACKAGE` in `agent.conf`) |
 | Permissions it grants | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `POST_NOTIFICATIONS`, `ACTIVITY_RECOGNITION` (#82): only those the installed locator declares |
 | How it starts the service | `am start-foreground-service -n com.jorge.locator/.LocationService -a com.jorge.locator.action.BOOT`: idle, with no fix (ADR 0005) |
+| Call-screening role | Every cycle, including a quiet cycle, it reads the holder with `cmd role get-role-holders --user 0 android.app.role.CALL_SCREENING`; if the locator is not the holder, `cmd role add-role-holder` gives it the role and logs `call screening role assigned`. A failure logs `call screening role failed` once per APK path and is retried every cycle (#134). No other role or package is touched. `READ_CONTACTS` is still granted by hand |
 | How it reinstalls it | `pm install`/`pm install-multiple -r` from the local copy, when the locator is gone (#94) |
 | What it reads | `pm path`, and from `dumpsys package com.jorge.locator` the permissions the locator declares and which are granted; nothing in the locator's storage |
 | What it writes | Its own log, `/data/adb/atalaya/agent.log` (64 KiB, one rotated file): times and events, with no location, ids or keys. A local copy of the locator's APK under `/data/adb/atalaya/apk/` (#94) |
@@ -133,4 +136,7 @@ adb shell "su -c 'ATALAYA_DIR=/data/local/tmp/atalaya-agent-state; export ATALAY
 4. Revoke background location in Android settings: within one cycle it is granted again (`dumpsys package`). With a
    locator that declares it (#83), the same for physical activity (`ACTIVITY_RECOGNITION`).
 5. Reinstall the locator with `adb install -r`: the next cycle logs "permissions applied".
-6. `agent.log` contains no coordinates, device id, fingerprint or address.
+6. Remove the locator as call-screening app in Settings: within one cycle the log shows
+   "call screening role assigned" and `cmd role get-role-holders --user 0 android.app.role.CALL_SCREENING` prints the locator.
+7. After a reboot, the call-screening role is still held by the locator (same `cmd role get-role-holders` check).
+8. `agent.log` contains no coordinates, device id, fingerprint or address.
