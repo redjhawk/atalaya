@@ -273,8 +273,11 @@ phone app. The policy has three modes:
 - `EXPLICIT_LIST`: only the numbers of the policy's allowed list; the contacts are not read.
 
 Numbers are compared in E.164. A national number is read with the policy's default region: `600 00 00 01` is
-`+34600000001` with `ES` and `+33600000001` with `FR`. Numbers with `+` or `00` need no region. A number that cannot
-be normalized, and a hidden caller, are blocked in both restricted modes. A blocked outgoing call is cut before it is
+`+34600000001` with `ES` and `+33600000001` with `FR`. Numbers are read by the numbering plan of any region (for
+example `03-1234-5678` with `JP`); the trunk `0` is optional. Numbers with `+` or `00` need no region. A number not
+valid in the region (an impossible length, or any national number with an unknown region such as `ZZ`) is blocked
+while the restriction is active. A number that cannot be normalized, and a hidden caller, are blocked in both
+restricted modes. A blocked outgoing call is cut before it is
 placed; a blocked incoming call is rejected silently, with no ring and no notification from the locator.
 
 Emergency numbers (as the SIM and country define them) are always placed, in every mode. For 5 minutes after an
