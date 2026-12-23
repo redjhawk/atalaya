@@ -1,0 +1,13 @@
+2b4c9e1545827d0395f792f69e777b3e5014298bf827ddbd4e0eccac81fbc54c  apps/locator/app/src/test/java/com/jorge/locator/ManifestTest.kt
+063d23b37db1b430a3fd6c0ea5a9fd76b80adc3bc7ed0fd256e2ae05f4fdb0f5  apps/locator/app/src/test/java/com/jorge/locator/calls/CallScreeningManifestTest.kt
+9bd13d111c1b2737d8a89295211281ca25590f7c9204bf1162c02e610377ad43  apps/locator/app/src/test/java/com/jorge/locator/calls/CallsCoexistenceTest.kt
+8b4bc7be31d1004dea53abede3862e3ccc550dd53b13ad6a3ab411dfe809676b  apps/locator/app/src/test/java/com/jorge/locator/calls/CallsDocsTest.kt
+d29f5e7c9928096c54c388301b527075056dbd337f0013bbb442abe732dcf313  apps/locator/app/src/test/java/com/jorge/locator/calls/CallsHarness.kt
+e43a0145fca9445808e7722d0e90cb6603a00ed310de1a8052ff5ba348b8823e  apps/locator/app/src/test/java/com/jorge/locator/calls/CallsPrivacyTest.kt
+3c3d3db05812ed429c7e96c3cdf328752747382a6a4b92ac7bb9e1940133d66c  apps/locator/app/src/test/java/com/jorge/locator/calls/ContactsDecisionTest.kt
+d64dbc6a760a900e51c6c3b38f1ad2a8757d52de201e46e0bf1fcdd2a8c0b415  apps/locator/app/src/test/java/com/jorge/locator/calls/DecisionModesTest.kt
+b0b2f9cdc8df9c4af8ac2445aea7cd15af47f51fda04d5de58446d48f10f7d0f  apps/locator/app/src/test/java/com/jorge/locator/calls/EmergencyTest.kt
+6c597b51b9d98988eb6de006d76ae3eba1774799d346b95ccee1e8b44512cc75  apps/locator/app/src/test/java/com/jorge/locator/calls/PolicyCommandTest.kt
+b67b06d23d7982b16bbe61775072d1112698410aa38f6ddafb2ab649d5f58ea3  apps/locator/app/src/test/java/com/jorge/locator/calls/PolicySyncTest.kt
+2ef29e6796d1b597eb7dd2a04a83472606348d0e492e8501af813081bd62af33  apps/locator/app/src/test/java/com/jorge/locator/calls/RegionTest.kt
+5274b8393ce84aeeeae048057bcc1c978349aff9722d4eb2189938d836651bea  apps/locator/app/src/test/java/com/jorge/locator/calls/RoleTest.kt

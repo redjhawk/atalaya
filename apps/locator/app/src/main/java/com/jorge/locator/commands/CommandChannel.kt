@@ -36,6 +36,11 @@ interface KioskCommandHandler {
     suspend fun reloadSchedules(): Boolean
 }
 
+/** Runs `UPDATE_CALL_POLICY`; `true` when carried out. */
+interface CallPolicyCommandHandler {
+    suspend fun updatePolicy(): Boolean
+}
+
 fun interface Cancellable {
     fun cancel()
 }
@@ -83,6 +88,9 @@ class CommandChannel(
 
     @Volatile
     var kiosk: KioskCommandHandler? = null
+
+    @Volatile
+    var calls: CallPolicyCommandHandler? = null
 
     private var running = false
     private var socket: WebSocket? = null
@@ -244,6 +252,7 @@ class CommandChannel(
         const val LOCK = "LOCK"
         const val UNLOCK = "UNLOCK"
         const val RELOAD_LOCK_SCHEDULES = "RELOAD_LOCK_SCHEDULES"
+        const val UPDATE_CALL_POLICY = "UPDATE_CALL_POLICY"
         const val OK = "ok"
         const val ERROR = "error"
         private const val NORMAL_CLOSURE = 1000
