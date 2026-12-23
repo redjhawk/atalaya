@@ -1,0 +1,10 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/kiosk/KioskController.kt",
+    "line": 44,
+    "category": "readability",
+    "body": "The top-level factory `kioskController(...)` has the same name as the `kioskController` property it is assigned to in LocatorApplication (`kioskController = kioskController(...)`). Name the factory differently (e.g. `createKioskController`) or give the constructor a default `KioskStateStore`. The one-line body is also over 120 characters, so wrap it.",
+    "axis": "standards",
+    "id": "R1-01"
+  }
+]

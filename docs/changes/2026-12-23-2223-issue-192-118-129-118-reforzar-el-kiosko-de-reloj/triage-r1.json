@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Naming/readability only: the factory shadowing the property name compiles and behaves correctly; the long line is a style matter the lint gate already checks.",
+    "followup": "note",
+    "todo": "**Problem:** top-level factory `kioskController(...)` shares its name with the `kioskController` property in `LocatorApplication`, and its one-line body exceeds 120 characters.\n\n**Suggested work:** rename to `createKioskController` (or give the constructor a default `KioskStateStore`) and wrap the body.\n\n**Where:** `apps/locator/app/src/main/java/com/jorge/locator/kiosk/KioskController.kt:44`."
+  }
+]

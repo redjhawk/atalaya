@@ -53,6 +53,17 @@
             android:exported="false"
             android:launchMode="singleInstance"
             android:taskAffinity="" />
+        <activity-alias
+            android:name=".kiosk.KioskHome"
+            android:enabled="true"
+            android:exported="true"
+            android:targetActivity=".kiosk.ClockLockActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
         <receiver
             android:name=".kiosk.KioskReceiver"
             android:exported="false">
