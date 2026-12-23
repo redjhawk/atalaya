@@ -10,3 +10,7 @@ Part of #133. From review finding R1-02 on #195 (`docs/changes/2026-12-23-1606-i
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-23T21:24:36Z
+
+#133 ya está en `main` (PR #195 mergeado). Puedes seguir.
+
