@@ -33,6 +33,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.play.services.location)
+    implementation(libs.libphonenumber)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
