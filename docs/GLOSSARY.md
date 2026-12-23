@@ -160,6 +160,24 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **conexión de comandos** (*command connection*): WebSocket que el device abre en `/ws/{device}` del
   device API; por él recibe sus comandos y puede enviar acks. Un device conectado es uno con esta
   conexión abierta. Evitar *socket*, *canal push*, *sesión*.
+- **franja de bloqueo** (*lock schedule*, `LockSchedule`): periodo semanal (días en que empieza, inicio, fin,
+  habilitada) en que el device debe estar bloqueado; puede cruzar la medianoche. Las de un device se sustituyen en
+  bloque. Evitar *horario*, *regla*, *ventana*.
+- **estado de bloqueo** (*lock state*, `LockState`): `NORMAL` o `LOCKED` de un device según el último ack `ok` de un
+  `LOCK`/`UNLOCK`, con su origen (`SCHEDULE` o `MANUAL`) y desde cuándo. Es lo confirmado por el device, no lo que el
+  server querría. Evitar *estado deseado* para esto, *modo bloqueo*.
+- **bloqueo manual** (*manual lock*): `LOCK`/`UNLOCK` con `reason: manual`, pedido por la persona del panel; su
+  **orden manual** queda **en vigor** y manda sobre las franjas hasta el siguiente cambio de franja o `PUT` de franjas.
+  Evitar *bloqueo forzado*, *override*.
+- **estado deseado** (*desired lock state*, campo `desired`): `NORMAL` o `LOCKED` que el server quiere ahora para un
+  device: el de la orden manual en vigor o, si no la hay, `LOCKED` si una franja habilitada cubre el instante. El server
+  crea un `LOCK`/`UNLOCK` cuando cambia. No es el estado de bloqueo. Evitar *estado objetivo*, *target*.
+- **cambio de franja** (*schedule boundary*): instante en que empieza o acaba una franja habilitada de un device.
+  Evitar *transición*, *borde*, *cambio de horario* (eso es el horario de verano).
+- **zona de las franjas** (*lock time zone*, `ATALAYA_TIMEZONE`): zona horaria IANA del server, igual para todos los
+  devices (`Europe/Madrid` por defecto), en la que se leen `start` y `end`. Evitar *zona del device*.
+- **anular** (un comando): quitar un `LOCK`/`UNLOCK` en `pending` al crearse uno del tipo contrario; deja de existir y
+  no se entrega nunca. Evitar *cancelar*, *sustituir*.
 - **fix nuevo**: en el mapa, un fix que el server recibe después de pulsar «Actualizar ahora».
   Evitar *último fix*.
 

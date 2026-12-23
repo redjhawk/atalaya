@@ -120,6 +120,23 @@ Política de llamadas (`docs/specifications/call-policy/functional.md`, `FR-CALL
 
 FR-CALLPOLICY-018 (documentación en `server/README.md`) no tiene comportamiento visible para el usuario y no
 pertenece a ningún caso de uso.
+## lock-schedules
+
+Franjas de bloqueo y estado de bloqueo (`docs/specifications/lock-schedules/functional.md`, `FR-LOCK`, #127).
+
+- [UC-LOCK-001](lock-schedules/UC-LOCK-001-consultar-y-sustituir-las-franjas.md): consultar y sustituir las franjas de un device en el panel.
+- [UC-LOCK-002](lock-schedules/UC-LOCK-002-rechazar-un-conjunto-de-franjas-invalido.md): rechazar un conjunto de franjas inválido sin cambiar nada.
+- [UC-LOCK-003](lock-schedules/UC-LOCK-003-obtener-las-franjas-desde-el-device.md): el device obtiene sus franjas por el device API.
+- [UC-LOCK-004](lock-schedules/UC-LOCK-004-pedir-un-bloqueo-manual.md): pedir un `LOCK` o `UNLOCK` manual desde el panel.
+- [UC-LOCK-005](lock-schedules/UC-LOCK-005-crear-los-comandos-en-cada-cambio-de-franja.md): el server crea los comandos en cada cambio de franja.
+- [UC-LOCK-006](lock-schedules/UC-LOCK-006-aplicar-franjas-nuevas-y-avisar-al-device.md): aplicar al momento las franjas nuevas y avisar al device.
+- [UC-LOCK-007](lock-schedules/UC-LOCK-007-confirmar-un-bloqueo-con-el-ack.md): el ack `ok` del device cambia el estado de bloqueo.
+- [UC-LOCK-008](lock-schedules/UC-LOCK-008-consultar-el-estado-de-bloqueo.md): consultar el estado de bloqueo y el estado deseado.
+- [UC-LOCK-009](lock-schedules/UC-LOCK-009-fijar-la-zona-de-las-franjas.md): el operador fija la zona de las franjas con `ATALAYA_TIMEZONE`.
+- [UC-LOCK-010](lock-schedules/UC-LOCK-010-reiniciar-el-server-con-franjas.md): reiniciar el server con franjas y órdenes manuales.
+- [UC-LOCK-011](lock-schedules/UC-LOCK-011-suprimir-un-device-con-franjas.md): suprimir un device con sus datos de bloqueo.
+
+FR-LOCK-025 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso de uso.
 
 ## refresh-button
 

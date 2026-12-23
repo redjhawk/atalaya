@@ -17,12 +17,15 @@ pub(crate) const INACTIVITY_LIMIT_MS: i64 = 7 * 86_400_000;
 
 /// The rows of every table that references `devices`, deleted before the
 /// device row. A new table that references `devices` belongs here.
-const CHILD_DELETES: [&str; 5] = [
+const CHILD_DELETES: [&str; 8] = [
     "DELETE FROM contacts WHERE device_id = ?",
     "DELETE FROM call_policies WHERE device_id = ?",
     "DELETE FROM fixes WHERE device_id = ?",
     "DELETE FROM samples WHERE device_id = ?",
     "DELETE FROM commands WHERE device_id = ?",
+    "DELETE FROM lock_schedules WHERE device_id = ?",
+    "DELETE FROM lock_state WHERE device_id = ?",
+    "DELETE FROM lock_control WHERE device_id = ?",
 ];
 
 /// Deletable when `reference` (last contact, else creation) is strictly more

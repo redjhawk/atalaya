@@ -36,10 +36,10 @@ fn report(error: &dyn std::error::Error) {
 }
 
 async fn device(command: DeviceCommand) -> Result<(), Box<dyn std::error::Error>> {
-    // Device commands never purge, so the retention is neither read nor
-    // validated.
+    // Device commands never purge nor read schedules, so the retention and
+    // the zone are neither read nor validated.
     let config = Config::from_lookup(|name| {
-        (name != config::RETENTION_HOURS)
+        (name != config::RETENTION_HOURS && name != config::TIMEZONE)
             .then(|| std::env::var(name).ok())
             .flatten()
     })?;

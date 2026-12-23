@@ -12,6 +12,7 @@ use axum::response::{IntoResponse, Response};
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::command_connection::Connections;
+use crate::retention::Clock;
 
 /// State of the device router.
 #[derive(Clone)]
@@ -21,6 +22,8 @@ pub struct DeviceState {
     pub fingerprint_header: HeaderName,
     /// The open command connections, shared with the panel.
     pub connections: Connections,
+    /// The server's "now" for acks.
+    pub clock: Clock,
 }
 
 impl FromRef<DeviceState> for SqlitePool {

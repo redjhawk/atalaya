@@ -1,0 +1,4 @@
+[
+  {"id": "R1-01", "blocking": false, "reason": "Overflow of a usize enumerate index from a bounded schedule list into i64 is impossible in practice; the fallback never runs, so no duplicate positions can occur.", "followup": "note", "todo": "`server/src/lock.rs:172`: replace `i64::try_from(position).unwrap_or(i64::MAX)` with an `expect` stating the schedule count is bounded, so an impossible case is not silently masked."},
+  {"id": "R1-02", "blocking": false, "reason": "`Desired::of` is private and only called with LOCK/UNLOCK kinds; no current path feeds other kinds, so it is a readability point, not a bug.", "followup": "note", "todo": "`server/src/lock.rs:101`: match `Lock`/`Unlock` explicitly (or return `Option<Self>`) in `Desired::of` so the precondition is visible."}
+]

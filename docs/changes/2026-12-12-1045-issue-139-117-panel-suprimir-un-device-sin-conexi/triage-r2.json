@@ -1,0 +1,8 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": false,
+    "reason": "`git diff main...HEAD --stat` shows no change to apps/locator/README.md or docs/OPERATIONS.md: the FDN sentence at README line 157 already exists on main and is not part of this pull request.",
+    "followup": "none"
+  }
+]

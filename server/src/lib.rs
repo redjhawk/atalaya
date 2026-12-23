@@ -11,6 +11,8 @@ pub mod device_list;
 pub mod devices;
 pub mod identity;
 pub mod locations;
+pub mod lock;
+mod lock_schedule;
 mod panel_assets;
 pub mod retention;
 pub mod status;
@@ -34,6 +36,7 @@ use tokio::sync::watch;
 pub use command_connection::{Connections, KeepAlive};
 pub use config::{Config, ConfigError};
 use identity::DeviceState;
+pub use lock_schedule::Zone;
 use retention::Clock;
 
 /// Both routers of one server, sharing one registry of command connections.
@@ -48,8 +51,10 @@ pub struct Routers {
 pub struct PanelState {
     pub pool: SqlitePool,
     pub connections: Connections,
-    /// The panel's "now", for the deletion rule.
+    /// The panel's "now", for the deletion rule and the lock orders.
     pub clock: Clock,
+    /// The zone in which lock schedules are read.
+    pub zone: Zone,
 }
 
 impl FromRef<PanelState> for SqlitePool {
@@ -61,14 +66,23 @@ impl FromRef<PanelState> for SqlitePool {
 /// The device API and the panel of one server. A refresh on the panel
 /// reaches the command connections opened on this device API only.
 pub fn routers(pool: SqlitePool, fingerprint_header: HeaderName, keep_alive: KeepAlive) -> Routers {
-    routers_with_clock(pool, fingerprint_header, keep_alive, Clock::system())
+    routers_with(
+        pool,
+        fingerprint_header,
+        keep_alive,
+        Clock::system(),
+        Zone::default_madrid(),
+    )
 }
 
-fn routers_with_clock(
+/// `routers` with a controlled "now" and the zone of the lock schedules;
+/// the seam of the tests.
+pub fn routers_with(
     pool: SqlitePool,
     fingerprint_header: HeaderName,
     keep_alive: KeepAlive,
     clock: Clock,
+    zone: Zone,
 ) -> Routers {
     let connections = Connections::new(keep_alive);
     Routers {
@@ -76,11 +90,13 @@ fn routers_with_clock(
             pool: pool.clone(),
             fingerprint_header,
             connections: connections.clone(),
+            clock: clock.clone(),
         }),
         panel: panel_routes(PanelState {
             pool,
             connections: connections.clone(),
             clock,
+            zone,
         }),
         connections,
     }
@@ -95,6 +111,7 @@ fn device_routes(state: DeviceState) -> Router {
         .route("/ws/{device}", get(command_connection::open))
         .route("/contacts/{device}/sync", post(contact_sync::sync))
         .route("/policies/{device}/call", get(call_policy::query))
+        .route("/lock-schedules/{device}", get(lock::device_schedules))
         .with_state(state)
 }
 
@@ -108,6 +125,13 @@ fn panel_routes(state: PanelState) -> Router {
         .route("/locations/{device}/latest", get(locations::latest))
         .route("/locations/{device}/stops", get(locations::stops))
         .route("/locations/{device}/refresh", post(commands::refresh))
+        .route(
+            "/policies/{device}/lock-schedules",
+            get(lock::get_schedules).put(lock::put_schedules),
+        )
+        .route("/policies/{device}/lock", post(lock::lock))
+        .route("/policies/{device}/unlock", post(lock::unlock))
+        .route("/policies/{device}/lock-state", get(lock::get_state))
         .route("/map/{device}", get(panel_assets::map_page))
         .route("/policies/{device}/call", put(call_policy::change))
         .route("/status/{device}", get(status::show))
@@ -156,6 +180,7 @@ pub fn panel_router_with_clock(pool: SqlitePool, clock: Clock) -> Router {
         pool,
         connections: Connections::new(KeepAlive::default()),
         clock,
+        zone: Zone::default_madrid(),
     })
 }
 
@@ -194,6 +219,7 @@ pub struct Server {
     pool: SqlitePool,
     fingerprint_header: HeaderName,
     retention: Duration,
+    zone: Zone,
     clock: Clock,
     purges: watch::Sender<u64>,
 }
@@ -212,12 +238,14 @@ impl Server {
             pool,
             fingerprint_header: config.fingerprint_header.clone(),
             retention: config.retention,
+            zone: config.timezone.clone(),
             clock: Clock::system(),
             purges: watch::channel(0).0,
         })
     }
 
-    /// Replaces the time source of the purge; used by tests.
+    /// Replaces the time source of the purge, the lock schedules and the
+    /// handlers; used by tests.
     pub fn with_clock(mut self, clock: Clock) -> Self {
         self.clock = clock;
         self
@@ -251,11 +279,12 @@ impl Server {
             device,
             panel,
             connections,
-        } = routers_with_clock(
+        } = routers_with(
             self.pool.clone(),
             self.fingerprint_header,
             KeepAlive::default(),
             self.clock.clone(),
+            self.zone.clone(),
         );
         let (stop, stopped) = watch::channel(());
         let closer = connections.clone();
@@ -270,6 +299,16 @@ impl Server {
         // the backlog.
         let started = self.clock.now_ms();
         purge_once(&self.pool, started, self.retention, &self.purges).await;
+        // Slot changes missed while stopped, also before accepting.
+        lock::tick(&self.pool, &self.clock, &self.zone, &connections).await;
+        let ticking = tokio::spawn(lock::tick_periodically(
+            self.pool.clone(),
+            self.clock.clone(),
+            self.zone,
+            connections.clone(),
+            started,
+            stopped.clone(),
+        ));
         let purging = tokio::spawn(purge_periodically(
             self.pool.clone(),
             self.clock,
@@ -284,6 +323,7 @@ impl Server {
         let result = tokio::try_join!(device, panel).map(|_| ());
         connections.close_all().await;
         let _ = purging.await;
+        let _ = ticking.await;
         self.pool.close().await;
         result
     }

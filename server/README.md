@@ -334,8 +334,9 @@ no required header and no fingerprint: body and headers are ignored.
 
 A device is deletable when more than 7 days have passed since its last contact, or, when it never had one, since
 its enrolment (`devices.created_at`, server clock). Exactly 7 days is not enough. The check and the deletion run in
-one write transaction: the device's rows in `contacts`, `call_policies`, `fixes`, `samples` and `commands` (acks included) and then its `devices`
-row are deleted, all or nothing; nothing is kept. After the commit its open command connection is closed. The
+one write transaction: the device's rows in `contacts`, `call_policies`, `fixes`, `samples`, `commands` (acks
+included), `lock_schedules`, `lock_state` and `lock_control` and then its `devices` row are deleted, all or nothing;
+nothing is kept. After the commit its open command connection is closed. The
 certificate is not revoked at the edge: see «Retirar un device» in `docs/OPERATIONS.md`. The same id can be enrolled
 again with `device add`.
 
@@ -402,6 +403,74 @@ PUT /policies/dev-a/call
 | `404` | No such device. Body `device not found`. |
 | `503` | The database fails; neither policy nor command is written. Body `database unavailable`. |
 
+## Lock schedules, manual locks and lock state
+
+Routes (#127). The panel routes exist only on the panel listener (port 8081) and ignore the fingerprint header; the
+device route exists only on the device API (port 8080). On the other listener each one answers `404`.
+
+| Route | Listener | Purpose |
+| --- | --- | --- |
+| `GET /policies/{device}/lock-schedules` | panel, 8081 | The device's schedule set. |
+| `PUT /policies/{device}/lock-schedules` | panel, 8081 | Replaces the whole set. |
+| `POST /policies/{device}/lock` | panel, 8081 | Manual `LOCK` order. Body ignored. |
+| `POST /policies/{device}/unlock` | panel, 8081 | Manual `UNLOCK` order. Body ignored. |
+| `GET /policies/{device}/lock-state` | panel, 8081 | Lock state and desired state. |
+| `GET /lock-schedules/{device}` | device API, 8080 | The device's own set, with the identity check of telemetry. |
+
+A schedule set is `{"schedules": [...]}` (at most 50 schedules, body at most 64 KiB), returned in the order stored:
+
+```json
+{"schedules": [{"days": ["mon", "tue"], "start": "22:00", "end": "07:00", "enabled": true}]}
+```
+
+- `days`: non-empty list of distinct days among `mon` … `sun`; the days on which the schedule **starts**.
+- `start`, `end`: local `HH:MM` from `00:00` to `23:59`, different. When `start` is after `end` the schedule crosses
+  midnight: the example locks Monday 22:00 to Tuesday 07:00 and Tuesday 22:00 to Wednesday 07:00. `end` is excluded.
+- `enabled`: boolean; a disabled schedule is stored but never locks.
+- Other fields are ignored and not stored. An instant is covered when at least one enabled schedule covers it.
+
+Hours are read in the zone of `ATALAYA_TIMEZONE` (default `Europe/Madrid`), with its daylight-saving changes. A local
+time skipped by the spring change counts as the instant the clock jumps to; one repeated in autumn counts once, the
+first time.
+
+Commands. `LOCK` and `UNLOCK` carry a fifth field `reason`: `schedule` (created by the server) or `manual` (asked in
+the panel). `RELOAD_LOCK_SCHEDULES` (four fields, no `reason`) tells the device to read its schedules again.
+
+```json
+{"id": 9, "type": "LOCK", "reason": "manual", "status": "sent", "created_at": 1700000000000}
+```
+
+All are delivered, pushed over the command connection and acked like `REQUEST_LOCATION`. A device has at most one
+`LOCK`/`UNLOCK` pending: creating one annuls (deletes) a pending one of the other kind, whose ack then gets `404`, and
+reuses a pending one of the same kind. Sent, `ok` or `error` commands are never annulled.
+
+Desired state (`desired`): the type of the manual order in force (`LOCKED` for `LOCK`, `NORMAL` for `UNLOCK`), else
+`LOCKED` when the instant is covered and `NORMAL` otherwise. A manual order is in force from the request until the
+first slot change after it (a start or an end of an enabled schedule) or the next accepted `PUT`; it survives a
+restart. The server creates a `LOCK`/`UNLOCK` with `reason` `schedule` whenever the desired state changes: at an
+accepted `PUT` and, checking every 30 seconds without any request, at a slot change. After a manual order, the first
+slot change creates a command only if the schedules' state differs from the order. At start-up, missed slot changes
+give at most one command per device. A failed check is written to stderr and retried by the next one. Every accepted
+`PUT` also creates a `RELOAD_LOCK_SCHEDULES`, unless one is pending.
+
+Lock state (`state`, `origin`, `since`): what the device confirmed. Only an `ok` ack of a `LOCK` (`LOCKED`) or
+`UNLOCK` (`NORMAL`) changes it; `origin` becomes `SCHEDULE` or `MANUAL` from the command's `reason`, and `since` the
+server time of the ack when `state` changed. A late ack of a command older than the one that last set the state
+changes nothing. Before any such ack the state is `NORMAL`, `null`, `null`.
+
+```
+GET /policies/dev-a/lock-state -> 200 {"state":"LOCKED","origin":"SCHEDULE","since":1700000000000,"desired":"LOCKED"}
+```
+
+| Status | Meaning |
+| --- | --- |
+| `200` | `GET` of a set or a lock state; accepted `PUT` (body: the stored set); manual order that found a pending command of the same kind (now `manual`). |
+| `201` | Manual order that created its command; `status` is `sent` when pushed over an open command connection, else `pending`. |
+| `400` | `PUT` body invalid; text naming the first problem (e.g. `invalid schedules: schedules[0].days ...`). Nothing changes. |
+| `401` | `GET /lock-schedules/{device}`: identity failure, as on telemetry. Body `unauthorized`. |
+| `404` | Panel route for a device that does not exist (before the body is checked). Body `device not found`. |
+| `503` | The database fails; nothing is half written. Body `database unavailable`. |
+
 ## Map page: GET /map/{device}
 
 Panel listener only. Open `http://127.0.0.1:8081/map/phone-1` in a browser. The page selects today (the browser's local calendar day, 23 or 25 hours on a clock change), loads its fixes from `/locations/{device}`, and shows on the map:
@@ -434,6 +503,10 @@ Migrations in `migrations/`, applied on startup and by every subcommand:
 - `commands`: `id`, `device_id`, `type`, `status` (`pending`, `sent`, `ok` or `error`), `created_at` (server clock). Indexed by `(device_id, status)`.
 - `contacts`: `device_id`, `position` (order as sent, from 0), `name`, `number` (E.164). The contact photo.
 - `call_policies`: `device_id` (primary key), `mode`, `allowed_numbers` (JSON array, order kept), `default_region`.
+- `commands`: `id`, `device_id`, `type`, `reason` (`schedule` or `manual`, `LOCK`/`UNLOCK` only), `status` (`pending`, `sent`, `ok` or `error`), `created_at` (server clock). Indexed by `(device_id, status)`.
+- `lock_schedules`: `device_id`, `position`, `days`, `start`, `end`, `enabled`.
+- `lock_state`: per device, the confirmed `state`, `origin`, `since` and the command that set them.
+- `lock_control`: per device, the manual order in force and the last desired state.
 
 ## Configuration
 
@@ -446,6 +519,7 @@ Environment variables, all optional:
 | `ATALAYA_DATABASE_PATH` | `atalaya.db` | SQLite file. Created on startup when missing. |
 | `ATALAYA_FINGERPRINT_HEADER` | `x-client-cert-sha256` | Request header carrying the client certificate fingerprint, read on the device listener only. |
 | `ATALAYA_RETENTION_HOURS` | `168` | Hours a fix or sample is kept (7 days by default): a whole number from `1` to `87600`. Read by the server only; the device commands ignore it. |
+| `ATALAYA_TIMEZONE` | `Europe/Madrid` | IANA time zone name (e.g. `Europe/Madrid`, `UTC`, `America/New_York`) in which lock schedules are read. Empty or unknown names stop the server before it listens. Read by the server only; the device commands ignore it. |
 
 The server exits with an error message when a value is invalid.
 

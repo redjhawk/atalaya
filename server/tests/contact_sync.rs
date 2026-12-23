@@ -646,6 +646,9 @@ async fn tc_015_the_schema_has_only_the_known_tables() {
         "contacts",
         "devices",
         "fixes",
+        "lock_control",
+        "lock_schedules",
+        "lock_state",
         "samples",
     ]
     .map(String::from)

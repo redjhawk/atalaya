@@ -7,6 +7,7 @@
 
 #![allow(dead_code)]
 
+pub mod lock;
 pub mod ws;
 
 use std::collections::BTreeMap;
