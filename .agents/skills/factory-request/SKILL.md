@@ -24,6 +24,8 @@ Map the need as a **design tree**: each decision branches into the decisions tha
 
 Ask only about what the user observes and decides: behaviour, business rules, acceptance, what is out of scope. Technical design is the factory's job. The interview is done when no decision is open and the owner confirms the shared understanding.
 
+Every message that asks the owner something, until the issues are published, is one ❓ question with its ➡️ recommendation in the format above, the closing confirmation included: after the summary of the decisions, ask `❓ **Shared understanding**: …` and recommend confirming it. A message that asks nothing (a summary, a report) carries no ➡️: a ➡️ never comes without its ❓.
+
 The priority of the request is one of the questions, asked like any other: its options are `must`, `should`, `could` and `wont` (MoSCoW), and you recommend one level with the reason why. The supervisor launches only the use cases of a request that has a priority, `must` first.
 
 ## 3. Slice into issues
