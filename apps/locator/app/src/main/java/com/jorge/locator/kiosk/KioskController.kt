@@ -38,21 +38,69 @@ class KioskController(
     private val surface: KioskSurface,
     private val alarm: ChangeAlarm,
 ) {
+    private var loaded = false
+    private var set: List<LockSchedule> = emptyList()
+    private var order: Order? = null
+
+    private fun load() {
+        if (loaded) return
+        loaded = true
+        set = schedules.load().orEmpty()
+        order = orders.load()
+    }
+
     /** Start-up, alarm, time or zone change; true unless the show was refused. */
     @Synchronized
-    fun reevaluate(): Boolean = false
-
-    @Synchronized
-    fun lock(): Boolean = false
-
-    @Synchronized
-    fun unlock(): Boolean = false
-
-    @Synchronized
-    fun replaceSchedules(set: List<LockSchedule>) {
+    fun reevaluate(): Boolean {
+        load()
+        val now = clock.nowMs()
+        val zone = zone.zone()
+        order?.let {
+            if (changedBetween(set, zone, it.atMs, now)) setOrder(null)
+        }
+        val locked = order?.let { it.type == OrderType.LOCK } ?: covered(set, zone, now)
+        var ok = true
+        if (locked && !surface.isInFront) {
+            ok = surface.show()
+        } else if (!locked && surface.isInFront) {
+            surface.hide()
+        }
+        val next = nextChange(set, zone, now)
+        if (next == null) alarm.cancel() else alarm.arm(next, alarm.canScheduleExact())
+        return ok
     }
 
     @Synchronized
+    fun lock(): Boolean = order(OrderType.LOCK)
+
+    @Synchronized
+    fun unlock(): Boolean = order(OrderType.UNLOCK)
+
+    /** Saves the set, ends the order in force and applies. */
+    @Synchronized
+    fun replaceSchedules(set: List<LockSchedule>) {
+        load()
+        this.set = set
+        schedules.save(set)
+        setOrder(null)
+        reevaluate()
+    }
+
+    /** Replaces the set only when it differs from the stored one. */
+    @Synchronized
     fun replaceIfDifferent(set: List<LockSchedule>) {
+        load()
+        if (set != this.set) replaceSchedules(set)
+    }
+
+    private fun order(type: OrderType): Boolean {
+        load()
+        setOrder(Order(type, clock.nowMs()))
+        return reevaluate()
+    }
+
+    private fun setOrder(value: Order?) {
+        order = value
+        orders.save(value)
     }
 }
