@@ -1,0 +1,133 @@
+name: Release
+
+# Every push to main that changes a component publishes one GitHub release with the three
+# artifacts built from that same commit: the static server binary, the locator APK and the
+# agent's Magisk ZIP, plus SHA256SUMS. It can also be started by hand from the Actions tab.
+# Pull requests already passed every check before the merge, so this workflow only builds.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - "apps/locator/**"
+      - "agent/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the musl C toolchain
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
+      - name: Install the pinned Rust toolchain
+        run: rustup show
+      # A fresh runner means a fresh target directory: a reused one once gave a binary that
+      # crashed at startup.
+      - name: Build the static release binary
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl
+      - name: Verify the binary is statically linked
+        run: file target/x86_64-unknown-linux-musl/release/atalaya-server | tee /dev/stderr | grep -Eq 'static(ally|-pie) linked'
+      # The binary must start, migrate an empty database and keep serving for a few seconds.
+      - name: Start the binary against a temporary database
+        run: |
+          db=$(mktemp -d)/smoke.db
+          set +e
+          ATALAYA_DATABASE_PATH="$db" ATALAYA_DEVICE_PORT=18080 ATALAYA_PANEL_PORT=18081 \
+            timeout 8 target/x86_64-unknown-linux-musl/release/atalaya-server
+          status=$?
+          set -e
+          if [ "$status" -ne 124 ]; then echo "::error::the server exited with $status before 8 s"; exit 1; fi
+          test -s "$db"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server
+          path: server/target/x86_64-unknown-linux-musl/release/atalaya-server
+          if-no-files-found: error
+
+  locator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/locator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      # The installed locator is signed with the owner's debug keystore. Android refuses an
+      # update signed with another key, and uninstalling destroys the locator's mTLS key, so the
+      # release must be signed with that same keystore. Gradle signs debug builds with
+      # ~/.android/debug.keystore. Never publish an APK signed with a key made up by the runner.
+      - name: Install the owner's signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.LOCATOR_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::secret LOCATOR_DEBUG_KEYSTORE_B64 is missing: see docs/OPERATIONS.md, 'Releases'"
+            exit 1
+          fi
+          mkdir -p ~/.android
+          printf '%s' "$KEYSTORE_B64" | base64 -d > ~/.android/debug.keystore
+      - name: Build the APK
+        run: ./gradlew --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: locator
+          path: apps/locator/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the module ZIP
+        run: agent/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent
+          path: agent/dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: [server, locator, agent]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: built
+      - name: Name the files and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          stamp=$(date -u +%Y%m%d%H%M%S)
+          short=${SHA::7}
+          mkdir out
+          cp built/server/atalaya-server "out/atalaya-server-x86_64-linux-$stamp"
+          cp built/locator/app-debug.apk "out/atalaya-locator-$stamp.apk"
+          cp built/agent/*.zip out/
+          (cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          gh release create "v$stamp" out/* --repo "$GITHUB_REPOSITORY" --target "$SHA" \
+            --title "Atalaya $stamp" \
+            --notes "Built from main $short. Server, locator and agent from the same commit. Check the files against SHA256SUMS. Test the server against a copy of the database on other ports before replacing the service."
