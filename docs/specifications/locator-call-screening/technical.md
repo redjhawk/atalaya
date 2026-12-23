@@ -65,29 +65,43 @@ that writes data of calls (FR-CALLSCREEN-018) and holds the allowed numbers only
 
 `PhoneNumbers.kt`: `fun normalizeE164(raw: String?, region: String): String?`; `fun isE164(text: String): Boolean`.
 
-No phone-number library is a dependency of the locator and an agent cannot add one (`libs.versions.toml` belongs to a
-human), so the normalizer is small and explicit:
+**Changed by #197** (FR-CALLSCREEN-026 to 030): the region table is replaced by `libphonenumber` (`PhoneNumberUtil`),
+which the owner added to `main` in PR #210. The signature and the contract of `normalizeE164` do not change; no caller
+changes. Steps:
 
 1. `null` or blank → `null`. Remove a leading `tel:` (any case).
 2. Keep ASCII digits; skip the separators space, `-`, `.`, `(`, `)`, `/`; a `+` only as the first character. Any other
-   character (letters, `*`, `#`, a second `+`) → `null` (TC-003).
-3. Starts with `+` → candidate `+digits`. Else starts with `00` → `+` and the digits after `00`. Else national: look
-   the region up in the table below (unknown region → `null`); drop the trunk prefix when present and the rest then has
-   the national length; require the national length; candidate `+<calling code><national>`.
-4. The candidate must pass `isE164`; otherwise `null`.
+   character (letters, `*`, `#`, a second `+`) → `null` (TC-003). This pre-filter stays because the library would
+   otherwise read vanity letters as digits and accept extensions.
+3. International: starts with `+` → `+digits`; starts with `00` → `+` and the digits after `00`. Parse that string
+   with no default region. The region is not read at all, so every region gives the same result (FR-CALLSCREEN-026).
+4. National: the region must be exactly one of `PhoneNumberUtil.getSupportedRegions()` (case-sensitive: `jp`, `""`,
+   `JPN`, `ZZ` → `null`, FR-CALLSCREEN-029). Parse the digits with that region (the library drops the trunk prefix, so
+   `0` is optional, FR-CALLSCREEN-028).
+5. Accept the parsed number only when `isPossibleNumberWithReason(number) == IS_POSSIBLE` (length possible in the
+   region; `IS_POSSIBLE_LOCAL_ONLY`, `TOO_SHORT`, `TOO_LONG` and the others → `null`). Never `isValidNumber`: unassigned
+   numbers such as `(555) 555-0101` must still normalize (FR-CALLSCREEN-030).
+6. Result: `format(number, E164)`; it must pass `isE164`. A `NumberParseException` or any other exception → `null`
+   (never thrown).
 
-| Region | Calling code | National length | Trunk prefix |
-| --- | --- | --- | --- |
-| `ES` | 34 | 9 | none |
-| `FR` | 33 | 9 | `0` |
-| `PT` | 351 | 9 | none |
-| `GB` | 44 | 10 | `0` |
-| `US`, `CA` | 1 | 10 | `1` |
+Examples: `600 00 00 01` + `ES` → `+34600000001`; the same digits + `FR` → `+33600000001`; `0034600000001` → `+34600000001`
+(any region); `03-1234-5678` + `JP` → `+81312345678`; `01632 960 001` and `1632 960 001` + `GB` → `+441632960001`;
+`016977 0123` + `GB` → `+44169770123`; `(555) 555-0101` + `US` → `+15555550101`; `555-0102` + `US`, `600 00 00` + `ES`,
+`600 00 00 01` + `ZZ`, `12`, `abc`, `*#06#` → `null`.
 
-Examples: `600 00 00 01` + `ES` → `+34600000001`; the same digits + `FR` → `+33600000001`; `0034600000001` → `+34600000001`;
-`(555) 555-0101` + `US` → `+15555550101`; `555-0102` + `US` → `null`; `12`, `abc`, `*#06#` → `null`. A region outside
-the table normalizes only numbers with `+` or `00` (known limitation; a row added to the table extends it; a library
-would replace the table: manual follow-up below).
+Library use, for the implementation stage:
+
+- Read `apps/locator/gradle/libs.versions.toml` and `apps/locator/app/build.gradle.kts` after merging `main` to see which
+  artifact PR #210 added, and use it. The code needs only `PhoneNumberUtil` parse, `isPossibleNumberWithReason`,
+  `format` and `getSupportedRegions`, in the same names in `com.google.i18n.phonenumber` / `io.michaelrocks` variants
+  (only the package differs). If the artifact is the Android port that needs a `Context` to load its metadata, hide
+  that behind `PhoneNumbers.kt` (one lazily created util) and keep the JVM tests working with the JVM artifact the
+  test classpath gets; do not add a context parameter to `normalizeE164`.
+- If the dependency is not declared in `app/build.gradle.kts` (outside the editable paths), the stage records it as a
+  manual follow-up and does not finish; the agent cannot edit that file.
+- The util is created once (lazy, thread-safe holder); it is stateless afterwards, so `decide` needs no lock.
+- The library does no I/O after loading its metadata and no network, so FR-CALLSCREEN-009 and the TC-052 source scan
+  hold; the scan allows the library import only in `PhoneNumbers.kt` (see the Tests section).
 
 ### The decision
 
@@ -254,7 +268,8 @@ numbers are fake (`+34600000001`).
 ### Manual follow-ups (outside the code stages)
 
 - The agent granting and re-granting the role and `READ_CONTACTS` after updates (another issue; the operator grants by hand).
-- Replacing the region table with a phone-number library needs a `libs.versions.toml` entry added by a human.
+- (Done by #197 on the owner's side: the `libphonenumber` entry came to `main` in PR #210. The branch must merge `main`
+  before implementation; if `app/build.gradle.kts` does not declare it, a human adds the line.)
 - The emergency return window (limitation above) and the contacts-screening behaviour (fact 2) need the owner's check
   on the reference device.
 
@@ -300,6 +315,41 @@ only in `CallPolicyHttp.kt`; `writeAtomically` only in `CallPolicyStore.kt`; `Co
 | TS-CALLSCREEN-008 | FR-CALLSCREEN-023 | No existing component touched beyond the wiring and one command branch. |
 | TS-CALLSCREEN-009 | FR-CALLSCREEN-024 | Manifest: `READ_CONTACTS` and the screening service only. |
 | TS-CALLSCREEN-010 | FR-CALLSCREEN-025 | README section and manual list. |
+
+## Change #197: normalization for any region
+
+Single component: `locator`. Server, agent, contract: not affected (FR-CALLPOLICY-007 unchanged; the server still accepts
+any two-letter region, and an unsupported one just yields no normalized national number, FR-CALLSCREEN-029). No
+migration: the saved policy file is unchanged.
+
+Files to change:
+
+| File | Change |
+| --- | --- |
+| `apps/locator/app/src/main/java/com/jorge/locator/calls/PhoneNumbers.kt` | replace the `NUMBERING` table and `national()` with `libphonenumber` as described above; keep `normalizeE164`, `isE164` |
+| `apps/locator/README.md` | call-policy section: numbers normalize with the default region by the numbering plan of any region; a number not valid in the region is blocked while the restriction is active (FR-CALLSCREEN-025) |
+| `apps/locator/app/src/test/java/com/jorge/locator/calls/CallsPrivacyTest.kt` | only if the TC-052 scan rejects the library import: allow it in `PhoneNumbers.kt` |
+
+Tests (test case → file, under `apps/locator/app/src/test/java/com/jorge/locator/calls/`; `RegionTest.kt` stays unchanged):
+
+| Test file | TCs |
+| --- | --- |
+| `NumberNormalizationTest.kt` | TC-101 to TC-119 (through `CallsRig`, the four ways each) |
+| `NumberNormalizationFlowTest.kt` | TC-120, TC-121 (screener from storage, `UPDATE_CALL_POLICY` through the local test server) |
+| `NumberNormalizationDocsTest.kt` | TC-122 |
+
+| TS | Covers | Statement |
+| --- | --- | --- |
+| TS-CALLSCREEN-011 | FR-CALLSCREEN-026 | International numbers (`+`, `00`) are parsed without a region. |
+| TS-CALLSCREEN-012 | FR-CALLSCREEN-027 | National numbers are parsed with the policy region when it is in the library's supported regions. |
+| TS-CALLSCREEN-013 | FR-CALLSCREEN-028 | The library's possible lengths and optional trunk prefix give every national length of a region. |
+| TS-CALLSCREEN-014 | FR-CALLSCREEN-029 | Unsupported or malformed region, impossible length, garbage and exceptions → `null` → blocked (FR-CALLSCREEN-002, 003, 005). |
+| TS-CALLSCREEN-015 | FR-CALLSCREEN-030, 008 | `isPossibleNumberWithReason == IS_POSSIBLE` only, never `isValidNumber`; existing examples unchanged. |
+| TS-CALLSCREEN-016 | FR-CALLSCREEN-025 | README wording. |
+
+Risk: a library update changes length metadata; the literal expected values in the tests catch it. The decision stays
+safe by default: any doubt gives `null` and a block while the restriction is active. Refactoring: none beyond replacing
+the body of `PhoneNumbers.kt`.
 
 ## Refactoring
 
