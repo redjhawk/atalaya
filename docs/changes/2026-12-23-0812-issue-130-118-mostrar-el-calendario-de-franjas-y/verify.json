@@ -1,0 +1,21 @@
+{"steps":[
+{"step":"1.1 Device list links each device to its lock page; map page links to it","status":"pass","observed":"GET /devices lists verify-phone; devices.js builds '/lock/'+id per entry and map.js sets #lock-link to '/lock/'+id (links built client-side; rendering left to browser tests)."},
+{"step":"1.2 Open the lock page of the test device","status":"pass","observed":"GET :8081/lock/verify-phone -> 200 HTML 'Atalaya · Bloqueo' with state, manual and schedules sections, loading lock.js."},
+{"step":"1.3 Ask for lock schedules: empty set","status":"pass","observed":"{\"schedules\":[]}"},
+{"step":"1.4 Ask for lock state: NORMAL, origin/since empty, desired NORMAL, no last_command","status":"pass","observed":"{\"state\":\"NORMAL\",\"origin\":null,\"since\":null,\"desired\":\"NORMAL\",\"last_command\":null}"},
+{"step":"1.5 Save one disabled schedule Mon-Fri 22:00-07:00; returned with days in week order","status":"pass","observed":"PUT with days mon..fri (as the page sends after weekOrder) -> 200 returning the same schedule, enabled false."},
+{"step":"1.6 Ask for schedules again: same schedule","status":"pass","observed":"{\"schedules\":[{\"days\":[\"mon\",\"tue\",\"wed\",\"thu\",\"fri\"],\"start\":\"22:00\",\"end\":\"07:00\",\"enabled\":false}]}"},
+{"step":"1.7 Save schedule with no days: rejected with text; schedules unchanged","status":"pass","observed":"400 'invalid schedules: schedules[0].days must be a non-empty list of distinct days from mon to sun'; GET still returns the step 5 schedule."},
+{"step":"2.1 Press Bloquear ahora: LOCK manual pending","status":"pass","observed":"201 {\"id\":2,\"type\":\"LOCK\",\"reason\":\"manual\",\"status\":\"pending\",...}"},
+{"step":"2.2 Lock state: NORMAL, desired LOCKED, last_command LOCK manual pending, no ack","status":"pass","observed":"state NORMAL, desired LOCKED, last_command id 2 LOCK manual pending, created_at set, acked_at null."},
+{"step":"2.3 Device fetches commands, gets LOCK, acks ok","status":"pass","observed":"GET /commands returned RELOAD_LOCK_SCHEDULES (id 1) and LOCK (id 2); ack id 2 ok -> 200."},
+{"step":"2.4 Lock state: LOCKED, MANUAL, since recent, desired LOCKED, last_command ok with ack time","status":"pass","observed":"state LOCKED, origin MANUAL, since 1798040021999, desired LOCKED, last_command LOCK ok acked_at 1798040021999."},
+{"step":"3.1 Press Desbloquear ahora: UNLOCK manual","status":"pass","observed":"201 {\"id\":3,\"type\":\"UNLOCK\",\"reason\":\"manual\",\"status\":\"pending\",...}"},
+{"step":"3.2 Lock state: LOCKED, desired NORMAL, last_command UNLOCK without ack","status":"pass","observed":"state LOCKED, desired NORMAL, last_command id 3 UNLOCK pending acked_at null."},
+{"step":"3.3 Device fetches commands, gets UNLOCK, acks error","status":"pass","observed":"GET /commands returned UNLOCK id 3; ack error -> 200."},
+{"step":"3.4 Lock state: still LOCKED, desired NORMAL, last_command UNLOCK error with ack time","status":"pass","observed":"state LOCKED, origin MANUAL, desired NORMAL, last_command UNLOCK error acked_at 1798040028204."}
+],
+"findings":[
+{"blocking":false,"body":"The panel PUT /policies/{device}/lock-schedules stores and returns days in the order sent (sent fri,mon,tue,wed,thu -> returned the same order). Week ordering is done only by lock.js (weekOrder) before sending, so a non-page client gets unordered days back. The page journey is unaffected."},
+{"blocking":false,"body":"The first save of schedules created a RELOAD_LOCK_SCHEDULES command (id 1) that the device received alongside the LOCK in step 2.3. Expected side effect of saving schedules; noted for completeness. No errors in the system log."}
+]}

@@ -138,6 +138,18 @@ Franjas de bloqueo y estado de bloqueo (`docs/specifications/lock-schedules/func
 
 FR-LOCK-025 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso de uso.
 
+## lock-panel
+
+Franjas de bloqueo y estado de bloqueo en el panel (`docs/specifications/lock-panel/functional.md`, `FR-LOCKPANEL`, #130).
+
+- [UC-LOCKPANEL-001](lock-panel/UC-LOCKPANEL-001-abrir-la-pagina-de-bloqueo-y-ver-las-franjas.md): abrir la página de bloqueo y ver las franjas.
+- [UC-LOCKPANEL-002](lock-panel/UC-LOCKPANEL-002-ir-entre-el-listado-el-mapa-y-el-bloqueo.md): ir entre el listado, el mapa y la página de bloqueo.
+- [UC-LOCKPANEL-003](lock-panel/UC-LOCKPANEL-003-editar-y-guardar-las-franjas.md): editar y guardar las franjas.
+- [UC-LOCKPANEL-004](lock-panel/UC-LOCKPANEL-004-bloquear-o-desbloquear-ahora.md): bloquear o desbloquear ahora.
+- [UC-LOCKPANEL-005](lock-panel/UC-LOCKPANEL-005-ver-el-estado-real-y-el-de-la-politica.md): ver el estado de bloqueo real, el deseado y el de la política.
+- [UC-LOCKPANEL-006](lock-panel/UC-LOCKPANEL-006-seguir-el-estado-con-la-consulta-periodica.md): seguir el estado con la consulta periódica cada 10 s.
+- [UC-LOCKPANEL-007](lock-panel/UC-LOCKPANEL-007-consultar-el-ultimo-comando-de-bloqueo.md): consultar el último comando de bloqueo en `lock-state`.
+
 ## locator-clock-kiosk
 
 Kiosko de reloj del locator (`docs/specifications/locator-clock-kiosk/functional.md`, `FR-KIOSK`, #128).
