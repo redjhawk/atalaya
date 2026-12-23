@@ -120,6 +120,22 @@ Política de llamadas (`docs/specifications/call-policy/functional.md`, `FR-CALL
 
 FR-CALLPOLICY-018 (documentación en `server/README.md`) no tiene comportamiento visible para el usuario y no
 pertenece a ningún caso de uso.
+
+## call-policy-panel
+
+Política de llamadas en el panel (`docs/specifications/call-policy-panel/functional.md`, `FR-CALLPANEL`, #135).
+
+- [UC-CALLPANEL-001](call-policy-panel/UC-CALLPANEL-001-consultar-la-politica-guardada-en-el-panel.md): consultar la política guardada por `GET /policies/{device}/call`.
+- [UC-CALLPANEL-002](call-policy-panel/UC-CALLPANEL-002-consultar-el-estado-de-aplicacion-de-la-politica.md): consultar el estado de aplicación y el último ack.
+- [UC-CALLPANEL-003](call-policy-panel/UC-CALLPANEL-003-consultar-la-foto-de-la-agenda-en-el-panel.md): consultar la foto de la agenda y su última sincronización.
+- [UC-CALLPANEL-004](call-policy-panel/UC-CALLPANEL-004-abrir-la-pagina-y-ver-la-politica-la-agenda-y-el-estado.md): abrir la página y ver política, agenda y estado.
+- [UC-CALLPANEL-005](call-policy-panel/UC-CALLPANEL-005-elegir-contactos-y-numeros-permitidos.md): elegir contactos y números permitidos, sin tocar la agenda.
+- [UC-CALLPANEL-006](call-policy-panel/UC-CALLPANEL-006-guardar-la-politica-desde-la-pagina.md): guardar la política desde la página.
+- [UC-CALLPANEL-007](call-policy-panel/UC-CALLPANEL-007-suprimir-un-device-con-horas-de-sincronizacion-y-ack.md): la supresión borra las horas de sincronización y de ack.
+
+FR-CALLPANEL-043 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso
+de uso.
+
 ## lock-schedules
 
 Franjas de bloqueo y estado de bloqueo (`docs/specifications/lock-schedules/functional.md`, `FR-LOCK`, #127).
