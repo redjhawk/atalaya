@@ -1,0 +1,15 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "PhoneNumbers.kt:45 catches Exception with an unused name. The function is documented as 'never throws', so the broad catch is on purpose. Narrowing it to NumberParseException and renaming the variable to `_` would only be a style improvement.",
+    "followup": "note",
+    "todo": "In `apps/locator/app/src/main/java/com/jorge/locator/calls/PhoneNumbers.kt:45`, catch `NumberParseException` instead of `Exception` and rename the unused variable to `_`. Keep the 'never throws' contract."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "NumberNormalizationDocsTest implements TC-122 from testcases.md. TC-122 checks the documentation requirement FR-CALLSCREEN-025, so the spec asks for this README check.",
+    "followup": "none"
+  }
+]

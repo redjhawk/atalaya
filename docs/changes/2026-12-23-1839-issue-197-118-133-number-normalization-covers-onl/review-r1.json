@@ -1,0 +1,18 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/calls/PhoneNumbers.kt",
+    "line": 47,
+    "category": "readability",
+    "body": "`catch (e: Exception)` swallows everything and leaves `e` unused. Catch `NumberParseException` only, which is the one parse throws, and drop the unused name (`_`). That keeps real bugs visible.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/calls/NumberNormalizationDocsTest.kt",
+    "line": 1,
+    "category": "test",
+    "body": "The test reads the README and asserts on key phrases. It checks wording, not behaviour, so any rewording breaks it (factory-testing-rules: no tests coupled to incidental implementation). It also reads a file through a path guess (`../README.md` or `apps/locator/README.md`). Consider dropping it, or keep it only if the spec explicitly requires the wording.",
+    "axis": "standards",
+    "id": "R1-02"
+  }
+]

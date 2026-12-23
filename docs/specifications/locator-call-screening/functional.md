@@ -33,7 +33,8 @@ registro de llamadas ni de intentos.
 
 ## Exclusiones
 
-- Cambios en el server, en su contrato o en el agente. Que el agente conceda y vuelva a conceder el rol y el permiso
+- Cambios en el server, en su contrato o en el agente. #197 tampoco limita las regiones que acepta el server
+  (FR-CALLPOLICY-007 sigue igual) ni compara números por sus dígitos nacionales cuando no se pueden normalizar. Que el agente conceda y vuelva a conceder el rol y el permiso
   nuevos es otra issue; aquí el operador los concede a mano (FR-CALLSCREEN-024).
 - Enviar la foto de la agenda al server (`POST /contacts/{device}/sync`): otra issue. Este cambio no la envía ni la usa.
 - Elegir el modo al activar la restricción (`ALL_CONTACTS` por defecto): es de quien fija la política en el panel; el
@@ -56,8 +57,9 @@ registro de llamadas ni de intentos.
   todos los números de cada contacto. No es la foto de la agenda del server.
 - **Número normalizado**: un número convertido a E.164 con la región por defecto de la política guardada: los que ya
   traen prefijo internacional se convierten sin ella (p. ej. `+34 600 00 00 00` → `+34600000000`), los nacionales
-  con ella (p. ej. `600 00 00 00` con `ES` → `+34600000000`; `(555) 555-0101` con `US` → `+15555550101`). Un número
-  que no se puede convertir a un número E.164 válido de esa región no tiene número normalizado.
+  con ella, según el plan de numeración de esa región (p. ej. `600 00 00 00` con `ES` → `+34600000000`;
+  `(555) 555-0101` con `US` → `+15555550101`; `03-1234-5678` con `JP` → `+81312345678`). Un número que no se puede
+  convertir a un número E.164 con una longitud posible en esa región no tiene número normalizado.
 - **Número permitido** (en el locator): en `EXPLICIT_LIST`, un número normalizado igual a uno de `allowed_numbers`; en
   `ALL_CONTACTS`, un número normalizado igual al número normalizado de algún número de algún contacto de la agenda del
   device.
@@ -89,6 +91,26 @@ registro de llamadas ni de intentos.
   número marcado no coincide con ese permitido.
 - **FR-CALLSCREEN-009**: Las decisiones se toman sin red, sin conexión de comandos y sin ninguna petición al server,
   también con los datos móviles y el WiFi desactivados.
+- **FR-CALLSCREEN-026** (#197): Un número con prefijo internacional (`+` o `00`) se normaliza igual con cualquier
+  región por defecto, también con una que el locator no sabe leer en formato nacional (p. ej. `JP`): con `EXPLICIT_LIST`
+  y región `JP`, una llamada saliente a `+34 600 00 00 01` y una entrante de `0034600000001` con el permitido
+  `+34600000001` se establecen y suenan.
+- **FR-CALLSCREEN-027** (#197): Un número nacional se normaliza con cualquier región por defecto que sea un código de
+  país ISO 3166-1 alfa-2 con plan de numeración propio, no solo con `ES`, `FR`, `PT`, `GB`, `US` y `CA`: con
+  `EXPLICIT_LIST`, región `JP` y el permitido `+81312345678`, una llamada saliente a `03-1234-5678` se establece y
+  una a `03-1234-5679` se corta.
+- **FR-CALLSCREEN-028** (#197): En las regiones cuyos números nacionales tienen varias longitudes, cada longitud
+  posible en esa región se normaliza, con o sin el prefijo nacional (*trunk*, p. ej. el `0` de `GB` y `FR`): con
+  `GB`, `01632 960 001` → `+441632960001` y `016977 0123` → `+44169770123`. En `ALL_CONTACTS` con región `GB`, un
+  contacto con el número `016977 0123` permite una llamada entrante de `+44169770123`.
+- **FR-CALLSCREEN-029** (#197): Un número nacional cuya longitud no es posible en la región por defecto (p. ej.
+  `600 00 00` con `ES`), o leído con una región por defecto que no tiene plan de numeración (p. ej. `ZZ`, que el
+  server acepta por tener dos letras), no tiene número normalizado: con la restricción activa la llamada se corta o se
+  rechaza (FR-CALLSCREEN-002, FR-CALLSCREEN-003), también si coincide en dígitos con la parte nacional de un número
+  permitido o de un contacto; con esa región los números con prefijo internacional siguen FR-CALLSCREEN-026.
+- **FR-CALLSCREEN-030** (#197): La normalización comprueba solo que la longitud sea posible en la región, no que el
+  número esté asignado: `(555) 555-0101` con `US` sigue normalizándose a `+15555550101`, y los ejemplos de
+  FR-CALLSCREEN-008 dan el mismo resultado que antes.
 
 ## Emergencias
 
@@ -154,7 +176,7 @@ registro de llamadas ni de intentos.
 ## Documentación
 
 - **FR-CALLSCREEN-025**: `apps/locator/README.md` describe cómo aplica el locator la política de llamadas (modos,
-  normalización con la región por defecto, números ocultos, emergencias, política guardada y cuándo se pide), que no
+  normalización con la región por defecto según el plan de numeración de cualquier región (#197), números ocultos, emergencias, política guardada y cuándo se pide), que no
   guarda ni envía ningún registro de llamadas, los comandos root para conceder el rol y `READ_CONTACTS`, y añade a la
   lista de comprobación manual en el device de referencia (Android 14): con `EXPLICIT_LIST` y sin red, una saliente a
   un número permitido se establece y una a otro se corta; una entrante de un número no permitido y una con número
@@ -194,7 +216,11 @@ rol, y un servidor HTTP/WebSocket de prueba local:
    normalizable se ignora; un contacto añadido o borrado cuenta en la siguiente llamada (FR-CALLSCREEN-005,
    FR-CALLSCREEN-006).
 4. Región: los casos de FR-CALLSCREEN-008 con `ES` y `FR`, números con y sin prefijo internacional, y un número sin
-   número normalizado cortado con la restricción activa.
+   número normalizado cortado con la restricción activa. Con `JP`, los casos de FR-CALLSCREEN-026 y FR-CALLSCREEN-027;
+   con `GB`, las dos longitudes de FR-CALLSCREEN-028 con y sin el `0`, también como número de la agenda en
+   `ALL_CONTACTS`; con `ES` una longitud imposible y con `ZZ` un número nacional, cortados y rechazados aunque sus
+   dígitos coincidan con la parte nacional de un permitido (FR-CALLSCREEN-029); y `(555) 555-0101` con `US`
+   (FR-CALLSCREEN-030).
 5. Emergencia: una saliente al número de emergencia se establece en los tres modos, con la política ilegible y con la
    agenda fallando; una entrante no permitida suena a los 4 min 59 s del final de una llamada de emergencia y se
    rechaza a los 5 min 1 s (FR-CALLSCREEN-010 a FR-CALLSCREEN-012).
