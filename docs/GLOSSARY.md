@@ -176,6 +176,13 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   Evitar *transición*, *borde*, *cambio de horario* (eso es el horario de verano).
 - **zona de las franjas** (*lock time zone*, `ATALAYA_TIMEZONE`): zona horaria IANA del server, igual para todos los
   devices (`Europe/Madrid` por defecto), en la que se leen `start` y `end`. Evitar *zona del device*.
+- **kiosko de reloj** (*clock kiosk*): pantalla completa del locator, solo con hora, fecha y batería, visible mientras
+  el **estado del kiosko** (`LOCKED`/`NORMAL`, lo que decide el locator) es `LOCKED`. No es el estado de bloqueo del
+  server. Evitar *pantalla de bloqueo* (esa es la de Android), *lockscreen*, *modo kiosko* a secas.
+- **franjas guardadas** (*saved lock schedules*): copia en el locator del último conjunto de franjas obtenido del
+  server; las aplica sin red en la hora local del device (ADR 0007). Evitar *caché de franjas*.
+- **orden en vigor** (en el locator): el último `LOCK`/`UNLOCK` recibido, sea cual sea su `reason`, que manda sobre las
+  franjas guardadas hasta el siguiente cambio de franja local o hasta que cambian las franjas. Evitar *override*.
 - **anular** (un comando): quitar un `LOCK`/`UNLOCK` en `pending` al crearse uno del tipo contrario; deja de existir y
   no se entrega nunca. Evitar *cancelar*, *sustituir*.
 - **fix nuevo**: en el mapa, un fix que el server recibe después de pulsar «Actualizar ahora».
