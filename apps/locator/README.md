@@ -242,6 +242,12 @@ on, does not wake it, and does not touch the lock screen; when another screen co
   show the kiosk (no overlay permission). The `reason` field (`schedule`, `manual`) changes nothing.
 - An alarm at the next change (exact with `SCHEDULE_EXACT_ALARM`, inexact otherwise) applies the schedule even with no
   service running. The time and zone broadcasts re-evaluate it.
+- Each decision is published for the agent (#192) in `files/kiosk-state`: exactly `LOCKED\n` or `NORMAL\n` (ASCII, no
+  BOM). The write is atomic (temporary file renamed over it), happens before the kiosk is shown or hidden, and only
+  when the decision changes; the first evaluation of a process always rewrites it. A failed write never blocks the
+  kiosk.
+- The manifest alias `.kiosk.KioskHome` targets `ClockLockActivity` and declares `MAIN` with the `HOME` and `DEFAULT`
+  categories, so the agent can make the kiosk the home app while locked. `ClockLockActivity` itself is unchanged.
 
 Deployment grants both permissions with root after install and updates (`appops`):
 

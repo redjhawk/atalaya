@@ -31,9 +31,14 @@ class ScheduleStore(private val dir: File) {
 
 /** The kiosk state decided, published in `kiosk-state` for the agent (contract agent-kiosk-hardening 1). */
 class KioskStateStore(private val dir: File) {
-    /** Writes `LOCKED\n` or `NORMAL\n`; never throws. */
-    fun publish(locked: Boolean) {
-        // Not implemented yet.
+    private val file = File(dir, "kiosk-state")
+
+    /** Writes `LOCKED\n` or `NORMAL\n` atomically; false when the write failed. Never throws. */
+    fun publish(locked: Boolean): Boolean = try {
+        writeAtomically(file, if (locked) "LOCKED\n" else "NORMAL\n")
+        true
+    } catch (e: IOException) {
+        false
     }
 }
 

@@ -55,6 +55,7 @@ class KioskController(
     private var loaded = false
     private var set: List<LockSchedule> = emptyList()
     private var order: Order? = null
+    private var published: Boolean? = null
 
     private fun load() {
         if (loaded) return
@@ -73,6 +74,7 @@ class KioskController(
             if (changedBetween(set, zone, it.atMs, now)) setOrder(null)
         }
         val locked = order?.let { it.type == OrderType.LOCK } ?: covered(set, zone, now)
+        publish(locked)
         var ok = true
         if (locked && !surface.isInFront) {
             ok = surface.show()
@@ -111,6 +113,12 @@ class KioskController(
         load()
         setOrder(Order(type, clock.nowMs()))
         return reevaluate()
+    }
+
+    /** Publishes the state before the kiosk is shown or hidden, only when the decision changed. */
+    private fun publish(locked: Boolean) {
+        if (published == locked) return
+        if (state.publish(locked)) published = locked
     }
 
     private fun setOrder(value: Order?) {
