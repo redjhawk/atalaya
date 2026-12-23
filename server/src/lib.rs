@@ -134,6 +134,7 @@ fn panel_routes(state: PanelState) -> Router {
         .route("/policies/{device}/unlock", post(lock::unlock))
         .route("/policies/{device}/lock-state", get(lock::get_state))
         .route("/map/{device}", get(panel_assets::map_page))
+        .route("/lock/{device}", get(panel_assets::lock_page))
         .route(
             "/policies/{device}/call",
             get(call_policy::show).put(call_policy::change),

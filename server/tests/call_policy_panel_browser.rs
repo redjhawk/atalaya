@@ -443,7 +443,7 @@ fn tc_034_the_map_links_to_the_page_of_its_device_and_back() {
 fn tc_036_while_loading_the_page_says_so_and_shows_no_form() {
     let panel = Panel::new();
     let mut browser = panel.browser();
-    browser.route_exact("GET", &format!("/contacts/{DEV}"), Rule::Hold);
+    browser.route_method_exact("GET", &format!("/contacts/{DEV}"), Rule::Hold);
 
     browser.open(&format!("/call-policy/{DEV}"));
     browser.wait_held(1);
@@ -504,7 +504,7 @@ fn tc_038_a_failed_read_shows_an_error_and_no_form() {
 
     for (path, rule) in cases {
         browser.clear_exact_routes();
-        browser.route_exact("GET", &path, rule);
+        browser.route_method_exact("GET", &path, rule);
         browser.open(&format!("/call-policy/{DEV}"));
         browser.quiet();
         browser.settle();
@@ -1240,7 +1240,7 @@ fn tc_062_a_failed_save_says_so_and_keeps_the_form() {
     for rule in [Rule::Status(400), Rule::Status(503), Rule::Fail] {
         browser.clear_exact_routes();
         open_loaded(&mut browser, DEV);
-        browser.route_exact("PUT", &put_path(DEV), rule);
+        browser.route_method_exact("PUT", &put_path(DEV), rule);
         choose(&mut browser, "EXPLICIT_LIST");
         toggle_row(&mut browser, 0);
         add(&mut browser, FREE);
@@ -1270,7 +1270,7 @@ fn tc_063_save_cannot_be_pressed_again_while_saving() {
     let mut browser = panel.browser();
     open_loaded(&mut browser, DEV);
     choose(&mut browser, "ALL_CONTACTS");
-    browser.route_exact("PUT", &put_path(DEV), Rule::Hold);
+    browser.route_method_exact("PUT", &put_path(DEV), Rule::Hold);
 
     save(&mut browser);
     browser.wait_held(1);
@@ -1283,7 +1283,7 @@ fn tc_063_save_cannot_be_pressed_again_while_saving() {
     let done = wait(&mut browser, "the button enabled again", |p| {
         !p.save_disabled && p.message.contains(SAVED)
     });
-    browser.route_exact("PUT", &put_path(DEV), Rule::Status(503));
+    browser.route_method_exact("PUT", &put_path(DEV), Rule::Status(503));
     save(&mut browser);
     let after_error = wait(&mut browser, "the not saved message", |p| {
         p.message.contains(NOT_SAVED)

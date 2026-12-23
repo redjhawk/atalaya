@@ -9,6 +9,7 @@ use axum::response::{IntoResponse, Response};
 const MAP_PAGE: &[u8] = include_bytes!("../static/map.html");
 const DEVICES_PAGE: &[u8] = include_bytes!("../static/devices.html");
 const CALL_POLICY_PAGE: &[u8] = include_bytes!("../static/call_policy.html");
+const LOCK_PAGE: &[u8] = include_bytes!("../static/lock.html");
 
 const JS: &str = "text/javascript; charset=utf-8";
 const CSS: &str = "text/css; charset=utf-8";
@@ -20,6 +21,8 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("map.css", CSS, include_bytes!("../static/map.css")),
     ("devices.js", JS, include_bytes!("../static/devices.js")),
     ("devices.css", CSS, include_bytes!("../static/devices.css")),
+    ("lock.js", JS, include_bytes!("../static/lock.js")),
+    ("lock.css", CSS, include_bytes!("../static/lock.css")),
     (
         "call_policy.js",
         JS,
@@ -82,6 +85,11 @@ pub async fn map_page(Path(_device): Path<String>) -> Response {
 /// The call policy page (#135), the same for every device.
 pub async fn call_policy_page(Path(_device): Path<String>) -> Response {
     page(CALL_POLICY_PAGE)
+}
+
+/// The lock page of a device (#130), the same for every id.
+pub async fn lock_page(Path(_device): Path<String>) -> Response {
+    page(LOCK_PAGE)
 }
 
 /// The panel's root: the list of devices (#65).

@@ -1,0 +1,26 @@
+[
+  {
+    "file": "server/static/lock.js",
+    "line": 53,
+    "category": "readability",
+    "body": "setUnknown uses `timer`, which is declared with `let` much further down (line 365). It works only because the function runs after the IIFE body has finished its declarations. Declare `timer` (and the other mutable state) at the top of the IIFE.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/static/lock.js",
+    "line": 242,
+    "category": "simplify",
+    "body": "`order` and `save` repeat the same busy-guard pattern: set a flag, disable the buttons, show a status, try/catch fetch, show a message, restore. A small helper such as `withBusy(flag, buttons, fn)` would remove the duplication.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/tests/lock_panel_readme.rs",
+    "line": 33,
+    "category": "test",
+    "body": "These tests check that README.md contains literal substrings (`8081`, `10 s`, `null`) inside a section. That is coupled to wording, not to behaviour, and it can pass on unrelated text in the same section (factory-testing-rules). Consider asserting only the stable facts, or drop the tests in favour of review of the README.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]
