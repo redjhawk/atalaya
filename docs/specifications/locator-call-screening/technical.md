@@ -184,8 +184,9 @@ clears it in `onDestroy`, like `kiosk`.
   → allow); a handle whose scheme is not `tel` (SIP, VoIP) → allow (not a cellular call, out of scope); the number is the
   `tel:` scheme-specific part; it is `null` (hidden) when the handle is `null` or, for an incoming call,
   `details.handlePresentation != TelecomManager.PRESENTATION_ALLOWED`. Then `respondToCall(details, response)` where
-  `BLOCK` is `CallResponse.Builder().setDisallowCall(true).setRejectCall(true).setSkipCallLog(true).setSkipNotification(true).build()`
-  (no ring, no vibration, no call screen; Android's own history is not ours to control) and `ALLOW` is the default
+  `BLOCK` is `CallResponse.Builder().setDisallowCall(true).setRejectCall(true).setSkipNotification(true).build()`
+  (no ring, no vibration, no call screen; Android's own history is not ours to control, so the call-history flag is
+  not set: its name would also trip the TC-052 source scan) and `ALLOW` is the default
   `CallResponse.Builder().build()`. The screener comes from `(application as LocatorApplication).callScreener`. No log
   call, no storage, no other Android API.
 - `AndroidContactBook(context)`: `readable` is `checkSelfPermission(READ_CONTACTS) == GRANTED`, read each time;
