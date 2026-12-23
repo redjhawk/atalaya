@@ -179,6 +179,12 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **kiosko de reloj** (*clock kiosk*): pantalla completa del locator, solo con hora, fecha y batería, visible mientras
   el **estado del kiosko** (`LOCKED`/`NORMAL`, lo que decide el locator) es `LOCKED`. No es el estado de bloqueo del
   server. Evitar *pantalla de bloqueo* (esa es la de Android), *lockscreen*, *modo kiosko* a secas.
+- **refuerzo del kiosko** (*kiosk hardening*): lo que el agente aplica con root mientras el estado del kiosko es
+  `LOCKED` (kiosko como pantalla de inicio, barra de estado y ajustes rápidos desactivados, apps suspendidas salvo la
+  **lista mínima**, kiosko de vuelta al frente) y deshace por completo al pasar a `NORMAL`. Evitar *modo kiosko*,
+  *pinning*, *bloqueo del agente*.
+- **lista mínima** (*minimal allow list*): paquetes que el refuerzo del kiosko nunca suspende (al menos marcador de
+  emergencia, reloj y locator). No es la lista blanca de llamadas. Evitar *whitelist*.
 - **franjas guardadas** (*saved lock schedules*): copia en el locator del último conjunto de franjas obtenido del
   server; las aplica sin red en la hora local del device (ADR 0007). Evitar *caché de franjas*.
 - **orden en vigor** (en el locator): el último `LOCK`/`UNLOCK` recibido, sea cual sea su `reason`, que manda sobre las
