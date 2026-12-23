@@ -1567,6 +1567,119 @@ async fn dump(path: &Path, device: Option<&str>) -> BTreeMap<String, Vec<String>
     dumped
 }
 
+// ---------------------------------------------------------------------------
+// Contact photo and call policy (#131)
+// ---------------------------------------------------------------------------
+
+/// `POST /contacts/{device}/sync` as JSON, with the fingerprint, when given,
+/// in the default header.
+pub fn sync_request(device: &str, fingerprint: Option<&str>, body: &str) -> Request<Body> {
+    let mut headers = vec![("content-type", "application/json")];
+    headers.extend(fingerprint.map(|fp| (HEADER, fp)));
+    request(
+        Method::POST,
+        &format!("/contacts/{device}/sync"),
+        &headers,
+        body,
+    )
+}
+
+/// Sends a contact photo on `router`.
+pub async fn sync(router: &Router, device: &str, fingerprint: Option<&str>, body: &str) -> Reply {
+    reply(router, sync_request(device, fingerprint, body)).await
+}
+
+/// `{"contacts":[{"name":…,"number":…},…]}` in the given order.
+pub fn contacts_body(contacts: &[(&str, &str)]) -> String {
+    let list: Vec<Value> = contacts
+        .iter()
+        .map(|(name, number)| serde_json::json!({ "name": name, "number": number }))
+        .collect();
+    serde_json::json!({ "contacts": list }).to_string()
+}
+
+/// `GET /policies/{device}/call` with the fingerprint, when given.
+pub fn policy_get_request(device: &str, fingerprint: Option<&str>) -> Request<Body> {
+    let headers: Vec<(&str, &str)> = fingerprint.map(|fp| (HEADER, fp)).into_iter().collect();
+    get(&format!("/policies/{device}/call"), &headers)
+}
+
+/// `PUT /policies/{device}/call` as JSON with extra `headers`.
+pub fn policy_put_request(device: &str, headers: &[(&str, &str)], body: &str) -> Request<Body> {
+    let mut all = vec![("content-type", "application/json")];
+    all.extend_from_slice(headers);
+    request(Method::PUT, &format!("/policies/{device}/call"), &all, body)
+}
+
+/// Reads the call policy of `device` on a device router.
+pub async fn get_policy(device_api: &Router, device: &str, fingerprint: &str) -> Reply {
+    reply(device_api, policy_get_request(device, Some(fingerprint))).await
+}
+
+/// Changes the call policy of `device` on a panel router, with no header.
+pub async fn put_policy(panel: &Router, device: &str, body: &str) -> Reply {
+    reply(panel, policy_put_request(device, &[], body)).await
+}
+
+/// A policy body.
+pub fn policy(mode: &str, numbers: &[&str], region: &str) -> String {
+    serde_json::json!({ "mode": mode, "allowed_numbers": numbers, "default_region": region })
+        .to_string()
+}
+
+/// A row of `commands`: id, type and status.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandRow {
+    pub id: i64,
+    pub kind: String,
+    pub status: String,
+}
+
+impl Db {
+    /// The contact photo of `device` as `(name, number)`, in stored order.
+    pub async fn contacts(&self, device: &str) -> Vec<(String, String)> {
+        let mut connection = connect(&self.path).await;
+        let rows =
+            sqlx::query("SELECT name, number FROM contacts WHERE device_id = ? ORDER BY position")
+                .bind(device)
+                .fetch_all(&mut connection)
+                .await
+                .expect("the contacts table can be read");
+        connection.close().await.unwrap();
+        rows.iter()
+            .map(|row| (row.get("name"), row.get("number")))
+            .collect()
+    }
+
+    /// The commands of `device`, by id, read without delivering them.
+    pub async fn commands(&self, device: &str) -> Vec<CommandRow> {
+        let mut connection = connect(&self.path).await;
+        let rows =
+            sqlx::query("SELECT id, type, status FROM commands WHERE device_id = ? ORDER BY id")
+                .bind(device)
+                .fetch_all(&mut connection)
+                .await
+                .expect("the commands table can be read");
+        connection.close().await.unwrap();
+        rows.iter()
+            .map(|row| CommandRow {
+                id: row.get("id"),
+                kind: row.get("type"),
+                status: row.get("status"),
+            })
+            .collect()
+    }
+
+    /// The commands of `device` with `kind` and `status`.
+    pub async fn commands_with(&self, device: &str, kind: &str, status: &str) -> Vec<CommandRow> {
+        self.commands(device)
+            .await
+            .into_iter()
+            .filter(|command| command.kind == kind && command.status == status)
+            .collect()
+    }
+}
+
 /// The status and `status` field of a refresh, e.g. `(201, "sent")`.
 pub fn outcome(reply: &Reply) -> (StatusCode, String) {
     (

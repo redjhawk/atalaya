@@ -100,6 +100,26 @@ Supresión de un device desde el panel (`docs/specifications/device-deletion/fun
 FR-DELETE-026 y FR-DELETE-027 (documentación en `server/README.md` y `docs/OPERATIONS.md`) no tienen comportamiento
 visible en el panel y no pertenecen a ningún caso de uso.
 
+## contact-sync
+
+Foto de la agenda (`docs/specifications/contact-sync/functional.md`, `FR-CONTACTS`, #131).
+
+- [UC-CONTACTS-001](contact-sync/UC-CONTACTS-001-enviar-la-foto-de-la-agenda.md): el device envía la foto de la agenda, que reemplaza la anterior; rechazos y `503`.
+
+FR-CONTACTS-011 se cubre en UC-CALLPOLICY-004. FR-CONTACTS-015 (documentación en `server/README.md`) no tiene
+comportamiento visible para el usuario y no pertenece a ningún caso de uso.
+
+## call-policy
+
+Política de llamadas (`docs/specifications/call-policy/functional.md`, `FR-CALLPOLICY`, #131).
+
+- [UC-CALLPOLICY-001](call-policy/UC-CALLPOLICY-001-consultar-la-politica-de-llamadas.md): el device consulta su política de llamadas.
+- [UC-CALLPOLICY-002](call-policy/UC-CALLPOLICY-002-cambiar-la-politica-de-llamadas-desde-el-panel.md): la persona del panel cambia la política y se crea el aviso al device.
+- [UC-CALLPOLICY-003](call-policy/UC-CALLPOLICY-003-recibir-el-aviso-de-cambio-de-politica.md): el device recibe el comando `UPDATE_CALL_POLICY` por la conexión o en la cola.
+- [UC-CALLPOLICY-004](call-policy/UC-CALLPOLICY-004-suprimir-un-device-con-agenda-y-politica.md): la supresión de un device borra su agenda y su política.
+
+FR-CALLPOLICY-018 (documentación en `server/README.md`) no tiene comportamiento visible para el usuario y no
+pertenece a ningún caso de uso.
 ## lock-schedules
 
 Franjas de bloqueo y estado de bloqueo (`docs/specifications/lock-schedules/functional.md`, `FR-LOCK`, #127).
