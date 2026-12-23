@@ -17,3 +17,9 @@ In `apps/locator/app/src/main/java/com/jorge/locator/kiosk/Schedules.kt:97` and 
 ## R1-05 Move `ACTION_KIOSK_CHANGE` to the top of `apps/locator/app/src/main/java/com/jorge/locator
 
 Move `ACTION_KIOSK_CHANGE` to the top of `apps/locator/app/src/main/java/com/jorge/locator/kiosk/AndroidKiosk.kt` or next to `KioskReceiver`.
+
+## R3-01 Problem:** `TC-035 going normal with no kiosk shown hides nothing` in `apps/locator/app/sr
+
+**Problem:** `TC-035 going normal with no kiosk shown hides nothing` in `apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskReapplyTest.kt:46` asserts `hides == 1`, which reads oddly against the name.
+
+**Suggested work:** rename to `a second unlock hides nothing more`, or capture `hides` before the second unlock and assert it is unchanged.
