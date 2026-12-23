@@ -226,13 +226,25 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **política de llamadas** (*call policy*): qué números puede llamar o le pueden llamar un device; tiene un modo,
   unos números permitidos y una región por defecto. La fija la persona del panel; la aplica el device. Evitar
   *bloqueo de llamadas*, *filtro*, *lista blanca*.
-- **modo** (de la política de llamadas): `OFF` (sin restricción), `ALL_CONTACTS` (solo la foto de la agenda) o
+- **modo** (de la política de llamadas): `OFF` (sin restricción), `ALL_CONTACTS` (solo la agenda, que el locator lee en el device:
+  la agenda del device, de la que la foto de la agenda es la copia en el server) o
   `EXPLICIT_LIST` (solo los números permitidos). No es el modo antirrobo ni el rastreo reducido.
 - **números permitidos** (*allowed numbers*, campo `allowed_numbers`): lista de números E.164 de la política de
   llamadas que cuenta en el modo `EXPLICIT_LIST`. Evitar *lista blanca*, *whitelist*.
 - **región por defecto** (*default region*, campo `default_region`): código de país de dos letras (por defecto `ES`)
   con el que el device normaliza a E.164 los números sin prefijo. Evitar *país*, *locale*.
 - **política por defecto**: la de un device sin política guardada: `OFF`, sin números permitidos, región `ES`.
+- **política guardada** (*saved call policy*): copia en el locator de la última política de llamadas obtenida del
+  server con `200`; con ella decide las llamadas sin red. Sin ella, la política por defecto. Evitar *caché de política*.
+- **agenda del device** (*device contacts*): los contactos de Android en el device, con todos sus números; en
+  `ALL_CONTACTS` el locator decide con ella, no con la foto de la agenda del server. Evitar *libreta*, *contactos* a
+  secas.
+- **número permitido** (en el locator): número de una llamada que, normalizado a E.164 con la región por defecto,
+  coincide con uno de los números permitidos (`EXPLICIT_LIST`) o de la agenda del device (`ALL_CONTACTS`).
+- **número oculto** (*hidden number*): llamada entrante sin número de llamante (oculto, privado, desconocido,
+  restringido); se rechaza con la restricción activa (modo distinto de `OFF`). Evitar *anónimo*.
+- **número de emergencia**: el que Android reconoce como de emergencia para la SIM y el país (p. ej. `112`); la
+  política de llamadas nunca lo corta. Evitar *número de urgencias*.
 - **`UPDATE_CALL_POLICY`**: comando que avisa al device de que su política de llamadas cambió; no lleva la
   política, el device la consulta. Evitar *push de política*.
 
