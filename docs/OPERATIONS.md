@@ -313,3 +313,38 @@ No llames a un número de emergencia para probarla.
 
 En el mismo menú (Marcación fija), pulsa «Desactivar marcación fija» y escribe el PIN2. La lista queda guardada en la
 SIM y se puede volver a activar.
+
+## 10. Releases
+
+Cada merge a `main` que toca `server/`, `apps/locator/` o `agent/` publica una release de GitHub `v<fecha>` (workflow
+`Release`) con todo construido desde el mismo commit:
+
+- `atalaya-server-x86_64-linux-<fecha>`: el binario estático del server.
+- `atalaya-locator-<fecha>.apk`: el locator.
+- `atalaya-agent-<versión>.zip`: el módulo Magisk.
+- `SHA256SUMS`.
+
+También se lanza a mano desde la pestaña Actions → Release → Run workflow.
+
+### La clave de firma del locator
+
+Android solo instala una actualización firmada con la misma clave que la app instalada, y desinstalar el locator
+destruye su clave mTLS (hay que volver a darlo de alta). El locator instalado está firmado con la clave debug del PC de
+desarrollo, `~/.android/debug.keystore`, así que la release usa esa misma clave, guardada como secret del repositorio.
+Sin el secret, el workflow falla en lugar de publicar un APK firmado con otra clave.
+
+Una vez, desde el PC de desarrollo:
+
+```sh
+base64 -w0 ~/.android/debug.keystore | gh secret set LOCATOR_DEBUG_KEYSTORE_B64 --repo redjhawk/atalaya
+```
+
+Guarda también una copia del fichero fuera del PC (gestor de contraseñas o USB): si se pierde, ninguna actualización
+se instala encima del locator actual.
+
+### Instalar una release
+
+1. Comprueba los ficheros: `sha256sum -c SHA256SUMS`.
+2. Server: pruébalo contra una copia de la base de datos en otros puertos antes de sustituir el servicio.
+3. Locator: `adb install -r atalaya-locator-<fecha>.apk` (se instala encima y conserva el alta).
+4. Agente: instala el ZIP desde Magisk y reinicia.
