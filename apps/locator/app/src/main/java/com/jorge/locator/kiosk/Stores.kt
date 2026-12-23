@@ -29,6 +29,14 @@ class ScheduleStore(private val dir: File) {
     }
 }
 
+/** The kiosk state decided, published in `kiosk-state` for the agent (contract agent-kiosk-hardening 1). */
+class KioskStateStore(private val dir: File) {
+    /** Writes `LOCKED\n` or `NORMAL\n`; never throws. */
+    fun publish(locked: Boolean) {
+        // Not implemented yet.
+    }
+}
+
 enum class OrderType { LOCK, UNLOCK }
 
 /** The order in force and when it was received. */

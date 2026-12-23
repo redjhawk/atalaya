@@ -1,6 +1,7 @@
 package com.jorge.locator.kiosk
 
 import com.jorge.locator.location.Clock
+import java.io.File
 import java.time.ZoneId
 
 /** The kiosk screen as Android shows it. */
@@ -32,6 +33,15 @@ fun interface DeviceZone {
     fun zone(): ZoneId
 }
 
+/** The controller as the application builds it, with its stores over [dir] (the app's `filesDir`). */
+fun kioskController(
+    dir: File,
+    clock: Clock,
+    zone: DeviceZone,
+    surface: KioskSurface,
+    alarm: ChangeAlarm,
+): KioskController = KioskController(clock, zone, ScheduleStore(dir), OrderStore(dir), surface, alarm, KioskStateStore(dir))
+
 /** Decides the kiosk state from the stored schedules and the order in force, and applies it. */
 class KioskController(
     private val clock: Clock,
@@ -40,6 +50,7 @@ class KioskController(
     private val orders: OrderStore,
     private val surface: KioskSurface,
     private val alarm: ChangeAlarm,
+    private val state: KioskStateStore,
 ) {
     private var loaded = false
     private var set: List<LockSchedule> = emptyList()

@@ -1,0 +1,4 @@
+43227c6847a62a98c68e2e94f8536affac09d1af82661c11e9447362036ade1f  apps/locator/app/src/test/java/com/jorge/locator/KioskHomeManifestTest.kt
+63fe60e2c7cfc6ff328e85d1dde2dcd858a4b0d0fe29760f74f5cf8e30dfc5d7  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskHardeningDocsTest.kt
+6e2a550b84c0fc0ed55492440928731d7c7630a68feaeceeeeec5a337549bbcb  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskHarness.kt
+c39a5668d0463dbdf3fcf148ddc045fd2c1df20a0317c28a45ca1d6bb6cf2b34  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskStateFileTest.kt

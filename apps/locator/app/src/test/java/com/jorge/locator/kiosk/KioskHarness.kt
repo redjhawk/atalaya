@@ -96,7 +96,12 @@ class FakeKioskSurface : KioskSurface {
         return true
     }
 
+    /** Runs inside [hide] before the kiosk goes away. */
+    @Volatile
+    var beforeHide: () -> Unit = {}
+
     override fun hide() {
+        beforeHide()
         hides++
         isInFront = false
         exists = false
@@ -144,9 +149,27 @@ class KioskRig(val dir: File, start: String, zone: ZoneId = MADRID) {
     val alarm = FakeChangeAlarm()
     private var built: KioskController? = null
 
+    /** Where the kiosk state is published; a test may point it at a place that cannot be written. */
+    var stateDir: File = dir
+
+    /** The state file the agent reads (contract agent-kiosk-hardening 1). */
+    val stateFile: File
+        get() = File(dir, "kiosk-state")
+
+    /** The state file's content, or null when absent. */
+    val published: String?
+        get() = stateFile.takeIf { it.isFile }?.readBytes()?.toString(Charsets.UTF_8)
+
     val controller: KioskController
-        get() = built ?: KioskController(clock, zone, ScheduleStore(dir), OrderStore(dir), surface, alarm)
-            .also { built = it }
+        get() = built ?: KioskController(
+            clock,
+            zone,
+            ScheduleStore(dir),
+            OrderStore(dir),
+            surface,
+            alarm,
+            KioskStateStore(stateDir),
+        ).also { built = it }
 
     val visible: Boolean
         get() = surface.isInFront
