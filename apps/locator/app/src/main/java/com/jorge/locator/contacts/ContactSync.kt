@@ -39,11 +39,15 @@ class ContactSync(
     private var again = false
     private var timer: Job? = null
     private var retryPending = false
+    private var debouncePending = false
     private var backoffMs = FIRST_RETRY_MS
 
     fun serviceStarted() = request()
 
-    fun agendaChanged() = synchronized(lock) { arm(DEBOUNCE_MS) }
+    fun agendaChanged() = synchronized(lock) {
+        debouncePending = true
+        arm(DEBOUNCE_MS)
+    }
 
     fun networkAvailable() {
         if (synchronized(lock) { retryPending }) request()
@@ -52,6 +56,7 @@ class ContactSync(
     private fun request() = synchronized(lock) {
         timer?.cancel()
         timer = null
+        debouncePending = false
         if (running) {
             again = true
         } else {
@@ -73,13 +78,17 @@ class ContactSync(
         }
     }
 
-    /** Ends a run: arms the next wake-up for [outcome]. Called under [lock]. */
+    /**
+     * Ends a run: arms the next wake-up for [outcome], unless an agenda change
+     * arrived during the run, whose debounce timer stays armed. Called under [lock].
+     */
     private fun settle(outcome: Outcome) {
         running = false
+        if (outcome == Outcome.FAILED) retryPending = true
+        if (debouncePending) return
         when (outcome) {
             Outcome.ACCEPTED -> arm(DAY_MS)
             Outcome.FAILED -> {
-                retryPending = true
                 arm(backoffMs)
                 backoffMs = minOf(backoffMs * 2, MAX_RETRY_MS)
             }
