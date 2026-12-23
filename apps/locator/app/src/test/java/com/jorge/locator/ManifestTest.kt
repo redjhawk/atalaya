@@ -25,6 +25,7 @@ val ALLOWED_PERMISSIONS = listOf(
     "ACTIVITY_RECOGNITION",
     "SCHEDULE_EXACT_ALARM",
     "SYSTEM_ALERT_WINDOW",
+    "READ_CONTACTS",
 ).map { "android.permission.$it" }
 
 val FORBIDDEN_PERMISSIONS = listOf(
@@ -39,6 +40,9 @@ val FORBIDDEN_PERMISSIONS = listOf(
     "FOREGROUND_SERVICE_CAMERA",
     "FOREGROUND_SERVICE_MICROPHONE",
     "FOREGROUND_SERVICE_PHONE_CALL",
+    "ANSWER_PHONE_CALLS",
+    "PROCESS_OUTGOING_CALLS",
+    "WRITE_CONTACTS",
 ).map { "android.permission.$it" }
 
 val FORBIDDEN_SERVICE_TYPES = listOf("camera", "microphone", "phoneCall")
@@ -132,22 +136,66 @@ class ManifestTest {
             "ACTIVITY_RECOGNITION",
             "SCHEDULE_EXACT_ALARM",
             "SYSTEM_ALERT_WINDOW",
+            "READ_CONTACTS",
         ).map { "android.permission.$it" }.toSet()
 
         assertEquals(expected, declaredPermissions(mergedXml()))
     }
 
     @Test
+    fun `TC-047 merged manifest declares exactly the earlier permissions plus READ_CONTACTS and no call permission`() {
+        val expected = listOf(
+            "ACCESS_FINE_LOCATION",
+            "ACCESS_COARSE_LOCATION",
+            "ACCESS_BACKGROUND_LOCATION",
+            "FOREGROUND_SERVICE",
+            "FOREGROUND_SERVICE_LOCATION",
+            "INTERNET",
+            "ACCESS_NETWORK_STATE",
+            "RECEIVE_BOOT_COMPLETED",
+            "POST_NOTIFICATIONS",
+            "ACTIVITY_RECOGNITION",
+            "SCHEDULE_EXACT_ALARM",
+            "SYSTEM_ALERT_WINDOW",
+            "READ_CONTACTS",
+        ).map { "android.permission.$it" }.toSet()
+        val callPermissions = listOf(
+            "CALL_PHONE",
+            "READ_PHONE_STATE",
+            "READ_CALL_LOG",
+            "ANSWER_PHONE_CALLS",
+            "PROCESS_OUTGOING_CALLS",
+            "WRITE_CONTACTS",
+        ).map { "android.permission.$it" }
+        val declared = declaredPermissions(mergedXml())
+
+        assertEquals(expected to emptyList<String>(), declared to callPermissions.filter { it in declared })
+    }
+
+    @Test
+    fun `TC-048 the guard rejects an added call permission and accepts READ_CONTACTS alone`() {
+        val results = listOf(
+            checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.READ_CALL_LOG")).any { "READ_CALL_LOG" in it },
+            checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.CALL_PHONE")).any { "CALL_PHONE" in it },
+            checkManifest(fixture(ALLOWED_PERMISSIONS - "android.permission.READ_CONTACTS"))
+                .any { "missing android.permission.READ_CONTACTS" in it },
+            checkManifest(fixture()).isEmpty(),
+        )
+
+        assertEquals(listOf(true, true, true, true), results)
+    }
+
+    @Test
     fun `TC-160 fixtures with an extra look-alike or missing activity recognition are rejected naming it`() {
         val violations = listOf(
             checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.CAMERA")),
-            checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.READ_CONTACTS")),
+            checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.WRITE_CONTACTS")),
             checkManifest(fixture(ALLOWED_PERMISSIONS + "com.google.android.gms.permission.ACTIVITY_RECOGNITION")),
             checkManifest(fixture(ALLOWED_PERMISSIONS - "android.permission.ACTIVITY_RECOGNITION")),
         )
         val named = listOf(
             "CAMERA",
-            "READ_CONTACTS",
+            "WRITE_CONTACTS",
             "com.google.android.gms.permission.ACTIVITY_RECOGNITION",
             "missing android.permission.ACTIVITY_RECOGNITION",
         )
@@ -176,12 +224,12 @@ class ManifestTest {
     fun `TC-091 fixtures with an extra forbidden or missing item are rejected naming it`() {
         val violations = listOf(
             checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.CAMERA")),
-            checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.READ_CONTACTS")),
+            checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.WRITE_CONTACTS")),
             checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.RECORD_AUDIO")),
             checkManifest(fixture(serviceType = "location|camera")),
             checkManifest(fixture(ALLOWED_PERMISSIONS - "android.permission.RECEIVE_BOOT_COMPLETED")),
         )
-        val named = listOf("CAMERA", "READ_CONTACTS", "RECORD_AUDIO", "camera", "missing android.permission.RECEIVE_BOOT_COMPLETED")
+        val named = listOf("CAMERA", "WRITE_CONTACTS", "RECORD_AUDIO", "camera", "missing android.permission.RECEIVE_BOOT_COMPLETED")
 
         assertEquals(
             List(5) { true },

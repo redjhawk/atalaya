@@ -1680,6 +1680,110 @@ impl Db {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Call policy in the panel (#135)
+// ---------------------------------------------------------------------------
+
+/// `GET /policies/{device}/call-state` with the given headers.
+pub fn call_state_request(device: &str, headers: &[(&str, &str)]) -> Request<Body> {
+    get(&format!("/policies/{device}/call-state"), headers)
+}
+
+/// `GET /contacts/{device}` with the given headers.
+pub fn photo_request(device: &str, headers: &[(&str, &str)]) -> Request<Body> {
+    get(&format!("/contacts/{device}"), headers)
+}
+
+/// The application state of `device` on a panel router, with no header.
+pub async fn call_state(panel: &Router, device: &str) -> Reply {
+    reply(panel, call_state_request(device, &[])).await
+}
+
+/// The contact photo of `device` on a panel router, with no header.
+pub async fn photo(panel: &Router, device: &str) -> Reply {
+    reply(panel, photo_request(device, &[])).await
+}
+
+/// The call policy of `device` on a panel router, with no header.
+pub async fn panel_policy(panel: &Router, device: &str) -> Reply {
+    reply(panel, policy_get_request(device, None)).await
+}
+
+/// The `last_contact` of `id` as the panel lists it in `GET /devices`;
+/// `None` when the device is not listed or the value is not a number.
+pub async fn listed_last_contact(panel: &Router, id: &str) -> Option<i64> {
+    let list = reply(panel, get("/devices", &[])).await.json();
+    list["devices"]
+        .as_array()?
+        .iter()
+        .find(|device| device["id"] == id)?
+        .get("last_contact")?
+        .as_i64()
+}
+
+/// Inserts one command of `kind` directly in the database file, with no ack
+/// time, as rows stored before #135 or states the routes never produce.
+pub async fn seed_typed_command(
+    path: &Path,
+    id: i64,
+    device: &str,
+    kind: &str,
+    status: &str,
+    created_at: i64,
+) {
+    let mut connection = connect(path).await;
+    sqlx::query(
+        "INSERT INTO commands (id, device_id, type, status, created_at) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(id)
+    .bind(device)
+    .bind(kind)
+    .bind(status)
+    .bind(created_at)
+    .execute(&mut connection)
+    .await
+    .expect("the command row is inserted");
+    connection.close().await.unwrap();
+}
+
+/// Sets `devices.contacts_synced_at` of `device` (a time the wall clock
+/// never gives).
+pub async fn seed_synced_at(path: &Path, device: &str, at: i64) {
+    let mut connection = connect(path).await;
+    sqlx::query("UPDATE devices SET contacts_synced_at = ? WHERE id = ?")
+        .bind(at)
+        .bind(device)
+        .execute(&mut connection)
+        .await
+        .expect("the sync time is set");
+    connection.close().await.unwrap();
+}
+
+/// Sets `commands.acked_at` of command `id`.
+pub async fn seed_acked_at(path: &Path, id: i64, at: i64) {
+    let mut connection = connect(path).await;
+    sqlx::query("UPDATE commands SET acked_at = ? WHERE id = ?")
+        .bind(at)
+        .bind(id)
+        .execute(&mut connection)
+        .await
+        .expect("the ack time is set");
+    connection.close().await.unwrap();
+}
+
+/// Sets `devices.last_contact` of `device` on a database file a server
+/// process owns.
+pub async fn seed_last_contact(path: &Path, device: &str, at: i64) {
+    let mut connection = connect(path).await;
+    sqlx::query("UPDATE devices SET last_contact = ? WHERE id = ?")
+        .bind(at)
+        .bind(device)
+        .execute(&mut connection)
+        .await
+        .expect("the last contact is set");
+    connection.close().await.unwrap();
+}
+
 /// The status and `status` field of a refresh, e.g. `(201, "sent")`.
 pub fn outcome(reply: &Reply) -> (StatusCode, String) {
     (

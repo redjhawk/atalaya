@@ -1,0 +1,1 @@
+This change stays inside the locator (apps/locator/). It does not change the server, so the verifier has nothing it can drive with `curl`. The behaviour is covered by the JVM tests in the acceptance criteria of `docs/specifications/locator-call-screening/functional.md`, plus the manual checklist on the reference device in apps/locator/README.md (FR-CALLSCREEN-025).

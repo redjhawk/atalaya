@@ -36,7 +36,8 @@ Modos (lo que el device aplicará; su aplicación no es parte de este cambio):
 
 - La aplicación de la política en el device (bloquear llamadas, llamadas de emergencia, normalizar números con la
   región por defecto): es del cambio del locator y del agente.
-- Página o formulario del panel para ver o editar la política; consulta de la política desde el panel.
+- Página o formulario del panel para ver o editar la política; consulta de la política desde el panel. Los añade
+  #135: `docs/specifications/call-policy-panel/functional.md` (`FR-CALLPANEL`).
 - Políticas de otro tipo (apps, horarios…).
 - Registro de llamadas o de intentos de llamada: no existe (FR-CONTACTS-014).
 - Historial de políticas anteriores: solo existe la vigente.
@@ -111,9 +112,9 @@ Objeto JSON con exactamente tres campos, igual en la petición del panel y en la
 
 ## Listeners
 
-- **FR-CALLPOLICY-016**: La política solo se consulta en el device API y solo se cambia en el panel: `PUT
-  /policies/{device}/call` en el device API y `GET /policies/{device}/call` en el panel reciben `404 Not Found` o
-  `405 Method Not Allowed`, no devuelven ninguna política y no cambian nada.
+- **FR-CALLPOLICY-016**: La política solo se cambia en el panel: `PUT /policies/{device}/call` en el device API
+  recibe `404 Not Found` o `405 Method Not Allowed`, no devuelve ninguna política y no cambia nada. Desde #135,
+  `GET /policies/{device}/call` existe también en el panel (FR-CALLPANEL-001).
 
 ## Errores del server
 
@@ -140,7 +141,7 @@ Objeto JSON con exactamente tres campos, igual en la petición del panel y en la
    y no cambia nada; un device inexistente responde `404`.
 6. La consulta sin cabecera, con huella desconocida, con la de otro device, a un device inexistente o revocado
    responde `401` idéntico al de telemetría.
-7. Cada método recibe `404` o `405` en el listener que no le corresponde, sin revelar ni cambiar la política.
+7. `PUT` recibe `404` o `405` en el device API, sin revelar ni cambiar la política.
 8. La supresión de un device borra su política.
 9. Forzar actualización sigue igual con un `UPDATE_CALL_POLICY` pendiente.
 10. Los tests usan huellas, ids y números de ejemplo evidentes; el repo no contiene datos reales.

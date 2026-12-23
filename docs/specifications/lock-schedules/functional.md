@@ -167,7 +167,8 @@ persona del panel):
 - **FR-LOCK-013**: Un comando `LOCK` o `UNLOCK` aparece siempre con exactamente los cinco campos `id`, `type`,
   `reason`, `status` y `created_at`, en `GET /commands/{device}`, por la conexión de comandos, en la respuesta de
   `POST /commands/{device}/ack` y en la de las rutas de bloqueo manual. Un comando `REQUEST_LOCATION` o
-  `RELOAD_LOCK_SCHEDULES` aparece con sus cuatro campos, sin `reason`.
+  `RELOAD_LOCK_SCHEDULES` aparece con sus cuatro campos, sin `reason`. El `last_command` de
+  `GET /policies/{device}/lock-state` lleva además `acked_at` (FR-LOCKPANEL-028, #130).
 - **FR-LOCK-014**: Los comandos `LOCK`, `UNLOCK` y `RELOAD_LOCK_SCHEDULES` se entregan, se envían por la conexión de
   comandos y se confirman con las mismas reglas que cualquier comando (FR-COMMAND-010 a FR-COMMAND-019, FR-WS-007 a
   FR-WS-018): con la conexión abierta se envían por ella al crearse, y si no, quedan `pending` hasta la siguiente
@@ -268,9 +269,9 @@ El **estado de bloqueo** de un device tiene:
 
 - **FR-LOCK-055**: Para un device dado de alta (con huella o revocado) responde `200 OK` con un objeto con exactamente
   los campos `state`, `origin`, `since` (el estado de bloqueo) y `desired` (el estado deseado en el instante de la
-  petición, `NORMAL` o `LOCKED`).
+  petición, `NORMAL` o `LOCKED`). Desde #130 lleva también `last_command` (FR-LOCKPANEL-028 a FR-LOCKPANEL-030).
 - **FR-LOCK-056**: Un device recién dado de alta, sin franjas ni bloqueos manuales, responde
-  `{"state": "NORMAL", "origin": null, "since": null, "desired": "NORMAL"}`.
+  `{"state": "NORMAL", "origin": null, "since": null, "desired": "NORMAL"}` (desde #130, con `"last_command": null`).
 - **FR-LOCK-057**: `state` y `desired` pueden diferir: tras crearse un `LOCK` sin ack `ok` todavía, `desired` es
   `LOCKED` y `state` sigue en su valor anterior.
 - **FR-LOCK-058**: Un `{device}` que no existe recibe `404 Not Found`.

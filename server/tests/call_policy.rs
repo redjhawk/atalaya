@@ -394,7 +394,9 @@ async fn tc_025_a_change_of_one_device_leaves_the_other_policy() {
 
 /// TC-026
 #[tokio::test]
-async fn tc_026_each_listener_has_only_its_own_method() {
+async fn tc_026_the_device_api_has_no_put() {
+    // Since #135 the panel also answers `GET` (FR-CALLPANEL-001); the device
+    // API still has no `PUT`.
     let fx = Fx::new().await;
     fx.given(&explicit()).await;
     let before = fx.db.all_rows().await;
@@ -404,17 +406,14 @@ async fn tc_026_each_listener_has_only_its_own_method() {
         policy_put_request("dev-a", &[(HEADER, FP_A)], &policy("OFF", &[], "ES")),
     )
     .await;
-    let on_panel = reply(&fx.panel(), policy_get_request("dev-a", Some(FP_A))).await;
 
-    let mut leaked = Vec::new();
-    for answered in [on_device, on_panel] {
-        let refused = answered.status == StatusCode::NOT_FOUND
-            || answered.status == StatusCode::METHOD_NOT_ALLOWED;
-        if !refused || answered.text().contains("EXPLICIT_LIST") || answered.text().contains(N1) {
-            leaked.push(answered);
-        }
-    }
-    assert_eq!((leaked, fx.db.all_rows().await == before), (vec![], true));
+    let refused = on_device.status == StatusCode::NOT_FOUND
+        || on_device.status == StatusCode::METHOD_NOT_ALLOWED;
+    let leaked = on_device.text().contains("EXPLICIT_LIST") || on_device.text().contains(N1);
+    assert_eq!(
+        (refused, leaked, fx.db.all_rows().await == before),
+        (true, false, true)
+    );
 }
 
 /// TC-027

@@ -1,0 +1,45 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 0;
+  color: #222;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid #ddd;
+}
+
+.bar h1 {
+  font-size: 1.2rem;
+  margin: 0;
+}
+
+main {
+  padding: 0 1rem 1rem;
+  max-width: 48rem;
+}
+
+fieldset label {
+  display: block;
+}
+
+ul {
+  list-style: none;
+  padding-left: 0;
+}
+
+li {
+  padding: 0.15rem 0;
+}
+
+#message:empty {
+  display: none;
+}
+
+[hidden] {
+  display: none !important;
+}

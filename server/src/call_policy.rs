@@ -137,6 +137,38 @@ pub async fn query(
 }
 
 // ---------------------------------------------------------------------------
+// GET /policies/{device}/call (panel)
+// ---------------------------------------------------------------------------
+
+/// The stored or default policy of an enrolled or revoked device; headers
+/// are never read and nothing is written.
+pub async fn show(
+    State(state): State<PanelState>,
+    device: Result<Path<String>, PathRejection>,
+) -> Response {
+    let Ok(Path(device)) = device else {
+        return device_not_found();
+    };
+    match read(&state.pool, &device).await {
+        Ok(Some(policy)) => Json(policy).into_response(),
+        Ok(None) => device_not_found(),
+        Err(_) => database_unavailable(),
+    }
+}
+
+async fn read(pool: &sqlx::SqlitePool, device: &str) -> Result<Option<CallPolicy>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM devices WHERE id = ?")
+        .bind(device)
+        .fetch_optional(&mut *tx)
+        .await?;
+    if exists.is_none() {
+        return Ok(None);
+    }
+    stored(&mut tx, device).await.map(Some)
+}
+
+// ---------------------------------------------------------------------------
 // PUT /policies/{device}/call (panel)
 // ---------------------------------------------------------------------------
 
