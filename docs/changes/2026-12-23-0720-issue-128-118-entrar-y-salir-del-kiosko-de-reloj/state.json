@@ -1,11 +1,11 @@
 {
   "issue": 128,
-  "stage": "review",
-  "round": 1,
+  "stage": "triage",
+  "round": 2,
   "series_start": 0,
   "pr": 187,
   "components": [
     "locator"
   ],
-  "reviewed_head": "0a732474dc6b9117dda72907b513a18bece8ea98"
+  "reviewed_head": "dd6f34e01a6a37c665c9007a61f3f08c65ce3d35"
 }

@@ -1,0 +1,10 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/kiosk/KioskController.kt",
+    "line": 12,
+    "category": "test",
+    "body": "The R1-01 fix adds `KioskSurface.exists`, but `FakeKioskSurface` (src/test/.../kiosk/KioskHarness.kt:65) does not override it, so it falls back to the default `isInFront`. No test covers a paused kiosk that must be finished when the state goes NORMAL (factory-testing-rules). Add a fake state 'exists but not in front' and a test for it. Also, the default body `get() = isInFront` is speculative generality that hides this gap; make `exists` abstract so every fake has to set it.",
+    "axis": "standards",
+    "id": "R2-01"
+  }
+]
