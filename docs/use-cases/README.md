@@ -275,6 +275,18 @@ Estado del rastreo en el panel (`docs/specifications/tracking-status/functional.
 
 - [UC-AGENTPERM-001 Permisos del locator sin tocar el móvil](agent-permissions/UC-AGENTPERM-001-permisos-del-locator-sin-tocar-el-movil.md)
 
+## agent-kiosk-hardening
+
+Especificación: [agent-kiosk-hardening](../specifications/agent-kiosk-hardening/functional.md) (#129).
+
+- [UC-AGENTKIOSK-001 Aplicar el refuerzo al pasar a `LOCKED`](agent-kiosk-hardening/UC-AGENTKIOSK-001-aplicar-el-refuerzo-al-pasar-a-locked.md)
+- [UC-AGENTKIOSK-002 Quitar el refuerzo al pasar a `NORMAL`](agent-kiosk-hardening/UC-AGENTKIOSK-002-quitar-el-refuerzo-al-pasar-a-normal.md)
+- [UC-AGENTKIOSK-003 Devolver el kiosko al frente](agent-kiosk-hardening/UC-AGENTKIOSK-003-devolver-el-kiosko-al-frente.md)
+- [UC-AGENTKIOSK-004 Reproducción en curso y apps nuevas durante el refuerzo](agent-kiosk-hardening/UC-AGENTKIOSK-004-reproduccion-en-curso-y-apps-nuevas.md)
+- [UC-AGENTKIOSK-005 Reaplicar el refuerzo al arrancar el device](agent-kiosk-hardening/UC-AGENTKIOSK-005-reaplicar-el-refuerzo-al-arrancar.md)
+- [UC-AGENTKIOSK-006 Fallos al aplicar el refuerzo](agent-kiosk-hardening/UC-AGENTKIOSK-006-fallos-al-aplicar-el-refuerzo.md)
+- [UC-AGENTKIOSK-007 Verificar el refuerzo](agent-kiosk-hardening/UC-AGENTKIOSK-007-verificar-el-refuerzo.md)
+
 ## fdn-hardening
 
 Especificación: [fdn-hardening](../specifications/fdn-hardening/functional.md).
