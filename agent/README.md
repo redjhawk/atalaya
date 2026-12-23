@@ -36,8 +36,8 @@ nothing and copies nothing.
 | Permissions it grants | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `POST_NOTIFICATIONS`, `ACTIVITY_RECOGNITION` (#82): only those the installed locator declares |
 | How it starts the service | `am start-foreground-service -n com.jorge.locator/.LocationService -a com.jorge.locator.action.BOOT`: idle, with no fix (ADR 0005) |
 | How it reinstalls it | `pm install`/`pm install-multiple -r` from the local copy, when the locator is gone (#94) |
-| What it reads | `pm path`, and from `dumpsys package com.jorge.locator` the permissions the locator declares and which are granted; nothing in the locator's storage |
-| What it writes | Its own log, `/data/adb/atalaya/agent.log` (64 KiB, one rotated file): times and events, with no location, ids or keys. A local copy of the locator's APK under `/data/adb/atalaya/apk/` (#94) |
+| What it reads | `pm path`, and from `dumpsys package com.jorge.locator` the permissions the locator declares and which are granted. In the locator's storage, only the one-word kiosk state file `/data/data/com.jorge.locator/files/kiosk-state` (`LOCKED` or `NORMAL`; contract in `docs/specifications/agent-kiosk-hardening/contract.md`) |
+| What it writes | Its own log, `/data/adb/atalaya/agent.log` (64 KiB, one rotated file): times and events, with no location, ids or keys. A local copy of the locator's APK under `/data/adb/atalaya/apk/` (#94). The kiosk hardening it applied under `/data/adb/atalaya/kiosk/` |
 
 **What it never does:**
 - It never talks to the server, and holds no device key or certificate: anything to send goes through the locator
@@ -71,10 +71,60 @@ the reinstall itself, not by reading anything in the locator's storage. Systemiz
 longer reachable, which also keeps the identity alive, is the follow-up #96. Specification:
 `docs/specifications/locator-persistence/`.
 
+## Kiosk hardening
+
+The locator decides the kiosk state and writes it to `kiosk-state` (`LOCKED` or `NORMAL`). The agent reads it every
+second, in its own loop, apart from the 5-minute watchdog. It applies the hardening within 10 s of `LOCKED` and
+removes it within 10 s of `NORMAL`. A repeated state changes nothing. A missing, empty or unknown file is never read as
+`LOCKED`. With no locator installed the state is `NORMAL`. Specification: `docs/specifications/agent-kiosk-hardening/`.
+
+**What it does while `LOCKED`:**
+- The kiosk becomes the home screen: `cmd role add-role-holder --user 0 android.app.role.HOME com.jorge.locator`, with
+  no chooser.
+- The notification shade, quick settings and Recents are disabled:
+  `cmd statusbar send-disable-flag expand-notifications quick-settings recents`.
+- Every app with a launcher icon is suspended (`pm suspend --user 0`), except the minimum list. A suspended app cannot
+  be opened, and its notifications are hidden. Packages without an icon (for example Google Play services) are never
+  suspended.
+- Each second, if a screen outside the allowed screens is in front, the kiosk is started again within 2 s
+  (`am start -n com.jorge.locator/com.jorge.locator.kiosk.ClockLockActivity`).
+
+**The minimum list** is never suspended. It holds the locator, the phone app (`DIALER` role), the emergency app
+(`EMERGENCY` role), the clock (the `SHOW_ALARMS` handler) and the packages of the optional `KIOSK_KEEP`. On a new vendor,
+check this list first.
+
+**The allowed screens** are the kiosk (or its `KioskHome` alias), the lock screen and power menu (`com.android.systemui`),
+the emergency app and every screen whose class is in `KIOSK_ALLOWED_SCREENS`. By default that is the incoming call
+screen, the alarm screen and the emergency dialer. The normal dialer is not allowed, so only emergency calls can be
+made. The agent never touches the emergency call, SOS, an alarm, the volume or power keys.
+
+**Playback in progress.** The agent reads `dumpsys media_session` and does not suspend an app that is playing, so its
+music keeps going with the kiosk in front. Its screen is still not allowed. After a pause or stop, the next watchdog
+cycle suspends it. The same cycle suspends a newly installed icon app.
+
+**What it remembers for a reboot** (`/data/adb/atalaya/kiosk/`): that hardening is applied, the real launcher, the apps
+it suspended (not those already suspended before), and the apps Android refused. After a reboot, it applies the
+remembered hardening again at once, without waiting for the locator. It waits up to 120 s for a readable state. After
+that, an unreadable state counts as `NORMAL`.
+
+**How it is restored** on `NORMAL`: the remembered launcher gets the home role back, then
+`cmd statusbar send-disable-flag none`, then `pm unsuspend` for exactly the apps it suspended. A package suspended before
+hardening stays suspended. A failed step is retried each second. When nothing is left, the directory is cleared.
+
+**Log lines** (no package names, ids or locations): `kiosk hardening applied`, `kiosk hardening removed`,
+`kiosk: step home|bar failed`, `kiosk: restore step failed`, `kiosk: some packages cannot be suspended`. Each failure
+is logged once per application. Refused packages are not retried until the next application.
+
+**Manual rollback** of a hardened device without the module: run
+`touch /data/adb/modules/atalaya-agent/disable` and reboot. Then run
+`cmd role add-role-holder --user 0 android.app.role.HOME <launcher>`, `pm unsuspend --user 0 <pkg>` for each line of
+`/data/adb/atalaya/kiosk/suspended`, and `cmd statusbar send-disable-flag none`.
+
 ## Configuration
 
 Optional: `/data/adb/atalaya/agent.conf`, root only (see `module/agent.conf.example`).
-- It holds `KEY=value` lines: `LOCATOR_PACKAGE`, and `WATCH_INTERVAL` in seconds (at least 30).
+- It holds `KEY=value` lines: `LOCATOR_PACKAGE`, `WATCH_INTERVAL` in seconds (at least 30), and for the kiosk
+  `KIOSK_KEEP` (package names) and `KIOSK_ALLOWED_SCREENS` (class names), both space-separated.
 - It is parsed, never run, and invalid values or unknown keys are ignored and logged.
 - Nothing in it is secret, and no real configuration is kept in the repository.
 
@@ -86,6 +136,7 @@ module/
   customize.sh         Install hook: needs API 31+, sets file modes.
   service.sh           Magisk late_start service: starts the watchdog in the background.
   lib/agent.sh         The agent itself (POSIX sh; mksh on the device).
+  lib/kiosk.sh         Kiosk hardening, its one-second loop.
   agent.conf.example   Configuration template.
   META-INF/…           Standard Magisk installer stub.
 build.sh               Builds dist/atalaya-agent-<version>.zip (unsigned, reproducible file order and times).
@@ -105,8 +156,8 @@ agent/build.sh                    # → agent/dist/atalaya-agent-<version>.zip
 ## Install for development (not production)
 
 ```sh
-adb push agent/dist/atalaya-agent-0.2.0.zip /data/local/tmp/
-adb shell "su -c 'magisk --install-module /data/local/tmp/atalaya-agent-0.2.0.zip'"
+adb push agent/dist/atalaya-agent-0.4.0.zip /data/local/tmp/
+adb shell "su -c 'magisk --install-module /data/local/tmp/atalaya-agent-0.4.0.zip'"
 adb shell "su -c reboot"
 ```
 
@@ -134,3 +185,15 @@ adb shell "su -c 'ATALAYA_DIR=/data/local/tmp/atalaya-agent-state; export ATALAY
    locator that declares it (#83), the same for physical activity (`ACTIVITY_RECOGNITION`).
 5. Reinstall the locator with `adb install -r`: the next cycle logs "permissions applied".
 6. `agent.log` contains no coordinates, device id, fingerprint or address.
+
+Kiosk hardening, on the reference device (XCover, Android 14). First prove each command of the "Kiosk hardening"
+section by hand, including the `statusbar` flags:
+
+7. With the kiosk visible during a `LOCKED` slot: Home, Recents and swiping down the notification shade do not leave
+   it.
+8. A suspended app does not open.
+9. Opening the normal dialer brings the kiosk back.
+10. An emergency call, an alarm and answering an incoming call all work. At the end, the kiosk is visible.
+11. Music playing when hardening is applied keeps playing. After you pause it, its app is suspended at the next cycle.
+12. On `NORMAL`, the real launcher, the bar, quick settings and the apps come back.
+13. After a reboot inside a slot, hardening comes back. After a reboot outside it, everything is restored.
