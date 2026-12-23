@@ -1,0 +1,13 @@
+{
+  "issue": 192,
+  "stage": "tests",
+  "round": 0,
+  "series_start": 0,
+  "pr": "",
+  "components": [
+    "locator"
+  ],
+  "split_parent": 129,
+  "contract": "docs/specifications/agent-kiosk-hardening/contract.md",
+  "parent_change": "docs/changes/2026-12-23-0804-issue-129-118-reforzar-el-kiosko-de-reloj-desde-e"
+}
