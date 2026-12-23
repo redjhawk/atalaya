@@ -8,6 +8,7 @@ use axum::response::{IntoResponse, Response};
 
 const MAP_PAGE: &[u8] = include_bytes!("../static/map.html");
 const DEVICES_PAGE: &[u8] = include_bytes!("../static/devices.html");
+const CALL_POLICY_PAGE: &[u8] = include_bytes!("../static/call_policy.html");
 
 const JS: &str = "text/javascript; charset=utf-8";
 const CSS: &str = "text/css; charset=utf-8";
@@ -19,6 +20,16 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("map.css", CSS, include_bytes!("../static/map.css")),
     ("devices.js", JS, include_bytes!("../static/devices.js")),
     ("devices.css", CSS, include_bytes!("../static/devices.css")),
+    (
+        "call_policy.js",
+        JS,
+        include_bytes!("../static/call_policy.js"),
+    ),
+    (
+        "call_policy.css",
+        CSS,
+        include_bytes!("../static/call_policy.css"),
+    ),
     (
         "leaflet/leaflet.js",
         JS,
@@ -66,6 +77,11 @@ const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; \
 /// The same page for every device: the script reads the id from the URL.
 pub async fn map_page(Path(_device): Path<String>) -> Response {
     page(MAP_PAGE)
+}
+
+/// The call policy page (#135), the same for every device.
+pub async fn call_policy_page(Path(_device): Path<String>) -> Response {
+    page(CALL_POLICY_PAGE)
 }
 
 /// The panel's root: the list of devices (#65).

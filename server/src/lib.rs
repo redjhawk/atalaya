@@ -1,6 +1,7 @@
 //! Atalaya server: the device API and the panel, on two separate listeners.
 
 pub mod call_policy;
+pub mod call_policy_panel;
 pub mod cli;
 pub mod command_connection;
 pub mod commands;
@@ -27,7 +28,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::{FromRef, State};
 use axum::http::{HeaderName, StatusCode};
-use axum::routing::{get, post, put};
+use axum::routing::{get, post};
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use tokio::net::TcpListener;
@@ -133,7 +134,16 @@ fn panel_routes(state: PanelState) -> Router {
         .route("/policies/{device}/unlock", post(lock::unlock))
         .route("/policies/{device}/lock-state", get(lock::get_state))
         .route("/map/{device}", get(panel_assets::map_page))
-        .route("/policies/{device}/call", put(call_policy::change))
+        .route(
+            "/policies/{device}/call",
+            get(call_policy::show).put(call_policy::change),
+        )
+        .route(
+            "/policies/{device}/call-state",
+            get(call_policy_panel::state),
+        )
+        .route("/contacts/{device}", get(call_policy_panel::contacts))
+        .route("/call-policy/{device}", get(panel_assets::call_policy_page))
         .route("/status/{device}", get(status::show))
         .route("/static/{*path}", get(panel_assets::asset))
         .with_state(state)

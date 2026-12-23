@@ -1,6 +1,6 @@
 //! `POST /contacts/{device}/sync` on the device API (#131): the device sends
 //! its whole contact list, which replaces the stored contact photo. Identity
-//! is checked exactly as telemetry does (ADR 0003). No route reads the photo.
+//! is checked exactly as telemetry does (ADR 0003). The panel reads the photo (`call_policy_panel`).
 
 use axum::Json;
 use axum::body::Body;
@@ -52,7 +52,7 @@ pub async fn sync(
     let Some(contacts) = bytes.as_deref().and_then(parse_contacts) else {
         return (StatusCode::BAD_REQUEST, "invalid contacts\n").into_response();
     };
-    match replace(&state.pool, &identity, &contacts).await {
+    match replace(&state.pool, &identity, &contacts, state.clock.now_ms()).await {
         Ok(true) => Json(serde_json::json!({ "contacts": contacts.len() })).into_response(),
         Ok(false) => unauthorized(),
         Err(_) => database_unavailable(),
@@ -86,6 +86,7 @@ async fn replace(
     pool: &SqlitePool,
     identity: &Identity,
     contacts: &[Contact],
+    now: i64,
 ) -> Result<bool, sqlx::Error> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     if !still_enrolled(&mut tx, identity).await? {
@@ -104,6 +105,11 @@ async fn replace(
             .execute(&mut *tx)
             .await?;
     }
+    sqlx::query("UPDATE devices SET contacts_synced_at = ? WHERE id = ?")
+        .bind(now)
+        .bind(&identity.device)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(true)
 }
