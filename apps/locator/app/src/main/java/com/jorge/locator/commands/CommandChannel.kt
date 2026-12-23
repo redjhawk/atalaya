@@ -27,6 +27,15 @@ fun interface Scheduler {
     fun schedule(delayMs: Long, action: () -> Unit): Cancellable
 }
 
+/** Runs the kiosk commands; each returns `true` when carried out. */
+interface KioskCommandHandler {
+    suspend fun lock(): Boolean
+
+    suspend fun unlock(): Boolean
+
+    suspend fun reloadSchedules(): Boolean
+}
+
 fun interface Cancellable {
     fun cancel()
 }
@@ -37,6 +46,7 @@ data class WireCommand(
     val id: Long,
     val type: String,
     val status: String? = null,
+    val reason: String? = null,
     @SerialName("created_at") val createdAt: Long? = null,
 )
 
@@ -70,6 +80,9 @@ class CommandChannel(
 
     @Volatile
     var executor: CommandExecutor? = null
+
+    @Volatile
+    var kiosk: KioskCommandHandler? = null
 
     private var running = false
     private var socket: WebSocket? = null
@@ -167,6 +180,9 @@ class CommandChannel(
         try {
             val carried = when (command.type) {
                 REQUEST_LOCATION -> executor?.requestLocation() ?: false
+                LOCK -> kiosk?.lock() ?: false
+                UNLOCK -> kiosk?.unlock() ?: false
+                RELOAD_LOCK_SCHEDULES -> kiosk?.reloadSchedules() ?: false
                 else -> false
             }
             val status = if (carried) OK else ERROR
@@ -225,6 +241,9 @@ class CommandChannel(
 
     companion object {
         const val REQUEST_LOCATION = "REQUEST_LOCATION"
+        const val LOCK = "LOCK"
+        const val UNLOCK = "UNLOCK"
+        const val RELOAD_LOCK_SCHEDULES = "RELOAD_LOCK_SCHEDULES"
         const val OK = "ok"
         const val ERROR = "error"
         private const val NORMAL_CLOSURE = 1000

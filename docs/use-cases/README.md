@@ -118,6 +118,21 @@ Franjas de bloqueo y estado de bloqueo (`docs/specifications/lock-schedules/func
 
 FR-LOCK-025 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso de uso.
 
+## locator-clock-kiosk
+
+Kiosko de reloj del locator (`docs/specifications/locator-clock-kiosk/functional.md`, `FR-KIOSK`, #128).
+
+- [UC-KIOSK-001](locator-clock-kiosk/UC-KIOSK-001-ver-el-kiosko-de-reloj.md): ver el kiosko de reloj a pantalla completa.
+- [UC-KIOSK-002](locator-clock-kiosk/UC-KIOSK-002-entrar-y-salir-por-franja-sin-red.md): entrar y salir del kiosko por franja, también sin red.
+- [UC-KIOSK-003](locator-clock-kiosk/UC-KIOSK-003-reevaluar-ante-cambio-de-hora-o-zona.md): reevaluar ante un cambio de hora o de zona horaria.
+- [UC-KIOSK-004](locator-clock-kiosk/UC-KIOSK-004-aplicar-un-lock-o-unlock-y-confirmarlo.md): aplicar un `LOCK` o `UNLOCK` y confirmarlo con el ack.
+- [UC-KIOSK-005](locator-clock-kiosk/UC-KIOSK-005-conservar-la-orden-en-vigor-tras-reiniciar.md): conservar la orden en vigor tras reiniciar.
+- [UC-KIOSK-006](locator-clock-kiosk/UC-KIOSK-006-arrancar-y-aplicar-las-franjas-guardadas.md): arrancar y aplicar las franjas guardadas.
+- [UC-KIOSK-007](locator-clock-kiosk/UC-KIOSK-007-recargar-las-franjas-con-reload-lock-schedules.md): recargar las franjas con `RELOAD_LOCK_SCHEDULES`.
+- [UC-KIOSK-008](locator-clock-kiosk/UC-KIOSK-008-conceder-los-permisos-del-kiosko.md): conceder los permisos del kiosko al desplegar.
+- [UC-KIOSK-009](locator-clock-kiosk/UC-KIOSK-009-usar-el-device-con-el-kiosko-visible.md): usar el device con el kiosko visible.
+- [UC-KIOSK-010](locator-clock-kiosk/UC-KIOSK-010-verificar-el-kiosko.md): verificar con tests de JVM y la lista manual.
+
 ## refresh-button
 
 Botón «Actualizar ahora» del mapa (`docs/specifications/refresh-button/functional.md`, `FR-REFRESH`).

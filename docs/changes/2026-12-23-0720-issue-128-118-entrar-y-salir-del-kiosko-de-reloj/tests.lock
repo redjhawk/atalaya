@@ -1,0 +1,15 @@
+5c8617fd2dd40ef983d2cf8afffa97952b7d82779f09a857001a672ba123c63b  apps/locator/app/src/test/java/com/jorge/locator/ManifestTest.kt
+885251bb5478ff3e5af3ed55dc6a3588dc4bd9269b80bdf93a3a49cbdfee8731  apps/locator/app/src/test/java/com/jorge/locator/foreground/KioskCoexistenceTest.kt
+6dbf89f1d995a81abbb5ee5724b45d7cf5e7074c1dd334924642cdf2ebf9fbfb  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskActivityTest.kt
+e276c1862cb96cd8d83afb1375908cd4c94454bb8ce561d134a4c6df8eb7089c  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskAlarmTest.kt
+1bec40da3645bfa05f92ffc43df809f2043eafc5221b1341f8d9b947609472e0  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskCommandTest.kt
+2f0d592336fb6060ebdeeaa05afbf3f679e0beb36f9eaa793e0cef1e38a103fe  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskDocsTest.kt
+3e6f70826bdc85eafc58e500fe71f7d20798c1f56c1a4faedf8632b9dafe2118  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskHarness.kt
+768838726da80e9b8c58842138116df9c6f7a971caccb1bc6539ba062c9000ec  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskOrderTest.kt
+4cd31c1d84086d00086ea6f01136b490ac92192c563807c030193a819d635678  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskReapplyTest.kt
+6511b59b9d41955049613b593be26764f019a73c3132b02ca8c1597bb8db77ad  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskRestartTest.kt
+dcebb15be53e21bcd6e6eaad40cd9f9c35cd212ae3ea0d7113d7eea24ed8d086  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskScheduleTest.kt
+14039ed075e875091187e0cf1464aa2e0c01c7ac0cdca9d02d29d205079b89a2  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskSyncTest.kt
+84e0d6535dfee77b538bb33fe80d40a0116999204b2f401c9dfb854275683fb1  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskTextsTest.kt
+50f954ae973d0fa4c89d2b7cdd07678a6eeeaa9d120a389ad188587d6bff766f  apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskZoneTest.kt
+4271e48d5243efb5b8b76911441aa3a2cf08a233e636b3b02107d83a27bc77b8  apps/locator/app/src/test/java/com/jorge/locator/kiosk/ScheduleEvaluationTest.kt

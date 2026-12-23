@@ -1,0 +1,10 @@
+[
+  {
+    "file": "apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskReapplyTest.kt",
+    "line": 46,
+    "category": "readability",
+    "body": "Test name says 'hides nothing' but the body asserts hides == 1 (the first unlock hides the kiosk; the second unlock adds nothing). Rename to say a second unlock hides nothing more, or assert the count before and after the second unlock, so the name matches the check.",
+    "axis": "standards",
+    "id": "R3-01"
+  }
+]

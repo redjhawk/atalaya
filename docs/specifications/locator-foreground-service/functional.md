@@ -129,6 +129,8 @@ arranca el servicio y se pide un fix one-shot sin el server. El manifiesto decla
   Android genera para la app (los que empiezan por `com.jorge.locator.`), que no dan acceso a nada del device.
   > **Cambio (2026-12-02, #83):** la lista incluye además `ACTIVITY_RECOGNITION`, que usa el rastreo continuo
   > (FR-TRACKING-019).
+  > **Cambio (2026-12-23, #128):** la lista incluye además `SCHEDULE_EXACT_ALARM` y `SYSTEM_ALERT_WINDOW`, que usa el
+  > kiosko de reloj (FR-KIOSK-026).
 - **FR-FGSERVICE-008**: En particular, el manifiesto final no declara `CAMERA`, `RECORD_AUDIO`, `SEND_SMS`,
   `RECEIVE_SMS`, `READ_SMS`, `CALL_PHONE`, `READ_PHONE_STATE`, `READ_CALL_LOG` ni ningún otro permiso de cámara,
   micrófono, SMS o llamadas, y ningún servicio declara los tipos de primer plano `camera`, `microphone` ni `phoneCall`.

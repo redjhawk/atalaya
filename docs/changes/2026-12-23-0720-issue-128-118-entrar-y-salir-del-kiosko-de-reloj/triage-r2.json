@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "Verified: KioskController.kt:68 hides on `surface.exists`, but FakeKioskSurface (KioskHarness.kt:67) only has `isInFront` and inherits `exists = isInFront`, so no test can express a paused kiosk that must be finished on NORMAL; the round-1 blocking fix is unproven. Making `exists` abstract (code side) is optional once the fake overrides it.",
+    "followup": "none"
+  }
+]

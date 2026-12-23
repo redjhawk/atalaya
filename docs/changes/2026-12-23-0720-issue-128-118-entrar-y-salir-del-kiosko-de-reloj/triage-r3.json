@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R3-01",
+    "blocking": false,
+    "reason": "The test does prove its case: after a first unlock hides the kiosk (hides == 1), the second unlock with no kiosk shown leaves the count at 1, so it hid nothing more. Only the name is slightly loose.",
+    "followup": "note",
+    "todo": "**Problem:** `TC-035 going normal with no kiosk shown hides nothing` in `apps/locator/app/src/test/java/com/jorge/locator/kiosk/KioskReapplyTest.kt:46` asserts `hides == 1`, which reads oddly against the name.\n\n**Suggested work:** rename to `a second unlock hides nothing more`, or capture `hides` before the second unlock and assert it is unchanged."
+  }
+]
