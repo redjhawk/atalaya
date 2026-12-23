@@ -1,0 +1,34 @@
+[
+  {
+    "file": "server/static/call_policy.js",
+    "line": 61,
+    "category": "bug",
+    "body": "FR-CALLPANEL-028: 'Con 1000 números permitidos, la página no añade ninguno más y muestra un mensaje que dice que se alcanzó el máximo.' The MAX_NUMBERS check only exists in addNumber (the «Añadir» button). Ticking a contact checkbox pushes its number with no limit check, so with 1000 allowed numbers the page still adds a 1001st, and the save then fails on the server with a generic 'No se guardó' message. Suggested fix: in the checkbox change handler, when allowed.length >= MAX_NUMBERS and the number is not already allowed, revert box.checked to false and show the same maximum message.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/call_policy_panel.rs",
+    "line": 71,
+    "category": "simplify",
+    "body": "Duplicated code: the device-exists query `SELECT 1 FROM devices WHERE id = ?` is now written again here, in call_policy::read (call_policy.rs:161) and already in call_policy.rs:215, commands.rs:206, locations.rs:86 and lock.rs:119. Consider one shared helper (e.g. in identity or devices) and reuse it in `read` and `read_state`.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/call_policy_panel.rs",
+    "line": 110,
+    "category": "nit",
+    "body": "`match row { Some(row) => Some(..), None => None }` is a hand-written `Option::map` with a fallible body; use `row.map(|row| -> Result<_, sqlx::Error> {..}).transpose()?` or keep as is if clarity is preferred.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/src/contact_sync.rs",
+    "line": 3,
+    "category": "nit",
+    "body": "The module doc line is longer than the surrounding wrapped lines (rustfmt does not wrap comments); rewrap to the ~80-column style used in this header.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]

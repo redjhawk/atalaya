@@ -33,6 +33,7 @@
 
   const deviceId = decodeURIComponent(location.pathname.slice('/map/'.length));
   byId('device').textContent = deviceId;
+  byId('call-policy').href = '/call-policy/' + encodeURIComponent(deviceId);
   byId('lock-link').href = '/lock/' + encodeURIComponent(deviceId);
 
   // No fade: a closed popup leaves the page at once, so a day load never

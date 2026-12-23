@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atalaya · Política de llamadas</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/call_policy.css">
+</head>
+<body>
+<header class="bar" id="header" hidden>
+<a href="/map/" id="back">← Mapa</a>
+<h1>Política de llamadas</h1>
+<p id="device"></p>
+</header>
+<main>
+<p id="load-status" role="status">Cargando política…</p>
+<section id="state" hidden aria-label="Estado">
+<p>Estado: <span id="apply-state"></span></p>
+<p>Última sincronización de la agenda: <span id="synced"></span></p>
+<p>Último ack: <span id="last-ack"></span></p>
+</section>
+<form id="policy" hidden>
+<fieldset>
+<legend>Modo</legend>
+<label><input type="radio" name="mode" value="OFF"> Sin restricción (<code>OFF</code>)</label>
+<label><input type="radio" name="mode" value="ALL_CONTACTS"> Solo contactos de la agenda (<code>ALL_CONTACTS</code>)</label>
+<label><input type="radio" name="mode" value="EXPLICIT_LIST"> Solo números permitidos (<code>EXPLICIT_LIST</code>)</label>
+</fieldset>
+<p><label for="region">Región por defecto</label> <input type="text" id="region" size="4" autocomplete="off"></p>
+<p id="mode-note" hidden>Los números permitidos solo cuentan en el modo «Solo números permitidos».</p>
+<h2>Contactos de la agenda</h2>
+<p id="agenda-note" hidden></p>
+<ul id="contacts"></ul>
+<h2>Otros números permitidos</h2>
+<ul id="others"></ul>
+<p><label for="number">Número</label> <input type="text" id="number" placeholder="+15555550101" autocomplete="off">
+<button type="button" id="add">Añadir</button></p>
+<p id="message" role="status" aria-live="polite"></p>
+<p><button type="button" id="save">Guardar</button></p>
+</form>
+</main>
+<script src="/static/call_policy.js"></script>
+</body>
+</html>

@@ -356,8 +356,9 @@ POST /devices/dev-a/delete        -> 404 device not found
 
 Device listener only (port 8080, #131); the panel answers `404`. Identity is checked first, exactly as for telemetry
 (ADR 0003). The body is the device's whole contact list, which replaces the stored contact photo of that device in one
-transaction; an empty list empties it. No route reads the photo, and the server keeps no call log: no call, attempt
-or duration is ever stored.
+transaction; an empty list empties it. Each accepted sync also stores its server time (`synced_at`). Only the panel
+reads the photo (`GET /contacts/{device}`), and the server keeps no call log: no call, attempt or duration is ever
+stored.
 
 ```
 POST /contacts/dev-a/sync
@@ -382,8 +383,9 @@ The policy has three fields: `mode` (`OFF`, `ALL_CONTACTS` or `EXPLICIT_LIST`), 
 E.164 numbers, order kept) and `default_region` (two uppercase letters). A device without a stored policy has the
 default `{"mode":"OFF","allowed_numbers":[],"default_region":"ES"}` (`OFF`, no numbers, region `ES`).
 
-`GET /policies/{device}/call`: device listener only. Identity as telemetry (`401` on failure); `200` with the policy;
-writes nothing. `503` when the database fails.
+`GET /policies/{device}/call`: on both listeners; writes nothing. On the device API, identity as telemetry (`401` on
+failure). On the panel (#135), headers are ignored and any enrolled or revoked device answers. `200` with the policy;
+`404` on the panel for no such device; `503` when the database fails.
 
 `PUT /policies/{device}/call`: panel listener only; headers are ignored. The body is a policy (other fields
 ignored), which replaces the stored one. When it differs from the current policy (mode, numbers or their order, or
@@ -402,6 +404,52 @@ PUT /policies/dev-a/call
 | `400` | Invalid policy; nothing written. Body `invalid policy`. |
 | `404` | No such device. Body `device not found`. |
 | `503` | The database fails; neither policy nor command is written. Body `database unavailable`. |
+
+## Call policy page: GET /call-policy/{device}
+
+Panel listener only (#135), linked from the map page as «Política de llamadas». The page loads
+`GET /policies/{device}/call`, `GET /contacts/{device}` and `GET /policies/{device}/call-state`, lets the panel choose
+the mode, tick contacts of the photo or add other E.164 numbers, set the default region, and saves with
+`PUT /policies/{device}/call`. It shows the application state, the last contact sync and the last ack, read when the
+page opens and after a save. The panel cannot change the device's agenda, and the server keeps no call log.
+
+### Application state: GET /policies/{device}/call-state
+
+Only on the panel listener (port 8081; the device API answers `404`); headers are ignored; writes nothing.
+
+```
+GET /policies/dev-a/call-state -> 200 {"state":"PENDING","last_ack":{"status":"ok","at":1700000000000}}
+```
+
+- `state`, from the device's latest `UPDATE_CALL_POLICY` command (by `created_at`, then `id`): `NONE` when there is
+  none, `PENDING` when it is `pending` or `sent`, `APPLIED` when acked `ok`, `ERROR` when acked `error`.
+- `last_ack`: the most recent `ok`/`error` ack of an `UPDATE_CALL_POLICY`, with `status` and `at` (server time in Unix
+  ms when the ack was applied); `null` when there is none with a known time (acks before #135 have none). A repeated
+  or rejected ack does not change it.
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Body as above. |
+| `404` | No such device. Body `device not found`. |
+| `503` | The database fails. Body `database unavailable`. |
+
+### Contact photo read: GET /contacts/{device}
+
+Only on the panel listener (port 8081; the device API answers `404`); `GET` only; headers are ignored; writes nothing.
+
+```
+GET /contacts/dev-a -> 200 {"synced_at":1700000000000,"contacts":[{"name":"Ana Ejemplo","number":"+15555550101"}]}
+```
+
+- `synced_at`: server time in Unix ms of the last accepted `POST /contacts/{device}/sync` (also with an empty list);
+  `null` when there is none since #135.
+- `contacts`: the photo, as sent and in order; `[]` when the device never synced or sent an empty list.
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Body as above. |
+| `404` | No such device. Body `device not found`. |
+| `503` | The database fails. Body `database unavailable`. |
 
 ## Lock schedules, manual locks and lock state
 
@@ -523,6 +571,7 @@ Migrations in `migrations/`, applied on startup and by every subcommand:
 - `contacts`: `device_id`, `position` (order as sent, from 0), `name`, `number` (E.164). The contact photo.
 - `call_policies`: `device_id` (primary key), `mode`, `allowed_numbers` (JSON array, order kept), `default_region`.
 - `commands`: `id`, `device_id`, `type`, `reason` (`schedule` or `manual`, `LOCK`/`UNLOCK` only), `status` (`pending`, `sent`, `ok` or `error`), `created_at` (server clock), `acked_at` (server clock of the ack to `ok` or `error`, `NULL` before it and for rows acked before migration `20261223100000_command_acked_at`). Indexed by `(device_id, status)`.
+- `devices.contacts_synced_at`: server clock of the last accepted contact sync, `NULL` before.
 - `lock_schedules`: `device_id`, `position`, `days`, `start`, `end`, `enabled`.
 - `lock_state`: per device, the confirmed `state`, `origin`, `since` and the command that set them.
 - `lock_control`: per device, the manual order in force and the last desired state.

@@ -253,6 +253,17 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   política de llamadas nunca lo corta. Evitar *número de urgencias*.
 - **`UPDATE_CALL_POLICY`**: comando que avisa al device de que su política de llamadas cambió; no lleva la
   política, el device la consulta. Evitar *push de política*.
+- **estado de aplicación** (de la política de llamadas, campo `state`): según el `UPDATE_CALL_POLICY` más reciente del
+  device, `APPLIED` (aplicada, en `ok`), `PENDING` (pendiente, en `pending` o `sent`), `ERROR` (error al aplicar) o
+  `NONE` (sin cambios enviados, ningún `UPDATE_CALL_POLICY`). No es el estado de bloqueo. Evitar *sincronizada*,
+  *estado de la política* a secas.
+- **último ack de la política** (campo `last_ack`): resultado (`ok`/`error`) y hora del server del ack más reciente de
+  un `UPDATE_CALL_POLICY` del device. Evitar *última confirmación*.
+- **última sincronización de la agenda** (campo `synced_at`): hora del server del último envío aceptado de la foto de
+  la agenda. No es el último contacto. Evitar *último backup*, *última copia*.
+- **página de la política de llamadas**: página del panel de un device, enlazada desde su mapa, donde la persona del
+  panel elige el modo, marca contactos o escribe números permitidos y fija la región por defecto. Marcar un contacto
+  permite su número, no cambia la agenda. Evitar *whitelist*, *ajustes de llamadas*.
 
 ## Factoría
 - **task**: tipo reutilizable de trabajo de la factoría (p. ej. revisión o implementación).
