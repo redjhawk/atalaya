@@ -109,6 +109,18 @@ Foto de la agenda (`docs/specifications/contact-sync/functional.md`, `FR-CONTACT
 FR-CONTACTS-011 se cubre en UC-CALLPOLICY-004. FR-CONTACTS-015 (documentación en `server/README.md`) no tiene
 comportamiento visible para el usuario y no pertenece a ningún caso de uso.
 
+## locator-contact-sync
+
+Sincronización de la agenda del locator (`docs/specifications/locator-contact-sync/functional.md`, `FR-LOCCONTACTS`, #132).
+
+- [UC-LOCCONTACTS-001](locator-contact-sync/UC-LOCCONTACTS-001-enviar-la-agenda-tras-un-cambio.md): enviar la agenda tras un cambio, con solo nombre y números.
+- [UC-LOCCONTACTS-002](locator-contact-sync/UC-LOCCONTACTS-002-normalizar-los-numeros-con-la-region-de-la-politica.md): normalizar los números a E.164 con la región de la política.
+- [UC-LOCCONTACTS-003](locator-contact-sync/UC-LOCCONTACTS-003-sincronizar-al-arrancar-y-cada-24-horas.md): sincronizar al arrancar y cada 24 horas.
+- [UC-LOCCONTACTS-004](locator-contact-sync/UC-LOCCONTACTS-004-reintentar-la-sincronizacion-sin-red.md): reintentar con espera creciente y al volver la red.
+- [UC-LOCCONTACTS-005](locator-contact-sync/UC-LOCCONTACTS-005-no-sincronizar-sin-el-permiso-de-agenda.md): no leer ni enviar nada sin `READ_CONTACTS`.
+- [UC-LOCCONTACTS-006](locator-contact-sync/UC-LOCCONTACTS-006-conceder-el-permiso-de-agenda-al-desplegar.md): conceder `READ_CONTACTS` al desplegar y comprobarlo con la lista manual.
+- [UC-LOCCONTACTS-007](locator-contact-sync/UC-LOCCONTACTS-007-verificar-la-sincronizacion-de-la-agenda.md): verificar con tests de JVM.
+
 ## call-policy
 
 Política de llamadas (`docs/specifications/call-policy/functional.md`, `FR-CALLPOLICY`, #131).
