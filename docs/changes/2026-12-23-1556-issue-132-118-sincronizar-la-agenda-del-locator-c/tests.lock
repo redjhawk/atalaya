@@ -1,0 +1,12 @@
+732c6008c6c5a33c76ea78ad4b61f104087d160b14f592fa8eaea18897dea0f4  apps/locator/app/src/test/java/com/jorge/locator/ManifestTest.kt
+e464a95083f609bcb0bbb3620879493d210fb3f19773a56e89233c731dd8a6bd  apps/locator/app/src/test/java/com/jorge/locator/contacts/ContactDocsTest.kt
+2cc81aa52ccacf815b63f44e9cc34285f9df2ed9164611d3eb915a83eb0cc13f  apps/locator/app/src/test/java/com/jorge/locator/contacts/ContactFlowTest.kt
+fe1e23f40d876afc332fd7767fd25a6fcd6788d4f6d164bc66a169ae01d1952b  apps/locator/app/src/test/java/com/jorge/locator/contacts/ContactPermissionTest.kt
+4feb97bc32607e339fc07130508d804a710b9aeeff5103ee8f8a28c4c12611f8  apps/locator/app/src/test/java/com/jorge/locator/contacts/ContactPhotoTest.kt
+b0c3d80c7adda33aed40e64b1c5b46579e3fa401582dadefc97fc5494db32deb  apps/locator/app/src/test/java/com/jorge/locator/contacts/ContactPrivacyTest.kt
+2967177cf02ba376432037146cebf32c160352e9d0433a625e1922be6d55b9ea  apps/locator/app/src/test/java/com/jorge/locator/contacts/ContactRetryTest.kt
+d550d914ef6a9062181e655dea1f9e5f0fa9e5fe9328e045ef84aef0f4d723d7  apps/locator/app/src/test/java/com/jorge/locator/contacts/ContactTimingTest.kt
+de4bde03a6752d5524d2f40eed57b7dbfcc8a9112737403dcdd3e70637157a31  apps/locator/app/src/test/java/com/jorge/locator/contacts/ContactsHarness.kt
+a378e89385d1b9f12c48bad1ebfc8eb1fbf3f78094fef961d5514bcf4481bac9  apps/locator/app/src/test/java/com/jorge/locator/contacts/PhoneNumbersTest.kt
+a7eea890328c70e3e3bad02150521b271847a283891d273e3a4211c4fa71607a  apps/locator/app/src/test/java/com/jorge/locator/contacts/RegionTest.kt
+bba1837eaa1ce59b8531c30d93db085cbe82a27e000e789e09c4bcd617ab5ed4  apps/locator/app/src/test/java/com/jorge/locator/foreground/ContactCoexistenceTest.kt
