@@ -89,6 +89,10 @@ registro de llamadas ni de intentos.
   número marcado no coincide con ese permitido.
 - **FR-CALLSCREEN-009**: Las decisiones se toman sin red, sin conexión de comandos y sin ninguna petición al server,
   también con los datos móviles y el WiFi desactivados.
+- **FR-CALLSCREEN-026** (#197): Un número con prefijo internacional (`+` o `00`) se normaliza igual con cualquier
+  región por defecto, también con una que el locator no sabe leer en formato nacional (p. ej. `JP`): con `EXPLICIT_LIST`
+  y región `JP`, una llamada saliente a `+34 600 00 00 01` y una entrante de `0034600000001` con el permitido
+  `+34600000001` se establecen y suenan.
 
 ## Emergencias
 
