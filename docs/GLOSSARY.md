@@ -183,8 +183,10 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   `LOCKED` (kiosko como pantalla de inicio, barra de estado y ajustes rápidos desactivados, apps suspendidas salvo la
   **lista mínima**, kiosko de vuelta al frente) y deshace por completo al pasar a `NORMAL`. Evitar *modo kiosko*,
   *pinning*, *bloqueo del agente*.
-- **lista mínima** (*minimal allow list*): paquetes que el refuerzo del kiosko nunca suspende (al menos marcador de
-  emergencia, reloj y locator). No es la lista blanca de llamadas. Evitar *whitelist*.
+- **lista mínima** (*minimal allow list*): paquetes que el refuerzo del kiosko nunca suspende: marcador de emergencia,
+  reloj, app de teléfono y locator. No es la lista blanca de llamadas. Evitar *whitelist*.
+- **pantalla de llamada** (*call screen*): pantalla de la app de teléfono de una llamada entrante o en curso; la única
+  de esa app permitida al frente con el refuerzo del kiosko (no el marcador normal). Evitar *in-call UI*, *marcador*.
 - **franjas guardadas** (*saved lock schedules*): copia en el locator del último conjunto de franjas obtenido del
   server; las aplica sin red en la hora local del device (ADR 0007). Evitar *caché de franjas*.
 - **orden en vigor** (en el locator): el último `LOCK`/`UNLOCK` recibido, sea cual sea su `reason`, que manda sobre las
