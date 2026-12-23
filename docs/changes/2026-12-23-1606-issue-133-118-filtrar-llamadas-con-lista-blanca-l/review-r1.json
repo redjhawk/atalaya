@@ -1,0 +1,50 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/calls/CallScreener.kt",
+    "line": 58,
+    "category": "bug",
+    "body": "FR-CALLSCREEN-011: 'Durante los 5 minutos siguientes al final de una llamada saliente a un número de emergencia, ninguna llamada entrante se rechaza'. decide() calls emergencyCallEnded() when the outgoing emergency call is screened, i.e. at dial time, not when it ends; emergencyCallStarted()/emergencyCallEnded() are never wired to the real end of the call in production (LocatorCallScreeningService only screens). An emergency call longer than 5 minutes therefore leaves no return window after hang-up, and callbacks from emergency services are rejected. Fix: track the real end of the call (e.g. open the window at dial time and keep it open while the call is active, ending it on call-state end via a platform signal that needs no new permission), or at least treat the window as starting at dial and extending long enough; add a test where the emergency call lasts longer than 5 minutes.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/calls/PhoneNumbers.kt",
+    "line": 6,
+    "category": "spec",
+    "body": "Definición de 'Número normalizado' and FR-CALLSCREEN-008: national numbers are normalized with the policy's default_region, which FR-CALLPOLICY accepts as any ISO region. NUMBERING only knows ES, FR, PT, GB, US, CA; for any other region every national number (dialled, incoming or from the agenda) has no normalized form, so with the restriction active all such calls are cut, including allowed ones and contacts. Also one national length per region rejects valid shorter/longer numbers (e.g. GB 9-digit numbers). Fix: cover the regions the server accepts with a proper numbering table (or restrict and document), and add tests for an unsupported region.",
+    "axis": "spec",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/calls/CallScreener.kt",
+    "line": 87,
+    "category": "simplify",
+    "body": "Smell (speculative generality / shotgun): emergencyCallStarted() is public but never called from production code, only from EmergencyTest, so emergencyActive is never true in the app. Either wire it (e.g. from the screening service on an allowed emergency outgoing call) or remove it and its flag; tests should then drive the behaviour through decide().",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/calls/CallScreener.kt",
+    "line": 58,
+    "category": "readability",
+    "body": "decide() marks the emergency call as ended at the moment it is screened (emergencyCallEnded() called on the outgoing verdict path). The name states the opposite of what happens, which is mysterious. Rename (e.g. openReturnWindow()) or document why the window starts at screening time.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/calls/CallScreener.kt",
+    "line": 96,
+    "category": "nit",
+    "body": "The roleHeld property sits after private helpers at the end of the class and just forwards role.held() (middle man). Move it next to the other public members, or let CallPolicies take CallRole directly.",
+    "axis": "standards",
+    "id": "R1-05"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/calls/CallPolicies.kt",
+    "line": 28,
+    "category": "nit",
+    "body": "Inline fully qualified kotlinx.coroutines.CancellationException; import it, as the rest of the codebase does.",
+    "axis": "standards",
+    "id": "R1-06"
+  }
+]

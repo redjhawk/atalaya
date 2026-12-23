@@ -88,9 +88,11 @@ class LocationService : Service() {
                 request?.await()?.fix != null
             }
             kiosk = app.kiosk
+            calls = app.callPolicies
             start()
         }
         scope.launch(Dispatchers.IO) { app.kiosk.onServiceStarted() }
+        scope.launch(Dispatchers.IO) { app.callPolicies.onServiceStarted() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -108,6 +110,7 @@ class LocationService : Service() {
             stop()
             executor = null
             kiosk = null
+            calls = null
         }
         battery.stop()
         scope.cancel()

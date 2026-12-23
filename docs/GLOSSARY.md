@@ -191,6 +191,12 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   server; las aplica sin red en la hora local del device (ADR 0007). Evitar *caché de franjas*.
 - **orden en vigor** (en el locator): el último `LOCK`/`UNLOCK` recibido, sea cual sea su `reason`, que manda sobre las
   franjas guardadas hasta el siguiente cambio de franja local o hasta que cambian las franjas. Evitar *override*.
+- **último comando de bloqueo** (*last lock command*, campo `last_command`): el `LOCK`/`UNLOCK` más reciente de un
+  device (por `created_at` y `id`), con su estado y, si tiene ack, `acked_at`. Evitar *último ack*, *último comando* a
+  secas.
+- **estado de la política** (*policy status*): en la página «Bloqueo», «aplicada» si el estado de bloqueo es el
+  deseado, «no aplicada» si no lo es y el último comando de bloqueo tiene ack `error`, «pendiente» en otro caso. Evitar
+  *sincronizado*, *en curso*.
 - **anular** (un comando): quitar un `LOCK`/`UNLOCK` en `pending` al crearse uno del tipo contrario; deja de existir y
   no se entrega nunca. Evitar *cancelar*, *sustituir*.
 - **fix nuevo**: en el mapa, un fix que el server recibe después de pulsar «Actualizar ahora».
@@ -226,15 +232,38 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **política de llamadas** (*call policy*): qué números puede llamar o le pueden llamar un device; tiene un modo,
   unos números permitidos y una región por defecto. La fija la persona del panel; la aplica el device. Evitar
   *bloqueo de llamadas*, *filtro*, *lista blanca*.
-- **modo** (de la política de llamadas): `OFF` (sin restricción), `ALL_CONTACTS` (solo la foto de la agenda) o
+- **modo** (de la política de llamadas): `OFF` (sin restricción), `ALL_CONTACTS` (solo la agenda, que el locator lee en el device:
+  la agenda del device, de la que la foto de la agenda es la copia en el server) o
   `EXPLICIT_LIST` (solo los números permitidos). No es el modo antirrobo ni el rastreo reducido.
 - **números permitidos** (*allowed numbers*, campo `allowed_numbers`): lista de números E.164 de la política de
   llamadas que cuenta en el modo `EXPLICIT_LIST`. Evitar *lista blanca*, *whitelist*.
 - **región por defecto** (*default region*, campo `default_region`): código de país de dos letras (por defecto `ES`)
   con el que el device normaliza a E.164 los números sin prefijo. Evitar *país*, *locale*.
 - **política por defecto**: la de un device sin política guardada: `OFF`, sin números permitidos, región `ES`.
+- **política guardada** (*saved call policy*): copia en el locator de la última política de llamadas obtenida del
+  server con `200`; con ella decide las llamadas sin red. Sin ella, la política por defecto. Evitar *caché de política*.
+- **agenda del device** (*device contacts*): los contactos de Android en el device, con todos sus números; en
+  `ALL_CONTACTS` el locator decide con ella, no con la foto de la agenda del server. Evitar *libreta*, *contactos* a
+  secas.
+- **número permitido** (en el locator): número de una llamada que, normalizado a E.164 con la región por defecto,
+  coincide con uno de los números permitidos (`EXPLICIT_LIST`) o de la agenda del device (`ALL_CONTACTS`).
+- **número oculto** (*hidden number*): llamada entrante sin número de llamante (oculto, privado, desconocido,
+  restringido); se rechaza con la restricción activa (modo distinto de `OFF`). Evitar *anónimo*.
+- **número de emergencia**: el que Android reconoce como de emergencia para la SIM y el país (p. ej. `112`); la
+  política de llamadas nunca lo corta. Evitar *número de urgencias*.
 - **`UPDATE_CALL_POLICY`**: comando que avisa al device de que su política de llamadas cambió; no lleva la
   política, el device la consulta. Evitar *push de política*.
+- **estado de aplicación** (de la política de llamadas, campo `state`): según el `UPDATE_CALL_POLICY` más reciente del
+  device, `APPLIED` (aplicada, en `ok`), `PENDING` (pendiente, en `pending` o `sent`), `ERROR` (error al aplicar) o
+  `NONE` (sin cambios enviados, ningún `UPDATE_CALL_POLICY`). No es el estado de bloqueo. Evitar *sincronizada*,
+  *estado de la política* a secas.
+- **último ack de la política** (campo `last_ack`): resultado (`ok`/`error`) y hora del server del ack más reciente de
+  un `UPDATE_CALL_POLICY` del device. Evitar *última confirmación*.
+- **última sincronización de la agenda** (campo `synced_at`): hora del server del último envío aceptado de la foto de
+  la agenda. No es el último contacto. Evitar *último backup*, *última copia*.
+- **página de la política de llamadas**: página del panel de un device, enlazada desde su mapa, donde la persona del
+  panel elige el modo, marca contactos o escribe números permitidos y fija la región por defecto. Marcar un contacto
+  permite su número, no cambia la agenda. Evitar *whitelist*, *ajustes de llamadas*.
 
 ## Factoría
 - **task**: tipo reutilizable de trabajo de la factoría (p. ej. revisión o implementación).

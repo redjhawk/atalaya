@@ -120,6 +120,22 @@ Política de llamadas (`docs/specifications/call-policy/functional.md`, `FR-CALL
 
 FR-CALLPOLICY-018 (documentación en `server/README.md`) no tiene comportamiento visible para el usuario y no
 pertenece a ningún caso de uso.
+
+## call-policy-panel
+
+Política de llamadas en el panel (`docs/specifications/call-policy-panel/functional.md`, `FR-CALLPANEL`, #135).
+
+- [UC-CALLPANEL-001](call-policy-panel/UC-CALLPANEL-001-consultar-la-politica-guardada-en-el-panel.md): consultar la política guardada por `GET /policies/{device}/call`.
+- [UC-CALLPANEL-002](call-policy-panel/UC-CALLPANEL-002-consultar-el-estado-de-aplicacion-de-la-politica.md): consultar el estado de aplicación y el último ack.
+- [UC-CALLPANEL-003](call-policy-panel/UC-CALLPANEL-003-consultar-la-foto-de-la-agenda-en-el-panel.md): consultar la foto de la agenda y su última sincronización.
+- [UC-CALLPANEL-004](call-policy-panel/UC-CALLPANEL-004-abrir-la-pagina-y-ver-la-politica-la-agenda-y-el-estado.md): abrir la página y ver política, agenda y estado.
+- [UC-CALLPANEL-005](call-policy-panel/UC-CALLPANEL-005-elegir-contactos-y-numeros-permitidos.md): elegir contactos y números permitidos, sin tocar la agenda.
+- [UC-CALLPANEL-006](call-policy-panel/UC-CALLPANEL-006-guardar-la-politica-desde-la-pagina.md): guardar la política desde la página.
+- [UC-CALLPANEL-007](call-policy-panel/UC-CALLPANEL-007-suprimir-un-device-con-horas-de-sincronizacion-y-ack.md): la supresión borra las horas de sincronización y de ack.
+
+FR-CALLPANEL-043 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso
+de uso.
+
 ## lock-schedules
 
 Franjas de bloqueo y estado de bloqueo (`docs/specifications/lock-schedules/functional.md`, `FR-LOCK`, #127).
@@ -137,6 +153,33 @@ Franjas de bloqueo y estado de bloqueo (`docs/specifications/lock-schedules/func
 - [UC-LOCK-011](lock-schedules/UC-LOCK-011-suprimir-un-device-con-franjas.md): suprimir un device con sus datos de bloqueo.
 
 FR-LOCK-025 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso de uso.
+
+## locator-call-screening
+
+Aplicación de la política de llamadas en el locator (`docs/specifications/locator-call-screening/functional.md`, `FR-CALLSCREEN`, #133). Toca emergencias: requiere revisión humana.
+
+- [UC-CALLSCREEN-001](locator-call-screening/UC-CALLSCREEN-001-decidir-una-llamada-saliente.md): decidir una llamada saliente, también sin red.
+- [UC-CALLSCREEN-002](locator-call-screening/UC-CALLSCREEN-002-decidir-una-llamada-entrante.md): decidir una llamada entrante, incluida la de número oculto.
+- [UC-CALLSCREEN-003](locator-call-screening/UC-CALLSCREEN-003-permitir-la-agenda-del-device.md): permitir los números de la agenda del device en `ALL_CONTACTS`.
+- [UC-CALLSCREEN-004](locator-call-screening/UC-CALLSCREEN-004-llamar-a-emergencias-con-cualquier-politica.md): llamar a emergencias con cualquier política y recibir la devolución.
+- [UC-CALLSCREEN-005](locator-call-screening/UC-CALLSCREEN-005-arrancar-con-la-politica-guardada.md): arrancar con la política guardada y pedir la del server.
+- [UC-CALLSCREEN-006](locator-call-screening/UC-CALLSCREEN-006-aplicar-update-call-policy-y-confirmarlo.md): aplicar `UPDATE_CALL_POLICY` y confirmarlo con el ack.
+- [UC-CALLSCREEN-007](locator-call-screening/UC-CALLSCREEN-007-funcionar-sin-el-rol-o-sin-el-permiso.md): funcionar sin el rol de filtrado o sin el permiso de agenda.
+- [UC-CALLSCREEN-008](locator-call-screening/UC-CALLSCREEN-008-no-dejar-registro-de-llamadas.md): no dejar registro de llamadas ni enviarlo.
+- [UC-CALLSCREEN-009](locator-call-screening/UC-CALLSCREEN-009-conceder-el-rol-y-el-permiso-al-desplegar.md): conceder el rol y `READ_CONTACTS` al desplegar.
+- [UC-CALLSCREEN-010](locator-call-screening/UC-CALLSCREEN-010-verificar-la-aplicacion-de-la-politica.md): verificar con tests de JVM y la lista manual.
+
+## lock-panel
+
+Franjas de bloqueo y estado de bloqueo en el panel (`docs/specifications/lock-panel/functional.md`, `FR-LOCKPANEL`, #130).
+
+- [UC-LOCKPANEL-001](lock-panel/UC-LOCKPANEL-001-abrir-la-pagina-de-bloqueo-y-ver-las-franjas.md): abrir la página de bloqueo y ver las franjas.
+- [UC-LOCKPANEL-002](lock-panel/UC-LOCKPANEL-002-ir-entre-el-listado-el-mapa-y-el-bloqueo.md): ir entre el listado, el mapa y la página de bloqueo.
+- [UC-LOCKPANEL-003](lock-panel/UC-LOCKPANEL-003-editar-y-guardar-las-franjas.md): editar y guardar las franjas.
+- [UC-LOCKPANEL-004](lock-panel/UC-LOCKPANEL-004-bloquear-o-desbloquear-ahora.md): bloquear o desbloquear ahora.
+- [UC-LOCKPANEL-005](lock-panel/UC-LOCKPANEL-005-ver-el-estado-real-y-el-de-la-politica.md): ver el estado de bloqueo real, el deseado y el de la política.
+- [UC-LOCKPANEL-006](lock-panel/UC-LOCKPANEL-006-seguir-el-estado-con-la-consulta-periodica.md): seguir el estado con la consulta periódica cada 10 s.
+- [UC-LOCKPANEL-007](lock-panel/UC-LOCKPANEL-007-consultar-el-ultimo-comando-de-bloqueo.md): consultar el último comando de bloqueo en `lock-state`.
 
 ## locator-clock-kiosk
 

@@ -1,6 +1,13 @@
 package com.jorge.locator
 
 import android.app.Application
+import com.jorge.locator.calls.AndroidCallRole
+import com.jorge.locator.calls.AndroidContactBook
+import com.jorge.locator.calls.AndroidEmergencyNumbers
+import com.jorge.locator.calls.CallPolicies
+import com.jorge.locator.calls.CallPolicyHttp
+import com.jorge.locator.calls.CallPolicyStore
+import com.jorge.locator.calls.CallScreener
 import com.jorge.locator.commands.CommandHttp
 import com.jorge.locator.commands.DoneCommands
 import com.jorge.locator.commands.CommandChannel
@@ -43,6 +50,10 @@ class LocatorApplication : Application() {
     lateinit var kioskController: KioskController
         private set
     lateinit var kiosk: Kiosk
+        private set
+    lateinit var callScreener: CallScreener
+        private set
+    lateinit var callPolicies: CallPolicies
         private set
     private lateinit var deviceIds: DeviceIdStore
 
@@ -95,6 +106,21 @@ class LocatorApplication : Application() {
                 val api = enrolment.sendingApi()
                 val id = deviceId()
                 if (api == null || id == null) null else schedules.fetch(api, id)
+            }
+        }
+        callScreener = CallScreener(
+            CallPolicyStore(filesDir),
+            AndroidContactBook(this),
+            AndroidEmergencyNumbers(),
+            AndroidCallRole(this),
+            WallClock,
+        )
+        val callPolicy = CallPolicyHttp(http)
+        callPolicies = CallPolicies(callScreener) {
+            withContext(Dispatchers.IO) {
+                val api = enrolment.sendingApi()
+                val id = deviceId()
+                if (api == null || id == null) null else callPolicy.fetch(api, id)
             }
         }
     }

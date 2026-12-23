@@ -79,7 +79,7 @@ async fn tc_053_since_is_the_time_of_the_ack() {
     let unlocked = env.state(DEV_A).await.json();
 
     assert_eq!(
-        (locked, unlocked),
+        (core_fields(&locked), core_fields(&unlocked)),
         (
             lock_state("LOCKED", Some("SCHEDULE"), Some(t0 + 5_000), "LOCKED"),
             lock_state("NORMAL", Some("MANUAL"), Some(t0 + 9_000), "NORMAL")
