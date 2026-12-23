@@ -14,3 +14,7 @@ Part of #133. From review finding R1-02 on #195 (`docs/changes/2026-12-23-1606-i
 
 #133 ya está en `main` (PR #195 mergeado). Puedes seguir.
 
+### redjhawk at 2026-12-23T21:31:21Z
+
+Además, `libphonenumber` ya está en `main` (PR #210) si la normalización de números quiere usarla en lugar de la tabla de regiones.
+
