@@ -1,0 +1,10 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/contacts/ContactSync.kt",
+    "line": 90,
+    "category": "nit",
+    "body": "When a failed run settles with debouncePending set, the early return skips the backoffMs doubling, so the retry backoff does not grow across such failures. Probably acceptable, but the settle() early return hides this; consider doubling backoffMs before returning, or a comment saying it is intended.",
+    "axis": "standards",
+    "id": "R2-01"
+  }
+]
