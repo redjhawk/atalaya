@@ -14,6 +14,7 @@ import android.os.IBinder
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.jorge.locator.commands.CommandExecutor
+import com.jorge.locator.contacts.ContactObserver
 import com.jorge.locator.foreground.AfterKill
 import com.jorge.locator.foreground.ForegroundType
 import com.jorge.locator.foreground.LocationServiceCore
@@ -46,6 +47,7 @@ class LocationService : Service() {
     private lateinit var battery: AndroidBatteryMonitor
     private var startedWithIntent = false
     private var inForeground = false
+    private var contactObserver: ContactObserver? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -93,6 +95,8 @@ class LocationService : Service() {
         }
         scope.launch(Dispatchers.IO) { app.kiosk.onServiceStarted() }
         scope.launch(Dispatchers.IO) { app.callPolicies.onServiceStarted() }
+        app.contactSync.serviceStarted()
+        contactObserver = ContactObserver(this) { app.contactSync.agendaChanged() }.also { it.register() }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -112,6 +116,8 @@ class LocationService : Service() {
             kiosk = null
             calls = null
         }
+        contactObserver?.unregister()
+        contactObserver = null
         battery.stop()
         scope.cancel()
         super.onDestroy()
