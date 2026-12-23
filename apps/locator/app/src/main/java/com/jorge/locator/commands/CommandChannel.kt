@@ -191,7 +191,6 @@ class CommandChannel(
                 LOCK -> kiosk?.lock() ?: false
                 UNLOCK -> kiosk?.unlock() ?: false
                 RELOAD_LOCK_SCHEDULES -> kiosk?.reloadSchedules() ?: false
-                UPDATE_CALL_POLICY -> calls?.updatePolicy() ?: false
                 else -> false
             }
             val status = if (carried) OK else ERROR

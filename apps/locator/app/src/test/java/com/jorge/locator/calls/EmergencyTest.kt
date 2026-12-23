@@ -127,8 +127,9 @@ class EmergencyTest {
         r.contacts.failing = true
 
         assertEquals(
-            listOf(A, B, B, B),
-            listOf(r.out("112"), r.out("+34600000001"), r.inc("+34600000001"), r.inc(null)),
+            // Incoming calls go first: the outgoing emergency call opens the return window (FR-CALLSCREEN-011).
+            listOf(B, B, B, A),
+            listOf(r.out("+34600000001"), r.inc("+34600000001"), r.inc(null), r.out("112")),
         )
     }
 }

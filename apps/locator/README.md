@@ -263,49 +263,6 @@ Manual checklist for the kiosk (real enrolment, both permissions granted):
 8. In Doze, the change applies within the allowed delay; revoke `SCHEDULE_EXACT_ALARM` and it still applies, maybe later.
 9. Revoke `SYSTEM_ALERT_WINDOW` and send `LOCK`: the command is `error` and nothing is shown.
 
-## Call policy
-
-The locator screens calls with the system call-screening role (`LocatorCallScreeningService`); it never replaces the
-phone app. The policy has three modes:
-
-- `OFF`: every call is placed and rings, hidden callers too (the default, also when no policy is saved).
-- `ALL_CONTACTS`: only numbers of the device contacts are placed or ring. Without `READ_CONTACTS` every call is cut.
-- `EXPLICIT_LIST`: only the numbers of the policy's allowed list; the contacts are not read.
-
-Numbers are compared in E.164. A national number is read with the policy's default region: `600 00 00 01` is
-`+34600000001` with `ES` and `+33600000001` with `FR`. Numbers with `+` or `00` need no region. A number that cannot
-be normalized, and a hidden caller, are blocked in both restricted modes. A blocked outgoing call is cut before it is
-placed; a blocked incoming call is rejected silently, with no ring and no notification from the locator.
-
-Emergency numbers (as the SIM and country define them) are always placed, in every mode. For 5 minutes after an
-emergency call, incoming calls ring, hidden ones too. Limitation: Android does not hand emergency calls to a
-screening app and the locator does not read the phone state, so the 5 minutes count from the dial the locator sees,
-when it sees one; Android's own emergency callback handling comes first.
-
-The saved policy (`call-policy.json` in private storage) decides every call, without network. The locator requests
-the policy at service start and on the `UPDATE_CALL_POLICY` command; a failed request keeps the saved policy. Without
-the role, a restricting policy is saved, cuts nothing and the command is acked `error`. No call log is kept or sent,
-and nothing about calls is logged.
-
-Grant the permission and the role as root (granting or revoking takes effect on the next call):
-
-```sh
-su -c pm grant com.jorge.locator android.permission.READ_CONTACTS
-su -c cmd role add-role-holder android.app.role.CALL_SCREENING com.jorge.locator 0
-```
-
-Manual checklist on the reference device (Android 14), with fake test numbers such as `+34600000001`:
-
-1. Set `EXPLICIT_LIST` without network (airplane mode after the policy arrives): an allowed outgoing call is placed and
-   any other outgoing call is cut.
-2. Incoming calls from numbers outside the list do not ring, vibrate or show a call screen; listed ones ring.
-3. In `ALL_CONTACTS`, a contact with two numbers is allowed on both.
-4. Dial the test emergency number of the network (or the operator's test line): it is placed in every mode; an
-   incoming call within 5 minutes rings.
-5. The policy still decides after rebooting without network.
-6. In `EXPLICIT_LIST`, place an outgoing call to a contact that is not in `EXPLICIT_LIST`: note whether it is cut
-   (Android may not screen calls to contacts; report the result to the owner).
-
 ## Commands
 
 From the repository root (no device or emulator needed):
