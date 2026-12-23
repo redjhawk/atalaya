@@ -432,6 +432,8 @@ pub struct Seen {
     pub url: String,
     pub method: String,
     pub resource_type: String,
+    /// The request body, when it has one.
+    pub post_data: Option<String>,
     /// When the browser paused it.
     pub at: Instant,
 }
@@ -514,6 +516,9 @@ pub struct Browser {
     pub rule: Rule,
     /// Rules for other path prefixes of the panel, checked before `rule`.
     routes: Vec<(String, Rule)>,
+    /// Rules for one method and exactly one path (query aside), checked
+    /// before `routes`.
+    exact_routes: Vec<(String, String, Rule)>,
     /// The init script of the frozen clock, when one is installed.
     clock_script: Option<String>,
     pub seen: Vec<Seen>,
@@ -615,6 +620,25 @@ impl Browser {
     pub fn route(&mut self, prefix: &str, rule: Rule) {
         self.routes.retain(|(known, _)| known != prefix);
         self.routes.push((prefix.to_string(), rule));
+    }
+
+    /// Applies `rule` to the panel requests with `method` whose path, query
+    /// aside, is exactly `path`; checked before the prefix rules.
+    pub fn route_exact(&mut self, method: &str, path: &str, rule: Rule) {
+        self.exact_routes
+            .retain(|(known_method, known, _)| known_method != method || known != path);
+        self.exact_routes
+            .push((method.to_string(), path.to_string(), rule));
+    }
+
+    /// Removes every rule set with `route_exact`.
+    pub fn clear_exact_routes(&mut self) {
+        self.exact_routes.clear();
+    }
+
+    /// Sets the time zone of the page (an IANA name such as `UTC`).
+    pub fn set_timezone(&mut self, zone: &str) {
+        self.call("Emulation.setTimezoneOverride", json!({"timezoneId": zone}));
     }
 
     /// The number of requests the page made to the panel whose path starts
@@ -788,6 +812,7 @@ impl Browser {
             panel_host: format!("127.0.0.1:{panel_port}"),
             rule: Rule::Continue,
             routes: Vec::new(),
+            exact_routes: Vec::new(),
             clock_script: None,
             seen: Vec::new(),
             held: Vec::new(),
@@ -927,24 +952,33 @@ impl Browser {
             .as_str()
             .unwrap_or_default()
             .to_string();
+        let method = params["request"]["method"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
         self.seen.push(Seen {
             url: url.clone(),
-            method: params["request"]["method"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string(),
+            method: method.clone(),
             resource_type: params["resourceType"]
                 .as_str()
                 .unwrap_or_default()
                 .to_string(),
+            post_data: params["request"]["postData"].as_str().map(str::to_string),
             at: Instant::now(),
         });
         let (host, path) = host_and_path(&url);
+        let bare = path.split('?').next().unwrap_or_default();
         let routed = self
-            .routes
+            .exact_routes
             .iter()
-            .find(|(prefix, _)| path.starts_with(prefix.as_str()))
-            .map(|(_, rule)| *rule);
+            .find(|(known_method, known, _)| *known_method == method && known == bare)
+            .map(|(_, _, rule)| *rule)
+            .or_else(|| {
+                self.routes
+                    .iter()
+                    .find(|(prefix, _)| path.starts_with(prefix.as_str()))
+                    .map(|(_, rule)| *rule)
+            });
         let rule = if host != self.panel_host {
             None
         } else if routed.is_some() {

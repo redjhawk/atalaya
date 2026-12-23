@@ -730,7 +730,8 @@ async fn tc_015_a_photo_and_a_policy_change_write_only_their_tables() {
         .filter(|(table, rows)| before.get(*table) != Some(*rows))
         .map(|(table, _)| table.clone())
         .collect();
-    let allowed: BTreeSet<String> = ["call_policies", "commands", "contacts"]
+    // `devices` holds the sync time since #135 (`contacts_synced_at`).
+    let allowed: BTreeSet<String> = ["call_policies", "commands", "contacts", "devices"]
         .map(String::from)
         .into();
     assert!(
