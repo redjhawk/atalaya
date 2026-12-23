@@ -138,6 +138,21 @@ Franjas de bloqueo y estado de bloqueo (`docs/specifications/lock-schedules/func
 
 FR-LOCK-025 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso de uso.
 
+## locator-call-screening
+
+Aplicación de la política de llamadas en el locator (`docs/specifications/locator-call-screening/functional.md`, `FR-CALLSCREEN`, #133). Toca emergencias: requiere revisión humana.
+
+- [UC-CALLSCREEN-001](locator-call-screening/UC-CALLSCREEN-001-decidir-una-llamada-saliente.md): decidir una llamada saliente, también sin red.
+- [UC-CALLSCREEN-002](locator-call-screening/UC-CALLSCREEN-002-decidir-una-llamada-entrante.md): decidir una llamada entrante, incluida la de número oculto.
+- [UC-CALLSCREEN-003](locator-call-screening/UC-CALLSCREEN-003-permitir-la-agenda-del-device.md): permitir los números de la agenda del device en `ALL_CONTACTS`.
+- [UC-CALLSCREEN-004](locator-call-screening/UC-CALLSCREEN-004-llamar-a-emergencias-con-cualquier-politica.md): llamar a emergencias con cualquier política y recibir la devolución.
+- [UC-CALLSCREEN-005](locator-call-screening/UC-CALLSCREEN-005-arrancar-con-la-politica-guardada.md): arrancar con la política guardada y pedir la del server.
+- [UC-CALLSCREEN-006](locator-call-screening/UC-CALLSCREEN-006-aplicar-update-call-policy-y-confirmarlo.md): aplicar `UPDATE_CALL_POLICY` y confirmarlo con el ack.
+- [UC-CALLSCREEN-007](locator-call-screening/UC-CALLSCREEN-007-funcionar-sin-el-rol-o-sin-el-permiso.md): funcionar sin el rol de filtrado o sin el permiso de agenda.
+- [UC-CALLSCREEN-008](locator-call-screening/UC-CALLSCREEN-008-no-dejar-registro-de-llamadas.md): no dejar registro de llamadas ni enviarlo.
+- [UC-CALLSCREEN-009](locator-call-screening/UC-CALLSCREEN-009-conceder-el-rol-y-el-permiso-al-desplegar.md): conceder el rol y `READ_CONTACTS` al desplegar.
+- [UC-CALLSCREEN-010](locator-call-screening/UC-CALLSCREEN-010-verificar-la-aplicacion-de-la-politica.md): verificar con tests de JVM y la lista manual.
+
 ## lock-panel
 
 Franjas de bloqueo y estado de bloqueo en el panel (`docs/specifications/lock-panel/functional.md`, `FR-LOCKPANEL`, #130).
