@@ -24,7 +24,9 @@ número E.164. Cada envío reemplaza entera la foto anterior de ese device. El s
 
 - Cómo lee el locator la agenda, cuándo la envía y cómo normaliza los números a E.164 (con la región por defecto de
   la política de llamadas): es del cambio del locator.
-- Consultar, mostrar o editar la foto de la agenda desde el panel o desde el device.
+- Consultar, mostrar o editar la foto de la agenda desde el panel o desde el device. Desde #135 el panel la consulta
+  y la muestra, con la hora de la última sincronización, para elegir números permitidos
+  (`docs/specifications/call-policy-panel/functional.md`, `FR-CALLPANEL`); editarla sigue excluido.
 - Cualquier otro dato de un contacto (correo, foto, dirección, notas, grupos, varios números en un objeto): no se
   recibe ni se guarda.
 - Registro de llamadas o de intentos de llamada: no existe (FR-CONTACTS-014).
