@@ -223,6 +223,13 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **foto de la agenda** (*contact snapshot*): la lista de contactos del device (solo nombre y número E.164 de cada
   uno) que el server guarda; cada envío la reemplaza entera. Evitar *copia de la agenda*, *backup de contactos*,
   *libreta*.
+- **agenda** (*contacts*): los contactos de Android del device, de todas sus cuentas. No es la foto de la agenda (lo
+  que guarda el server). Evitar *libreta*, *directorio*.
+- **sincronización de la agenda** (*contact sync*): envío de la foto de la agenda por el locator con
+  `POST /contacts/{device}/sync`, al arrancar, tras un cambio de la agenda y cada 24 horas. Evitar *backup*, *subida
+  de contactos*, *exportar*.
+- **entrada** (de la foto de la agenda): un par nombre y número E.164; un contacto con varios números da una entrada por
+  número. No es un elemento de la cola offline.
 - **política de llamadas** (*call policy*): qué números puede llamar o le pueden llamar un device; tiene un modo,
   unos números permitidos y una región por defecto. La fija la persona del panel; la aplica el device. Evitar
   *bloqueo de llamadas*, *filtro*, *lista blanca*.
