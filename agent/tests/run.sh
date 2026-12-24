@@ -6,6 +6,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 module="$here/../module"
 failures=0
 tests=0
+# shellcheck source=agent/tests/support.inc
+. "$here/support.inc"
 
 # A fresh fake device: fake commands in PATH, state in files, every call recorded in $WORK/calls.
 setup() {
@@ -41,6 +43,8 @@ echo "am $*" >> "$WORK/calls"
 FAKE
     chmod +x "$WORK/bin/am"
     PATH="$WORK/bin:$PATH"
+    # busybox sh runs its applets before PATH: the fakes must win in every shell (#215).
+    use_fakes_as_functions "$WORK/bin"
     # By default the locator declares the five permissions and all are granted.
     fake_permissions "$ALL" "$ALL"
     # shellcheck source=agent/module/lib/agent.sh
@@ -136,7 +140,7 @@ setup
 echo /data/app/locator-1/base.apk > "$WORK/apk"
 touch "$WORK/running"
 check_once "package:/data/app/locator-1/base.apk" > /dev/null
-check "same APK and running: no pm grant and no start" "0 0" "$(calls 'pm grant') $(calls am)"
+check "TC-003 same APK and running: no pm grant and no start" "0 0" "$(calls 'pm grant') $(calls am)"
 teardown
 
 setup
@@ -179,7 +183,7 @@ echo /data/app/locator-1/base.apk > "$WORK/apk"
 touch "$WORK/running"
 fake_permissions "$FOUR" "$FOUR"
 check_once "package:/data/app/locator-1/base.apk" > /dev/null
-check "an undeclared permission does not count as missing" "0 0" "$(calls 'pm grant') $(grep -c . "$ATALAYA_LOG" 2>/dev/null || echo 0)"
+check "TC-004 an undeclared permission does not count as missing" "0 0" "$(calls 'pm grant') $(grep -c . "$ATALAYA_LOG" 2>/dev/null || echo 0)"
 teardown
 
 setup
@@ -271,12 +275,167 @@ check "the log is rotated once past its limit" "yes" \
     "$([ -f "$ATALAYA_LOG.1" ] && [ "$(wc -c < "$ATALAYA_LOG")" -le 130 ] && echo yes || echo no)"
 teardown
 
+# ---- the fakes win in every shell (#215) ----
+
+# TC-005: the stopped and the running answers of the fake pidof are both seen, so no system pidof can pass.
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+check_once "package:/data/app/locator-1/base.apk" > /dev/null
+stopped=$(calls am)
+: > "$WORK/calls"
+touch "$WORK/running"
+check_once "package:/data/app/locator-1/base.apk" > /dev/null
+check "TC-005 a stopped locator is started and a running one is not" "1 0" "$stopped $(calls am)"
+teardown
+
+# TC-006: every fake runs, not the system command or the busybox applet: each one records its call.
+setup
+for cmd in pm am pidof getprop dumpsys; do
+    : > "$WORK/calls"
+    "$cmd" probe > /dev/null 2>&1
+    check "TC-006 the fake $cmd is the one that runs" "1" "$(calls "$cmd probe")"
+done
+teardown
+
+# TC-006: a fake read back by the module inside a command substitution gives its marker value.
+setup
+touch "$WORK/running"
+check "TC-006 the module reads the fake pidof's marker value" "1234" "$(pidof com.jorge.locator)"
+teardown
+
+# TC-007: in a subshell (as the module's command substitutions run) the fake still wins over any applet.
+setup
+check "TC-007 the fake pidof wins in a subshell, stopped and running" "|1234" \
+    "$( (pidof x) )|$(touch "$WORK/running"; (pidof x))"
+teardown
+
+# TC-008: a new fake (here an applet name busybox has) is used once it is in the fakes directory, no list edited.
+setup
+printf '#!/bin/sh\necho fake-hostname-marker\n' > "$WORK/bin/hostname"
+chmod +x "$WORK/bin/hostname"
+use_fakes_as_functions "$WORK/bin"
+check "TC-008 a new fake is used like the existing ones" "fake-hostname-marker" "$(hostname)"
+teardown
+
 # ---- scope (SCOPE.md, ADR 0003) ----
 
-check "the module never talks to the network" "" \
-    "$(grep -rlE '\b(curl|wget|nc|ncat|socat|telnet)\b|https?://' "$module" --include='*.sh' --include='*.prop')"
-check "the module never captures (camera, microphone, screen, messages)" "" \
-    "$(grep -rliE 'screencap|screenrecord|camera|audio|record|sms|mmssms|content query' "$module" --include='*.sh')"
+# A copy of the module in a temporary directory; the module under agent/module/ is never edited.
+copy_module() {
+    SCOPE=$(mktemp -d)
+    cp -R "$module" "$SCOPE/module"
+    copy="$SCOPE/module"
+}
+# plant <file relative to the copy> <line>: add an offending line to the copy.
+plant() { mkdir -p "$(dirname "$copy/$1")"; printf '%s\n' "$2" >> "$copy/$1"; }
+drop_copy() { chmod -R u+rwx "$SCOPE" 2>/dev/null; rm -rf "$SCOPE"; }
+# fails <hits>: "fails" when a check reports something, "passes" when its output is empty.
+verdict() { if [ -n "$1" ]; then echo fails; else echo passes; fi; }
 
+# TC-020: the module as it is passes both checks.
+check "TC-020 the module never talks to the network" "" "$(network_hits "$module")"
+check "TC-020 the module never captures (camera, microphone, screen, messages)" "" "$(capture_hits "$module")"
+
+# TC-009, TC-010 (the suite runs under sh and busybox sh): a command word and a URL in one line.
+copy_module
+plant service.sh 'curl https://x'
+check "TC-009 TC-010 curl https://x in a script fails the network check" "fails" "$(verdict "$(network_hits "$copy")")"
+drop_copy
+
+# TC-011: one case per command word and per URL scheme, and the .prop file is scanned too.
+for line in 'wget x' 'nc host 1' 'ncat host 1' 'socat x y' 'telnet host' 'http://example.invalid' \
+    'https://example.invalid'; do
+    copy_module
+    plant service.sh "$line"
+    check "TC-011 '$line' in a script fails the network check" "fails" "$(verdict "$(network_hits "$copy")")"
+    drop_copy
+done
+copy_module
+plant module.prop 'updateJson=https://example.invalid'
+check "TC-011 a URL in the .prop file fails the network check" "fails" "$(verdict "$(network_hits "$copy")")"
+drop_copy
+
+# TC-012: words that only contain a command name are not network commands.
+copy_module
+plant service.sh '# incense function snc'
+check "TC-012 incense, function and snc do not fail the network check" "passes" \
+    "$(verdict "$(network_hits "$copy")")"
+drop_copy
+
+# TC-013, TC-014 (the suite runs under sh and busybox sh).
+copy_module
+plant service.sh 'screencap'
+check "TC-013 TC-014 screencap in a script fails the capture check" "fails" "$(verdict "$(capture_hits "$copy")")"
+drop_copy
+
+# TC-015: one case per term, case-insensitive.
+for line in 'screenrecord' 'camera' 'audio' 'record' 'sms' 'mmssms' 'content query' 'SCREENCAP' 'Camera'; do
+    copy_module
+    plant service.sh "$line"
+    check "TC-015 '$line' in a script fails the capture check" "fails" "$(verdict "$(capture_hits "$copy")")"
+    drop_copy
+done
+
+# TC-016: nested scripts are scanned; files that are neither scripts nor .prop are not.
+copy_module
+plant lib/nested.sh 'screencap'
+check "TC-016 screencap in a nested lib script fails the capture check" "fails" \
+    "$(verdict "$(capture_hits "$copy")")"
+drop_copy
+copy_module
+plant notes.txt 'screencap'
+check "TC-016 screencap in a non-script file passes the capture check" "passes" \
+    "$(verdict "$(capture_hits "$copy")")"
+drop_copy
+
+# TC-017: a search that cannot read a file never counts as clean. As root a mode-000 file stays readable, so
+# a grep that prints nothing and exits 2 stands for the error; the test count is the same either way.
+copy_module
+chmod 000 "$copy/service.sh"
+# shellcheck disable=SC2329 # the grep stub is called by network_hits and capture_hits
+if [ "$(id -u)" -eq 0 ]; then
+    net=$(grep() { return 2; }; network_hits "$copy")
+    cap=$(grep() { return 2; }; capture_hits "$copy")
+else
+    net=$(network_hits "$copy")
+    cap=$(capture_hits "$copy")
+fi
+check "TC-017 an unreadable script fails both checks" "fails fails" "$(verdict "$net") $(verdict "$cap")"
+drop_copy
+
+# TC-017: an empty module (nothing found to scan) is not clean.
+SCOPE=$(mktemp -d)
+check "TC-017 a module with no files to scan fails both checks" "fails fails" \
+    "$(verdict "$(network_hits "$SCOPE")") $(verdict "$(capture_hits "$SCOPE")")"
+rm -rf "$SCOPE"
+
+# TC-018: a grep that rejects its options (exit 2, empty output, as busybox grep with --include) fails both.
+# shellcheck disable=SC2329 # the grep stub is called by network_hits and capture_hits
+check "TC-018 a grep that errors fails both checks" "fails fails" \
+    "$(grep() { return 2; }; verdict "$(network_hits "$module")") $(grep() { return 2; }; verdict "$(capture_hits "$module")")"
+
+# TC-019: a grep that finds nothing (exit 1, empty output) passes both.
+# shellcheck disable=SC2329 # the grep stub is called by network_hits and capture_hits
+check "TC-019 a grep that finds nothing passes both checks" "passes passes" \
+    "$(grep() { return 1; }; verdict "$(network_hits "$module")") $(grep() { return 1; }; verdict "$(capture_hits "$module")")"
+
+# TC-021: an offender fails the check; once removed, the same copy passes again.
+copy_module
+cp "$copy/service.sh" "$SCOPE/service.sh.orig"
+plant service.sh 'curl https://x'
+first=$(verdict "$(network_hits "$copy")")
+cp "$SCOPE/service.sh.orig" "$copy/service.sh"
+check "TC-021 a planted offender fails, and passes once removed" "fails passes" \
+    "$first $(verdict "$(network_hits "$copy")")"
+drop_copy
+
+# ---- documentation (#215) ----
+
+check "TC-023 the README says the suite runs under busybox sh, also with standalone applets" "yes" \
+    "$(grep -q 'busybox sh agent/tests/run.sh' "$here/../README.md" && grep -qi 'standalone' "$here/../README.md" \
+        && echo yes || echo no)"
+
+# TC-001, TC-002: this suite under `sh` and under `busybox sh` ends with "<N> tests, 0 failures" and exit 0; the
+# count does not depend on the shell. TC-022 (no change under agent/module/ or agent/build.sh) and TC-024
+# (`shellcheck -x -s sh agent/tests/run.sh` is clean) are gate commands of the pipeline.
 echo "$tests tests, $failures failures"
 [ "$failures" -eq 0 ]
