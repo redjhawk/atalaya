@@ -6,8 +6,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 module="$here/../module"
 failures=0
 tests=0
-# shellcheck source=agent/tests/support.inc
-. "$here/support.inc"
+# shellcheck source=agent/tests/support.sh
+. "$here/support.sh"
 
 # A fresh fake device: fake commands in PATH, state in files, every call recorded in $WORK/calls.
 setup() {
