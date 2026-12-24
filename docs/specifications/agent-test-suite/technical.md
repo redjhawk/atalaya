@@ -68,7 +68,8 @@ Replace the two `grep -r --include` checks with a helper `scan <i|""> <ERE> <fin
 
 ## Files to change
 
-- `agent/tests/run.sh` (setup functions, `scan` helper, the two scope checks).
+- `agent/tests/run.sh` (calls `use_fakes_as_functions` in `setup()`, the scope checks).
+- `agent/tests/support.inc` (sourced by `run.sh`): `use_fakes_as_functions`, `scan`, `network_hits`, `capture_hits`. The function body holds the fake's full path, expanded when `setup` defines it; each `setup` redefines it with the new `$WORK`.
 - `agent/README.md` (tests section).
 
 ## Tests per TC
