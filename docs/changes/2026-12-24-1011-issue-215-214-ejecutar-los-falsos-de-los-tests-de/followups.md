@@ -17,3 +17,13 @@ Extract an `expect_hit <check> <file> <line> <label>` helper for the repeated co
 ## R1-05 Prefix the variables in `scan` and `use_fakes_as_functions` (`agent/tests/support.inc`) or
 
 Prefix the variables in `scan` and `use_fakes_as_functions` (`agent/tests/support.inc`) or run their bodies in subshells to avoid leaking globals; clarify the `<find tests...>` usage line.
+
+## R2-01 Update the test helper path in the agent test suite technical spec
+
+Issue: https://github.com/redjhawk/atalaya/issues/217
+
+**Problem:** `docs/specifications/agent-test-suite/technical.md:72` names `agent/tests/support.inc`, but the file is now `agent/tests/support.sh`.
+
+**Work:** replace the path with `agent/tests/support.sh`.
+
+**If left as is:** The technical specification points to a file that does not exist, misleading the next agent or maintainer who reads it to change the test helpers.
