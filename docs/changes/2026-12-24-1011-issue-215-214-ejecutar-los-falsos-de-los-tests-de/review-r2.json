@@ -1,0 +1,10 @@
+[
+  {
+    "file": "agent/tests/run.sh",
+    "line": 10,
+    "category": "nit",
+    "body": "The rename support.inc -> support.sh fixes the locked-file blocking finding, but docs/specifications/agent-test-suite/technical.md:72 still names `agent/tests/support.inc`. Update the path there (a documentation standard: specs must match the code).",
+    "axis": "standards",
+    "id": "R2-01"
+  }
+]
