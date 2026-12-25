@@ -1,6 +1,6 @@
 id=atalaya-agent
 name=Atalaya agent
-version=0.3.0
-versionCode=3
+version=0.4.0
+versionCode=4
 author=redjhawk
 description=Root agent of Atalaya: keeps the locator installed, permitted and running. Never talks to the server.
