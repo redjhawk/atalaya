@@ -258,6 +258,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   restringido); se rechaza con la restricción activa (modo distinto de `OFF`). Evitar *anónimo*.
 - **número de emergencia**: el que Android reconoce como de emergencia para la SIM y el país (p. ej. `112`); la
   política de llamadas nunca lo corta. Evitar *número de urgencias*.
+- **rol de filtrado de llamadas** (*call-screening role*): el rol de Android `android.app.role.CALL_SCREENING` del
+  usuario `0`, que una sola app tiene a la vez; sin él el locator no corta ni rechaza llamadas, y el agente se lo
+  vuelve a asignar. Evitar *permiso de llamadas*, *rol de llamadas* a secas.
 - **`UPDATE_CALL_POLICY`**: comando que avisa al device de que su política de llamadas cambió; no lleva la
   política, el device la consulta. Evitar *push de política*.
 - **estado de aplicación** (de la política de llamadas, campo `state`): según el `UPDATE_CALL_POLICY` más reciente del

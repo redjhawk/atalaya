@@ -1,0 +1,34 @@
+[
+  {
+    "file": "agent/README.md",
+    "line": 146,
+    "category": "spec",
+    "body": "FR-AGENTROLE-010 asks for the checklist step: 'tras reiniciar sin rol, el locator lo tiene tras el primer ciclo'. Step 7 says 'After a reboot, the call-screening role is still held', which checks that the role persists. It does not check that the agent assigns the role in the first cycle after boot (FR-AGENTROLE-003). A device that keeps the role across reboots passes this step even when the agent does nothing. Suggested fix: 'Remove the role, reboot: after the first cycle the log shows \"call screening role assigned\" and cmd role get-role-holders prints the locator.' Step 6 could also say 'or pick another call-screening app', as the FR does.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "agent/tests/run.sh",
+    "line": 498,
+    "category": "test",
+    "body": "TC-015 asserts README prose with case-insensitive greps ('every cycle', 'quiet cycle', 'call.screening role') through a sed section helper. It is coupled to wording, not behaviour (factory-testing-rules): a harmless rewrite of the README breaks it. Keep only the checks on the fixed log strings, or drop the prose checks.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "agent/tests/run.sh",
+    "line": 289,
+    "category": "readability",
+    "body": "other_role_calls/other_role_lines are accumulated across unrelated test blocks and asserted at the end under a TC-012 label. This hidden shared state makes failures hard to trace. Assert foreign_role_calls and odd_role_lines inside each block, or use a helper.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "agent/module/lib/agent.sh",
+    "line": 176,
+    "category": "nit",
+    "body": "ensure_role does rm/mkdir/printf/cat on the ROLE_FAILED_FILE inline; the 'logged once per APK' marker could be a small helper pair (as log rotation is), keeping ensure_role to the role decision. Also the trailing 'return 0' is redundant, since the last statement already succeeds in practice.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]
