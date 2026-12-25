@@ -18,3 +18,7 @@ _Opened by the agent factory when it split #129 by component. The other componen
 
 Los tests del agente ya funcionan con la busybox del runner en `main` (#216, que cierra #215). Reanuda la issue: fusiona `main` en la rama y sigue desde donde se paró.
 
+### redjhawk at 2026-12-25T21:33:29Z
+
+He fusionado `main` en `ai-dev/issue-193` a mano, conservando los dos lados del conflicto en `agent/tests/run.sh`, y he vuelto a calcular `tests.lock` (commit `chore(factory): merge main into #193 (tests relocked)`). La suite pasa con `sh` y con `busybox sh`. Sigue con la implementación.
+
