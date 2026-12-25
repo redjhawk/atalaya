@@ -216,6 +216,11 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   o renovación. Evitar *modo pánico*, *modo espía*.
 - **ráfaga**: una captura puntual del modo antirrobo: foto frontal, foto trasera y 30 s de audio. Se
   repite cada intervalo configurado del device (por defecto 5 min).
+- **ID de la ráfaga** (*burst ID*, campo `id`): identificador que el device genera para cada ráfaga; con él la
+  registra y le sube los archivos, y repetir una petición no duplica nada. Evitar *ID de captura*.
+- **archivo de la ráfaga** (*burst file*): cada uno de los tres de una ráfaga, `front_photo` (foto frontal),
+  `back_photo` (foto trasera) y `audio`; llegan después del registro de la ráfaga, cada uno en su petición. Evitar
+  *adjunto*, *media*.
 - **renovación**: acción explícita que da al modo antirrobo otra hora desde ese momento; sin límite
   de renovaciones, cada una registrada y avisada.
 - **números de aviso**: teléfonos configurados por device en el panel que reciben un SMS con la
