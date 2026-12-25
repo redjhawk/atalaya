@@ -331,6 +331,15 @@ Estado del rastreo en el panel (`docs/specifications/tracking-status/functional.
 
 - [UC-AGENTPERM-001 Permisos del locator sin tocar el móvil](agent-permissions/UC-AGENTPERM-001-permisos-del-locator-sin-tocar-el-movil.md)
 
+## agent-call-screening-role
+
+Rol de filtrado de llamadas asignado por el agente (`docs/specifications/agent-call-screening-role/functional.md`, `FR-AGENTROLE`, #134). Cambio privilegiado del módulo Magisk: requiere revisión humana.
+
+- [UC-AGENTROLE-001](agent-call-screening-role/UC-AGENTROLE-001-recuperar-el-rol-perdido.md): recuperar el rol perdido en el ciclo siguiente.
+- [UC-AGENTROLE-002](agent-call-screening-role/UC-AGENTROLE-002-asignar-el-rol-tras-reiniciar-o-actualizar.md): asignar el rol tras reiniciar o actualizar el módulo o el locator.
+- [UC-AGENTROLE-003](agent-call-screening-role/UC-AGENTROLE-003-fallo-al-asignar-el-rol.md): fallo al asignar el rol, una línea de log por versión.
+- [UC-AGENTROLE-004](agent-call-screening-role/UC-AGENTROLE-004-verificar-el-rol-en-el-device-de-referencia.md): verificar con la lista manual del device de referencia.
+
 ## agent-kiosk-hardening
 
 Especificación: [agent-kiosk-hardening](../specifications/agent-kiosk-hardening/functional.md) (#129).
