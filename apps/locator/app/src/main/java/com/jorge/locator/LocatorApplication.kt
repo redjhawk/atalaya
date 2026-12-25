@@ -25,8 +25,7 @@ import com.jorge.locator.kiosk.AndroidKioskSurface
 import com.jorge.locator.kiosk.Kiosk
 import com.jorge.locator.kiosk.KioskController
 import com.jorge.locator.kiosk.LockSchedulesHttp
-import com.jorge.locator.kiosk.OrderStore
-import com.jorge.locator.kiosk.ScheduleStore
+import com.jorge.locator.kiosk.kioskController
 import com.jorge.locator.kiosk.SystemZone
 import com.jorge.locator.location.WallClock
 import com.jorge.locator.queue.DeviceIdStore
@@ -123,11 +122,10 @@ class LocatorApplication : Application() {
             CommandHttp(http),
             DoneCommands(filesDir),
         )
-        kioskController = KioskController(
+        kioskController = kioskController(
+            filesDir,
             WallClock,
             SystemZone,
-            ScheduleStore(filesDir),
-            OrderStore(filesDir),
             AndroidKioskSurface(this),
             AndroidChangeAlarm(this),
         )

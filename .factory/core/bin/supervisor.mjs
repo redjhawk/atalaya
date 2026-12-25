@@ -109,9 +109,10 @@ export function classify(comment, trusted) {
 
 /**
  * What to do with one issue. Pure: everything it needs is in the snapshot.
- * snapshot: { now, labels[], comments[{author, body, createdAt}], runs[{status, conclusion, createdAt, updatedAt}]
- *   (factory runs of this issue whose job ran), runsSince (oldest run fetched, ISO, or null when all were), trusted[],
- *   blockers {issue number: 'OPEN'|'CLOSED'}, config }
+ * snapshot: { now, labels[], comments[{author, body, createdAt}], runs[{status, conclusion, createdAt, updatedAt,
+ *   jobMinutes?, jobLimitMinutes?}] (factory runs of this issue whose job ran; a cancelled run carries how long its job
+ *   ran and the job time limit, both in minutes, when they are known), runsSince (oldest run fetched, ISO, or null
+ *   when all were), trusted[], blockers {issue number: 'OPEN'|'CLOSED'}, config }
  * Returns { action: 'none'|'relaunch'|'repair'|'give-up', why, busy, reason?, progress?, attempt?, counted?, limitUntil? }.
  * busy: the factory goes on with the issue without the owner, so it takes one of the maxActive places.
  */
@@ -156,7 +157,9 @@ export function decide(s) {
   const stop = latest('stop');
   let reason, since, m;
   if (lastRun && (!stop || stop.at < lastRun.at)) {
-    if (!['failure', 'timed_out'].includes(lastRun.conclusion)) return none(`last run ${lastRun.conclusion}, no stop`, false);
+    // GitHub ends a job that reaches its time limit as cancelled, like a run cancelled by hand: the duration tells them apart.
+    if (lastRun.conclusion === 'cancelled' && !cutByLimit(lastRun)) return none('cancelled by hand, waiting for the owner', false);
+    if (!['failure', 'timed_out', 'cancelled'].includes(lastRun.conclusion)) return none(`last run ${lastRun.conclusion}, no stop`, false);
     reason = 'crash';
     since = Date.parse(lastRun.updatedAt ?? lastRun.createdAt);
     m = { stage: stageLabel(s.labels) };
@@ -216,6 +219,29 @@ export function decide(s) {
   function relaunch(why0, prog, isCounted, why) {
     return { action: 'relaunch', reason: why0, progress: prog, counted: isCounted, why, busy: true };
   }
+}
+
+/** A cancelled run whose job ran for at least the job time limit: GitHub ended it, not the owner. */
+function cutByLimit(run) {
+  return Number.isFinite(run.jobMinutes) && Number.isFinite(run.jobLimitMinutes) && run.jobMinutes >= run.jobLimitMinutes;
+}
+
+/**
+ * How long a run's job ran, in minutes: the longest of its jobs with both timestamps; undefined when none has.
+ * gh writes an unset time as `0001-01-01T00:00:00Z`: a time not after the epoch, or an end before the start, is unknown.
+ */
+export function jobMinutes(jobs) {
+  const minutes = (jobs ?? [])
+    .map((j) => [Date.parse(j.startedAt), Date.parse(j.completedAt)])
+    .filter(([start, end]) => start > 0 && end >= start)
+    .map(([start, end]) => (end - start) / MINUTE);
+  return minutes.length ? Math.max(...minutes) : undefined;
+}
+
+/** The job time limit (`timeout-minutes`) of a workflow file's text, the largest of its jobs; null when it has none. */
+export function parseTimeLimit(text) {
+  const limits = [...(text ?? '').matchAll(/^[ \t]+timeout-minutes:[ \t]*(\d+)[ \t]*(?:#.*)?$/gm)].map((m) => Number(m[1]));
+  return limits.length ? Math.max(...limits) : null;
 }
 
 function stageLabel(labels) {
@@ -559,17 +585,37 @@ function factoryRuns(repo) {
 }
 
 // The runs decide() needs: those not finished and the latest one that ran its job. A run cancelled while
-// queued (its concurrency group moved on) never ran it.
-function relevantRuns(repo, runs) {
+// queued (its concurrency group moved on) never ran it. A cancelled run that ran its job gets how long the job ran and
+// the job time limit (timeLimit(), called only then), so that decide() tells a run cut by its time limit from one
+// cancelled by hand.
+function relevantRuns(repo, runs, timeLimit) {
   const out = [];
   for (const r of [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
     if (r.status !== 'completed') { out.push(r); continue; }
-    if (r.conclusion !== 'cancelled' || ghJson(['run', 'view', String(r.databaseId), '-R', repo, '--json', 'jobs']).jobs.length > 0) {
-      out.push(r);
+    if (r.conclusion !== 'cancelled') { out.push(r); break; }
+    const { jobs } = ghJson(['run', 'view', String(r.databaseId), '-R', repo, '--json', 'jobs']);
+    if (jobs.length > 0) {
+      out.push({ ...r, jobMinutes: jobMinutes(jobs), jobLimitMinutes: timeLimit() ?? undefined });
       break;
     }
   }
   return out;
+}
+
+// The job time limit of the factory workflow on the base branch, read once per pass; null when it cannot be read.
+function jobTimeLimit(repo) {
+  let limit;
+  return () => {
+    if (limit === undefined) {
+      try {
+        limit = parseTimeLimit(execFileSync('gh', ['api', `repos/${repo}/contents/.github/workflows/${WORKFLOW}?ref=${BASE}`,
+          '-H', 'Accept: application/vnd.github.raw'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+      } catch {
+        limit = null;
+      }
+    }
+    return limit;
+  };
 }
 
 export function probe(cwd, model) {
@@ -783,6 +829,7 @@ function main() {
   const { byIssue, since } = factoryRuns(repo);
   const open = openIssues(repo);
   const issues = inFactoryIssues(open);
+  const timeLimit = jobTimeLimit(repo);
 
   let decisions = issues.map(({ number, labels }) => {
     const all = comments(repo, number);
@@ -790,7 +837,7 @@ function main() {
     const blockers = {};
     const waitingOn = lastStop?.marker.waiting_on;
     if (waitingOn) blockers[waitingOn] = ghJson(['issue', 'view', String(waitingOn), '-R', repo, '--json', 'state']).state;
-    const runs = relevantRuns(repo, byIssue.get(number) ?? []);
+    const runs = relevantRuns(repo, byIssue.get(number) ?? [], timeLimit);
     return { issue: number, labels, ...decide({ now, labels, comments: all, runs, runsSince: since, trusted, blockers }) };
   });
   decisions = applyGlobalLimit(decisions, now);
