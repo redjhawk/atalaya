@@ -141,7 +141,9 @@ adb shell "su -c 'ATALAYA_DIR=/data/local/tmp/atalaya-agent-state; export ATALAY
 4. Revoke background location in Android settings: within one cycle it is granted again (`dumpsys package`). With a
    locator that declares it (#83), the same for physical activity (`ACTIVITY_RECOGNITION`).
 5. Reinstall the locator with `adb install -r`: the next cycle logs "permissions applied".
-6. Remove the locator as call-screening app in Settings: within one cycle the log shows
-   "call screening role assigned" and `cmd role get-role-holders --user 0 android.app.role.CALL_SCREENING` prints the locator.
-7. After a reboot, the call-screening role is still held by the locator (same `cmd role get-role-holders` check).
+6. Remove the locator as call-screening app in Settings, or pick another call-screening app: within one cycle the log
+   shows "call screening role assigned" and `cmd role get-role-holders --user 0 android.app.role.CALL_SCREENING` prints
+   the locator.
+7. Remove the role again and reboot: after the first cycle the log shows "call screening role assigned" and
+   `cmd role get-role-holders` prints the locator.
 8. `agent.log` contains no coordinates, device id, fingerprint or address.
