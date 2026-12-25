@@ -1,7 +1,7 @@
 {
   "issue": 193,
-  "stage": "review",
-  "round": 1,
+  "stage": "triage",
+  "round": 2,
   "series_start": 0,
   "pr": 221,
   "components": [
@@ -11,5 +11,5 @@
   "contract": "docs/specifications/agent-kiosk-hardening/contract.md",
   "parent_change": "docs/changes/2026-12-23-0804-issue-129-118-reforzar-el-kiosko-de-reloj-desde-e",
   "test_problem_returns": 1,
-  "reviewed_head": "ea21929fa10a75a121041c576bc9da083ccd8aed"
+  "reviewed_head": "dd81c93adde452f6bf7317304ff5f6a461023052"
 }
