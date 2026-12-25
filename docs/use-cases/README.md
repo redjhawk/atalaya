@@ -343,6 +343,14 @@ Especificación: [agent-kiosk-hardening](../specifications/agent-kiosk-hardening
 - [UC-AGENTKIOSK-006 Fallos al aplicar el refuerzo](agent-kiosk-hardening/UC-AGENTKIOSK-006-fallos-al-aplicar-el-refuerzo.md)
 - [UC-AGENTKIOSK-007 Verificar el refuerzo](agent-kiosk-hardening/UC-AGENTKIOSK-007-verificar-el-refuerzo.md)
 
+## agent-test-suite
+
+Especificación: [agent-test-suite](../specifications/agent-test-suite/functional.md) (#215, parte de #214).
+
+- [UC-AGENTTEST-001 Ejecutar la suite con `sh` y con `busybox sh`](agent-test-suite/UC-AGENTTEST-001-ejecutar-la-suite-con-sh-y-con-busybox.md)
+- [UC-AGENTTEST-002 Detectar un comando de red o de captura en el módulo](agent-test-suite/UC-AGENTTEST-002-detectar-red-o-captura-en-el-modulo.md)
+- [UC-AGENTTEST-003 Leer cómo correr la suite en el README](agent-test-suite/UC-AGENTTEST-003-leer-como-correr-la-suite-en-el-readme.md)
+
 ## fdn-hardening
 
 Especificación: [fdn-hardening](../specifications/fdn-hardening/functional.md).

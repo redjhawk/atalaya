@@ -148,10 +148,15 @@ tests/run.sh           Behaviour tests with fake pm, am, pidof, getprop and dump
 From the repository root:
 
 ```sh
-sh agent/tests/run.sh             # tests; also: busybox sh agent/tests/run.sh
+sh agent/tests/run.sh             # tests under dash
+busybox sh agent/tests/run.sh     # the same tests under busybox
 shellcheck -x -s sh agent/build.sh agent/tests/run.sh agent/module/*.sh agent/module/lib/*.sh
 agent/build.sh                    # → agent/dist/atalaya-agent-<version>.zip
 ```
+
+The suite runs with `sh` and with `busybox sh`. The fakes also work with a busybox with standalone applets,
+because the suite calls them through shell functions, which come before applets and `PATH`. The scope checks
+use only options busybox `grep` supports, and a search error fails the check.
 
 ## Install for development (not production)
 
