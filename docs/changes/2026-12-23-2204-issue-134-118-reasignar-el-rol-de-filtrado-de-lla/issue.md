@@ -19,3 +19,7 @@ Si el locator pierde `ROLE_CALL_SCREENING`, el agente se lo asigna de nuevo, tra
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-25T18:38:44Z
+
+Los tests del agente ya funcionan con la busybox del runner en `main` (#216, que cierra #215). Reanuda la issue: fusiona `main` en la rama y sigue desde donde se paró.
+
