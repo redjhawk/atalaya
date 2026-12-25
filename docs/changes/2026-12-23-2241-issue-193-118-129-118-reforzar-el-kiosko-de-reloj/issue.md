@@ -14,3 +14,7 @@ _Opened by the agent factory when it split #129 by component. The other componen
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-25T18:38:43Z
+
+Los tests del agente ya funcionan con la busybox del runner en `main` (#216, que cierra #215). Reanuda la issue: fusiona `main` en la rama y sigue desde donde se paró.
+
