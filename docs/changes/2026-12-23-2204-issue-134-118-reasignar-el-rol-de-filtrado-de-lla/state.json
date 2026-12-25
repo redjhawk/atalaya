@@ -1,10 +1,11 @@
 {
   "issue": 134,
-  "stage": "review",
-  "round": 0,
+  "stage": "triage",
+  "round": 1,
   "series_start": 0,
   "pr": 220,
   "components": [
     "agent"
-  ]
+  ],
+  "reviewed_head": "b78c0f23bc8310a2693f664de9558a9cc50aff30"
 }
