@@ -61,8 +61,9 @@ reiniciar el device, actualizar el módulo o actualizar o reinstalar el locator,
   vuelve a intentar en cada ciclo.
 - **FR-AGENTROLE-008**: Con el locator no instalado y sin copia local de su APK, el agente no comprueba ni asigna el
   rol.
-- **FR-AGENTROLE-009**: El agente solo asigna el rol de filtrado de llamadas y solo al paquete `LOCATOR_PACKAGE`; no
-  toca ningún otro rol ni a ninguna otra app. Las líneas del log por el rol no contienen números de teléfono, ids,
+- **FR-AGENTROLE-009**: Para el rol de filtrado de llamadas, el agente solo asigna ese rol y solo al paquete
+  `LOCATOR_PACKAGE`. Fuera del refuerzo del kiosko (FR-AGENTKIOSK) no toca ningún otro rol ni a ninguna otra app; el
+  refuerzo del kiosko solo lee los roles HOME, DIALER y EMERGENCY y solo cambia HOME. Las líneas del log por el rol no contienen números de teléfono, ids,
   huellas ni ubicaciones.
 - **FR-AGENTROLE-010**: `agent/README.md` describe en «What it does today» y en «Contract with the locator» que el
   agente comprueba y asigna el rol en cada ciclo, que un ciclo sin cambios también lee quién tiene el rol, y añade a la

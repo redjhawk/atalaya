@@ -1,0 +1,10 @@
+[
+  {
+    "file": "agent/module/lib/kiosk.sh",
+    "line": 224,
+    "category": "test",
+    "body": "AGENTS.md rule 3 and factory-testing-rules: the new `restoring` branch, which fixes blocking finding R1-01, has no test. agent/tests/run.sh never references a partial restore followed by a LOCKED tick. Add a test where the home or bar undo fails, then run a tick and assert that the candidates are re-suspended (calls to pm suspend). Do not assert on the marker file.",
+    "axis": "standards",
+    "id": "R2-01"
+  }
+]
