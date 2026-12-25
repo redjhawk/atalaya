@@ -1,8 +1,0 @@
-# Blocking review findings (round 1)
-
-## R1-01 [spec] `agent/module/lib/kiosk.sh:222`
-
-FR-AGENTKIOSK-005 (with LOCKED, every icon app outside the minimum list is suspended) and TC-050 ('every suspended package is either suspended (LOCKED) or restored, never left half done'). Here is the problem. Say a restore only partly succeeds: the home or bar undo fails, so `applied` and a `done.*` marker stay, while `pm unsuspend` succeeds and `suspended` is emptied. If the state then goes back to LOCKED, `kiosk_tick` takes the 'applied' branch. That branch only runs `kiosk_steps` and the foreground check, and the apps that were unsuspended stay openable until the next `kiosk_maintain`, up to WATCH_INTERVAL (300 s) later. That breaks the 10 s limit of FR-AGENTKIOSK-001. The same gap appears when `kiosk_restore` deletes `done.home` and `done.bar` but some unsuspend fails. In that case the next LOCKED tick re-runs the steps, but nothing re-suspends what was already unsuspended. Suggested fix: make a restore in progress visible (for example, a `restoring` marker written at the start of `kiosk_restore`). On a LOCKED tick that finds it, run `kiosk_suspend_candidates` (or a full `kiosk_apply` that keeps the recorded `launcher`) before `kiosk_steps`.
-
-Triage: Verified: kiosk_restore removes unsuspended packages from `suspended` but keeps `applied` when the home/bar undo fails. A later LOCKED tick then takes the applied branch in kiosk_tick (kiosk.sh:221-224), which only runs kiosk_steps and kiosk_foreground. The unsuspended apps stay openable until kiosk_maintain runs up to WATCH_INTERVAL later, which breaks FR-AGENTKIOSK-005 and the 10 s limit of FR-AGENTKIOSK-001.
-

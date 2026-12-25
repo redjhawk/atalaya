@@ -151,6 +151,8 @@ kiosk_apply() {
 kiosk_restore() {
     _kdir=$(kiosk_dir)
     _kfailed=""
+    # Marks a restore in progress, so a LOCKED tick that follows a partial restore re-suspends at once.
+    : > "$_kdir/restoring"
     for _kstep in home bar; do
         [ -e "$_kdir/done.$_kstep" ] || continue
         if "kiosk_undo_$_kstep"; then rm -f "$_kdir/done.$_kstep"; else _kfailed=1; fi
@@ -219,6 +221,11 @@ kiosk_tick() {
     fi
     if [ "$_kstate" = LOCKED ]; then
         if kiosk_applied; then
+            if [ -e "$(kiosk_dir)/restoring" ]; then
+                rm -f "$(kiosk_dir)/restoring"
+                kiosk_suspend_candidates
+                kiosk_log_refused
+            fi
             kiosk_steps
             kiosk_foreground
             [ $((KIOSK_N % (WATCH_INTERVAL / KIOSK_TICK))) -eq 0 ] && kiosk_maintain
