@@ -654,6 +654,23 @@ check "TC-034 the failure is logged once and the removal once" "1 1" \
     "$(logcount 'kiosk: restore step failed') $(logcount 'kiosk hardening removed')"
 teardown
 
+# TC-034: a partial restore (the bar undo fails, the packages are unsuspended) followed by LOCKED suspends the
+# candidates again at the next tick, without waiting for the maintenance cycle.
+setup
+fixture
+kstate LOCKED
+ticks 10
+given_hardened TC-034
+touch "$WORK/dev/fail-bar"
+kstate NORMAL
+ticks 1
+check "TC-034 given: a partial restore unsuspended the candidates and left the bar disabled" \
+    "com.example.launcher disabled " "$(home) $(bar) $(suspended)"
+kstate LOCKED
+ticks 1
+check "TC-034 LOCKED after a partial restore suspends the candidates again at the next tick" "$BCM" "$(suspended)"
+teardown
+
 # ---- kiosk: cadence and quiet cycles ----
 
 setup

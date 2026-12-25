@@ -3,7 +3,3 @@
 LOCATOR_PACKAGE=com.jorge.locator
 # Seconds between two watchdog cycles; at least 30.
 WATCH_INTERVAL=300
-# Kiosk hardening: extra packages never suspended (space-separated), for a vendor where discovery fails.
-#KIOSK_KEEP=com.example.clock com.example.dialer
-# Kiosk hardening: activity class names (last segment) allowed in front; replaces the default list.
-#KIOSK_ALLOWED_SCREENS=InCallActivity AlarmAlert AlarmActivity EmergencyDialer EmergencyDialerActivity

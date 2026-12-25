@@ -4,8 +4,7 @@
 # What it does, and only this (agent/README.md, "Contract with the locator"):
 #   - grants the locator its permissions, and grants them again if they are revoked;
 #   - keeps the locator's location service running;
-#   - keeps a local copy of the locator's APK and reinstalls it if it is removed (#94);
-#   - hardens the locator's clock kiosk while its kiosk state is LOCKED (lib/kiosk.sh, #129).
+#   - keeps a local copy of the locator's APK and reinstalls it if it is removed (#94).
 # It never talks to the server, never holds the device key (ADR 0003) and never captures or reads private content
 # (SCOPE.md). POSIX sh: on the device it runs under /system/bin/sh (mksh), as root.
 
@@ -19,9 +18,6 @@ LOCATOR_STASH_DIR=${LOCATOR_STASH_DIR:-$ATALAYA_DIR/apk}
 # Defaults; agent.conf may override them.
 LOCATOR_PACKAGE=com.jorge.locator
 WATCH_INTERVAL=300
-# Kiosk hardening (lib/kiosk.sh): extra packages never suspended, and the screen classes allowed in front.
-KIOSK_KEEP=""
-KIOSK_ALLOWED_SCREENS="InCallActivity AlarmAlert AlarmActivity EmergencyDialer EmergencyDialerActivity"
 
 LOCATOR_SERVICE=.LocationService
 LOCATOR_BOOT_ACTION=com.jorge.locator.action.BOOT
@@ -37,22 +33,7 @@ log() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$ATALAYA_LOG"
 }
 
-# True when $1 is space-separated package names (validated like LOCATOR_PACKAGE).
-valid_packages() {
-    for _cword in $1; do
-        case "$_cword" in *[!a-zA-Z0-9._]* | .*) return 1 ;; esac
-    done
-}
-
-# True when $1 is space-separated class names (last segment, no dots).
-valid_classes() {
-    for _cword in $1; do
-        case "$_cword" in *[!a-zA-Z0-9_]*) return 1 ;; esac
-    done
-}
-
 # Reads agent.conf: KEY=value lines; only the known keys, with validated values. It is parsed, never sourced.
-# shellcheck disable=SC2034  # KIOSK_KEEP and KIOSK_ALLOWED_SCREENS are read by lib/kiosk.sh
 load_config() {
     [ -f "$ATALAYA_CONF" ] || return 0
     while IFS='=' read -r key value || [ -n "$key" ]; do
@@ -67,10 +48,6 @@ load_config() {
                     '' | *[!0-9]*) log "config: ignored WATCH_INTERVAL" ;;
                     *) if [ "$value" -ge 30 ]; then WATCH_INTERVAL=$value; else log "config: WATCH_INTERVAL below 30"; fi ;;
                 esac ;;
-            KIOSK_KEEP)
-                if valid_packages "$value"; then KIOSK_KEEP=$value; else log "config: ignored KIOSK_KEEP"; fi ;;
-            KIOSK_ALLOWED_SCREENS)
-                if valid_classes "$value"; then KIOSK_ALLOWED_SCREENS=$value; else log "config: ignored KIOSK_ALLOWED_SCREENS"; fi ;;
             '' | \#*) ;;
             *) log "config: unknown key" ;;
         esac
@@ -213,7 +190,6 @@ run_agent() {
     load_config
     wait_for_boot
     log "agent started (locator $LOCATOR_PACKAGE, every ${WATCH_INTERVAL}s)"
-    kiosk_start
     applied=""
     while true; do
         applied=$(check_once "$applied")
