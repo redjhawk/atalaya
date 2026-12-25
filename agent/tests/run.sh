@@ -522,7 +522,10 @@ echo "sleep $*" >> "$WORK/calls"
 kill "$PPID"
 FAKE
     chmod +x "$WORK/bin/sleep"
-    sh "$module/service.sh"
+    # A new shell does not inherit the fakes as functions: install them there too, so that the fake sleep wins over
+    # the busybox applet (#215). $0 is service.sh, as when Magisk runs it.
+    # shellcheck disable=SC2016
+    sh -c '. "$1/support.sh"; use_fakes_as_functions "$WORK/bin"; . "$0"' "$module/service.sh" "$here"
     _w=0
     while [ "$(calls sleep)" -lt 2 ] && [ "$_w" -lt 3000 ]; do _w=$((_w + 1)); done
 }
