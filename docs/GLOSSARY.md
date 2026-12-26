@@ -230,12 +230,15 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   hora después de la activación o de la última renovación. Evitar *caducidad*, *timeout*, *TTL*.
 - **vigente** (*active*): activación del modo antirrobo no cerrada cuyo fin aún no ha llegado; como mucho una por
   device. Evitar *abierta*, *en curso*.
-- **desactivación** (*deactivation*): cierre de una activación vigente pedido desde el panel (`DEACTIVATED`). No es la
-  expiración. Evitar *cancelar*, *parar*.
+- **desactivación** (*deactivation*): cierre de una activación vigente pedido desde el panel o, desde #150, desde el
+  device con el botón del locator (`DEACTIVATED`). No es la expiración. Evitar *cancelar*, *parar*.
+- **botón del modo antirrobo** (*anti-theft button*): botón de la pantalla de estado del locator que activa o
+  desactiva el modo antirrobo del device; sus eventos son de `device`. Evitar *botón de pánico* (eso es el SOS),
+  *interruptor*.
 - **expiración** (*expiry*): cierre automático por el server de una activación al llegar su fin sin renovar
   (`EXPIRED`). Evitar *caducidad*, *timeout*, *desactivación automática* en el código.
 - **evento del modo** (*anti-theft event*): paso registrado de una activación (`ACTIVATED`, `RENEWED`, `DEACTIVATED`,
-  `EXPIRED`) con quién (`panel` o `server`) y cuándo. Evitar *log*, *auditoría*.
+  `EXPIRED`) con quién (`panel`, `device` desde #150, o `server`) y cuándo. Evitar *log*, *auditoría*.
 - **números de aviso**: teléfonos configurados por device en el panel que reciben un SMS con la
   ubicación y una llamada en cada activación, renovación y desactivación del modo antirrobo.
 - **historial del modo**: registro en el panel de cada activación (quién, cuándo, cuánto duró y qué
