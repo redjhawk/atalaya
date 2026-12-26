@@ -1,5 +1,6 @@
 //! Atalaya server: the device API and the panel, on two separate listeners.
 
+pub mod anti_theft;
 pub mod call_policy;
 pub mod call_policy_panel;
 pub mod cli;

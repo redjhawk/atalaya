@@ -7,6 +7,7 @@
 
 #![allow(dead_code)]
 
+pub mod anti_theft;
 pub mod lock;
 pub mod ws;
 
@@ -854,6 +855,11 @@ pub async fn reply(router: &Router, request: Request<Body>) -> Reply {
         headers,
         body: body.to_vec(),
     }
+}
+
+/// `reply` on an owned router, for requests sent from spawned tasks.
+pub async fn reply_owned(router: Router, request: Request<Body>) -> Reply {
+    reply(&router, request).await
 }
 
 /// Sends one request to a copy of `router`; returns the status and the body.

@@ -641,6 +641,8 @@ async fn tc_015_the_schema_has_only_the_known_tables() {
     let tables: BTreeSet<String> = fx.db.all_rows().await.into_keys().collect();
 
     let expected: BTreeSet<String> = [
+        "anti_theft_activations",
+        "anti_theft_events",
         "call_policies",
         "commands",
         "contacts",
