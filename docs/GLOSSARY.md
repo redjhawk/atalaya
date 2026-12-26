@@ -214,6 +214,10 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **modo antirrobo**: estado temporal de un device, activado ante un robo o un peligro, con rastreo
   de alta frecuencia (un fix cada 30 s) y ráfagas de captura. Dura como máximo 1 hora por activación
   o renovación. Evitar *modo pánico*, *modo espía*.
+- **rastreo de alta frecuencia** (*high-frequency tracking*): modo del rastreo continuo mientras el locator conoce
+  una activación vigente del modo antirrobo (estado `active` `true` y `ends_at` posterior a su reloj): un punto del
+  rastreo de alta precisión cada 30 s, quieto o en movimiento; termina al saberse inactivo o al llegar `ends_at`. No es
+  la alta precisión en movimiento. Evitar *modo GPS*, *boost*, *modo antirrobo* a secas (eso es el estado del server).
 - **ráfaga**: una captura puntual del modo antirrobo: foto frontal, foto trasera y 30 s de audio. Se
   repite cada intervalo configurado del device (por defecto 5 min).
 - **ID de la ráfaga** (*burst ID*, campo `id`): identificador que el device genera para cada ráfaga; con él la
