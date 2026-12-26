@@ -114,6 +114,10 @@ fn device_routes(state: DeviceState) -> Router {
         .route("/contacts/{device}/sync", post(contact_sync::sync))
         .route("/policies/{device}/call", get(call_policy::query))
         .route("/lock-schedules/{device}", get(lock::device_schedules))
+        .route(
+            "/anti-theft-status/{device}",
+            get(anti_theft::device_status),
+        )
         .with_state(state)
 }
 
@@ -147,6 +151,14 @@ fn panel_routes(state: PanelState) -> Router {
         .route("/contacts/{device}", get(call_policy_panel::contacts))
         .route("/call-policy/{device}", get(panel_assets::call_policy_page))
         .route("/status/{device}", get(status::show))
+        .route("/anti-theft/{device}", get(anti_theft::show))
+        .route("/anti-theft/{device}/history", get(anti_theft::history))
+        .route("/anti-theft/{device}/activate", post(anti_theft::activate))
+        .route("/anti-theft/{device}/renew", post(anti_theft::renew))
+        .route(
+            "/anti-theft/{device}/deactivate",
+            post(anti_theft::deactivate),
+        )
         .route("/static/{*path}", get(panel_assets::asset))
         .with_state(state)
 }
@@ -321,6 +333,14 @@ impl Server {
             started,
             stopped.clone(),
         ));
+        // Activations that ended while stopped, also before accepting.
+        anti_theft::tick(&self.pool, &self.clock).await;
+        let expiring = tokio::spawn(anti_theft::tick_periodically(
+            self.pool.clone(),
+            self.clock.clone(),
+            started,
+            stopped.clone(),
+        ));
         let purging = tokio::spawn(purge_periodically(
             self.pool.clone(),
             self.clock,
@@ -336,6 +356,7 @@ impl Server {
         connections.close_all().await;
         let _ = purging.await;
         let _ = ticking.await;
+        let _ = expiring.await;
         self.pool.close().await;
         result
     }
