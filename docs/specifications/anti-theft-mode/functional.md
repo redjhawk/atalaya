@@ -1,6 +1,6 @@
 # Ciclo del modo antirrobo
 
-Origen: issue #145 (padre #122). Depende de `device-enrolment` (`FR-ENROL`), `telemetry-intake` (identificación por
+Origen: issue #145 (padre #122); #224 fija una sola regla de vigente (FR-ANTITHEFT-032). Depende de `device-enrolment` (`FR-ENROL`), `telemetry-intake` (identificación por
 huella) y `device-deletion` (`FR-DELETE`). Decisión de identidad: `docs/adr/0003-device-mtls-behind-cloudflare.md`.
 Cambio sensible (adyacente al SOS): requiere revisión humana.
 
@@ -175,6 +175,11 @@ La cabecera de huella no se tiene en cuenta. No cambian nada.
   es idéntica en los cinco casos e idéntica a la de `POST /telemetry/{device}` en los mismos casos.
 - **FR-ANTITHEFT-020**: El objeto tiene exactamente `active` y `ends_at`: el device no recibe eventos, `by` ni
   activaciones cerradas. Un device con su propia huella nunca recibe el estado de otro.
+- **FR-ANTITHEFT-032**: El estado para el device y las respuestas del panel aplican la misma definición de vigente en
+  cualquier instante, también en el instante exacto del fin: si `GET /anti-theft/{device}` devuelve una activación,
+  `GET /anti-theft-status/{device}` en ese mismo instante devuelve `active` `true` con su `ends_at`; si devuelve
+  `null`, el device ve `active` `false` y `ends_at` `null`. Renovar y desactivar responden `409` exactamente en los
+  instantes en que el device ve `active` `false`.
 
 ## Devices y errores
 
@@ -246,4 +251,6 @@ Con el reloj del server controlado por la prueba donde interviene el paso del ti
    device inexistente recibe `404` en el panel.
 8. Ninguna activación queda sin fin ni vigente más de 1 hora después de su última activación o renovación.
 9. Suprimir un device borra sus activaciones y eventos.
-10. Los tests usan ids, huellas y horas de ejemplo evidentes; el repo no contiene huellas ni ubicaciones reales.
+10. Con el reloj del server controlado, un instante antes del fin, en el fin exacto y después, el panel y el device
+    coinciden en si hay activación vigente y en su `ends_at` (FR-ANTITHEFT-032).
+11. Los tests usan ids, huellas y horas de ejemplo evidentes; el repo no contiene huellas ni ubicaciones reales.
