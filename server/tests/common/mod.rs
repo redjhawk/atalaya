@@ -7,6 +7,7 @@
 
 #![allow(dead_code)]
 
+pub mod bursts;
 pub mod lock;
 pub mod ws;
 
