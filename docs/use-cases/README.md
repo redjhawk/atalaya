@@ -14,6 +14,18 @@ Un fichero por caso de uso, agrupados por subject. Cada caso cita los requisitos
 - [UC-TELEMETRY-001 Enviar un fix](telemetry-intake/UC-TELEMETRY-001-enviar-un-fix.md)
 - [UC-TELEMETRY-002 Enviar un fix al panel](telemetry-intake/UC-TELEMETRY-002-enviar-un-fix-al-panel.md)
 
+## burst-intake
+
+Recepción de ráfagas de captura (`docs/specifications/burst-intake/functional.md`, `FR-BURST`, #155, parte de #141).
+
+- [UC-BURST-001](burst-intake/UC-BURST-001-registrar-una-rafaga.md): el device registra una ráfaga con su fecha y hora y su fix.
+- [UC-BURST-002](burst-intake/UC-BURST-002-subir-un-archivo-de-la-rafaga.md): el device sube un archivo de la ráfaga; repeticiones, `404`, `415`, `400`, `413` y `503`.
+- [UC-BURST-003](burst-intake/UC-BURST-003-rechazar-una-identidad-no-valida.md): rechazar con `401` una identidad no válida.
+- [UC-BURST-004](burst-intake/UC-BURST-004-rechazar-las-rutas-de-rafaga-en-el-panel.md): las rutas de ráfaga dan `404` en el panel.
+- [UC-BURST-005](burst-intake/UC-BURST-005-suprimir-un-device-con-rafagas.md): la supresión de un device borra sus ráfagas y archivos.
+
+FR-BURST-021 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso de uso.
+
 ## telemetry-batch
 
 Especificación: [telemetry-batch](../specifications/telemetry-batch/functional.md).
