@@ -1,0 +1,13 @@
+{"steps": [
+{"step": "El device registra la ráfaga burst-demo-0001 con fecha y hora y un fix ficticio", "status": "pass", "observed": "POST /bursts/verify-phone -> 200 {\"id\":\"burst-demo-0001\",\"files\":[]}"},
+{"step": "El device sube la foto trasera como image/jpeg", "status": "pass", "observed": "PUT .../back_photo -> 200 files [\"back_photo\"]"},
+{"step": "El device sube la foto frontal como image/jpeg", "status": "pass", "observed": "PUT .../front_photo -> 200 files [\"front_photo\",\"back_photo\"]"},
+{"step": "El device sube el audio como audio/mp4", "status": "pass", "observed": "PUT .../audio -> 200 files [\"front_photo\",\"back_photo\",\"audio\"]"},
+{"step": "El device repite el registro de burst-demo-0001 con otro fix", "status": "pass", "observed": "200 with the three files in files"},
+{"step": "El device sube otra vez la foto frontal con otros bytes", "status": "pass", "observed": "200 with the same files list"},
+{"step": "El device sube la foto frontal de burst-demo-9999, nunca registrada", "status": "pass", "observed": "404 not found"},
+{"step": "El device sube a burst-demo-0001 un archivo con nombre ajeno a la ráfaga", "status": "pass", "observed": "PUT .../selfie -> 404 not found"},
+{"step": "Alguien registra burst-demo-0002 con una huella desconocida", "status": "pass", "observed": "401 'unauthorized', identical to POST /telemetry/verify-phone with the same unknown fingerprint (401 'unauthorized')"},
+{"step": "El device sube la foto frontal de burst-demo-0002 con su huella", "status": "pass", "observed": "404 not found: the rejected burst was not registered"},
+{"step": "La persona del panel envía el registro de una ráfaga al panel", "status": "pass", "observed": "POST http://127.0.0.1:8081/bursts/verify-phone -> 404 empty body"}
+], "findings": []}

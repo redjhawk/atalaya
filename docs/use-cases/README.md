@@ -14,6 +14,18 @@ Un fichero por caso de uso, agrupados por subject. Cada caso cita los requisitos
 - [UC-TELEMETRY-001 Enviar un fix](telemetry-intake/UC-TELEMETRY-001-enviar-un-fix.md)
 - [UC-TELEMETRY-002 Enviar un fix al panel](telemetry-intake/UC-TELEMETRY-002-enviar-un-fix-al-panel.md)
 
+## burst-intake
+
+Recepción de ráfagas de captura (`docs/specifications/burst-intake/functional.md`, `FR-BURST`, #155, parte de #141).
+
+- [UC-BURST-001](burst-intake/UC-BURST-001-registrar-una-rafaga.md): el device registra una ráfaga con su fecha y hora y su fix.
+- [UC-BURST-002](burst-intake/UC-BURST-002-subir-un-archivo-de-la-rafaga.md): el device sube un archivo de la ráfaga; repeticiones, `404`, `415`, `400`, `413` y `503`.
+- [UC-BURST-003](burst-intake/UC-BURST-003-rechazar-una-identidad-no-valida.md): rechazar con `401` una identidad no válida.
+- [UC-BURST-004](burst-intake/UC-BURST-004-rechazar-las-rutas-de-rafaga-en-el-panel.md): las rutas de ráfaga dan `404` en el panel.
+- [UC-BURST-005](burst-intake/UC-BURST-005-suprimir-un-device-con-rafagas.md): la supresión de un device borra sus ráfagas y archivos.
+
+FR-BURST-021 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso de uso.
+
 ## telemetry-batch
 
 Especificación: [telemetry-batch](../specifications/telemetry-batch/functional.md).
@@ -319,6 +331,21 @@ Estado del rastreo en el panel (`docs/specifications/tracking-status/functional.
 - [UC-TRKSTATUS-004](tracking-status/UC-TRKSTATUS-004-informar-el-estado-al-arrancar-y-al-cambiar.md): el locator informa el estado al arrancar el servicio y al cambiar de estado.
 - [UC-TRKSTATUS-005](tracking-status/UC-TRKSTATUS-005-informar-sin-permiso-de-ubicacion.md): el one-shot sin permiso de ubicación informa `no_permission`.
 - [UC-TRKSTATUS-006](tracking-status/UC-TRKSTATUS-006-verificar-el-estado-del-rastreo.md): verificar con tests del server y de JVM, READMEs y la lista manual.
+
+## anti-theft-mode
+
+Ciclo del modo antirrobo (`docs/specifications/anti-theft-mode/functional.md`, `FR-ANTITHEFT`, #145, parte de #122). Cambio sensible (adyacente al SOS): requiere revisión humana.
+
+- [UC-ANTITHEFT-001](anti-theft-mode/UC-ANTITHEFT-001-activar-el-modo-antirrobo.md): activar el modo antirrobo de un device, con fin a +1 h.
+- [UC-ANTITHEFT-002](anti-theft-mode/UC-ANTITHEFT-002-renovar-el-modo-antirrobo.md): renovar la activación vigente, sin límite.
+- [UC-ANTITHEFT-003](anti-theft-mode/UC-ANTITHEFT-003-desactivar-el-modo-antirrobo.md): desactivar la activación vigente.
+- [UC-ANTITHEFT-004](anti-theft-mode/UC-ANTITHEFT-004-expirar-la-activacion-al-llegar-el-fin.md): el server expira la activación al llegar el fin, también tras un reinicio.
+- [UC-ANTITHEFT-005](anti-theft-mode/UC-ANTITHEFT-005-consultar-la-activacion-y-el-historial-en-el-panel.md): consultar la activación vigente y el historial en el panel.
+- [UC-ANTITHEFT-006](anti-theft-mode/UC-ANTITHEFT-006-consultar-el-estado-del-modo-antirrobo-desde-el-device.md): el device consulta su estado por el device API.
+- [UC-ANTITHEFT-007](anti-theft-mode/UC-ANTITHEFT-007-suprimir-un-device-con-activaciones.md): la supresión de un device borra sus activaciones y eventos.
+
+FR-ANTITHEFT-030 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso
+de uso.
 
 ## retention
 

@@ -172,6 +172,11 @@ fn items<'a, T>(
     Ok(items)
 }
 
+/// The fix of a burst at `path`: the rules of a batch fix, without an id.
+pub(crate) fn read_burst_fix(value: &Value, path: &str) -> Result<Fix, Invalid> {
+    read_fix(&Fields::at(value, path.to_owned())?, String::new())
+}
+
 fn read_fix(fields: &Fields<'_>, id: String) -> Result<Fix, Invalid> {
     Ok(Fix {
         id,
@@ -261,10 +266,10 @@ fn read_tracking(sample: &Fields<'_>) -> Result<Option<Tracking>, Invalid> {
 
 const STATE_RULE: &str = "must be one of moving, still, reduced, no_permission";
 
-const ID_RULE: &str = "must be 1 to 64 characters A-Z, a-z, 0-9, - or _";
-const TS_RULE: &str = "must be an integer greater than 0";
+pub(crate) const ID_RULE: &str = "must be 1 to 64 characters A-Z, a-z, 0-9, - or _";
+pub(crate) const TS_RULE: &str = "must be an integer greater than 0";
 
-fn client_id(value: &Value) -> Option<&str> {
+pub(crate) fn client_id(value: &Value) -> Option<&str> {
     let id = value.as_str()?;
     let allowed = |byte: &u8| byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_';
     ((1..=64).contains(&id.len()) && id.bytes().all(|byte| allowed(&byte))).then_some(id)
@@ -278,7 +283,7 @@ fn integer_in(value: &Value, min: i64, max: i64) -> Option<i64> {
     value.as_i64().filter(|n| (min..=max).contains(n))
 }
 
-fn timestamp(value: &Value) -> Option<i64> {
+pub(crate) fn timestamp(value: &Value) -> Option<i64> {
     value.as_i64().filter(|ts| *ts > 0)
 }
 
