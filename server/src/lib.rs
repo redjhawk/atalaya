@@ -1,5 +1,6 @@
 //! Atalaya server: the device API and the panel, on two separate listeners.
 
+pub mod bursts;
 pub mod call_policy;
 pub mod call_policy_panel;
 pub mod cli;
@@ -28,7 +29,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::{FromRef, State};
 use axum::http::{HeaderName, StatusCode};
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use tokio::net::TcpListener;
@@ -113,6 +114,8 @@ fn device_routes(state: DeviceState) -> Router {
         .route("/contacts/{device}/sync", post(contact_sync::sync))
         .route("/policies/{device}/call", get(call_policy::query))
         .route("/lock-schedules/{device}", get(lock::device_schedules))
+        .route("/bursts/{device}", post(bursts::register))
+        .route("/bursts/{device}/{burst}/{file}", put(bursts::upload))
         .with_state(state)
 }
 

@@ -97,6 +97,49 @@ Every accepted request sets the device's last contact to its reception time, als
 - A `401` or `503` batch may be resent unchanged later.
 - A `400` batch must not be resent: the same body is always rejected with the same message, so drop it from the queue.
 
+## Burst intake: POST /bursts/{device} and PUT /bursts/{device}/{burst}/{file}
+
+Device listener (port 8080) only; the panel has neither route and answers `404`. Identity is the same as telemetry: the fingerprint header the edge forwards must be exactly the one enrolled for `{device}`, and it is checked before anything else. An anti-theft burst is sent in two steps: register it first with its fix, then upload each of its files.
+
+Register, `POST /bursts/{device}` (JSON, at most 64 KiB):
+
+```json
+{
+  "id": "burst-0001",
+  "ts": 1700000000000,
+  "fix": { "lat": 40.0, "lon": -3.0, "acc": 12.5, "ts": 1700000000000, "prov": "gps" }
+}
+```
+
+The values of the example are fake.
+
+| Field | Rule |
+| --- | --- |
+| `id` | 1 to 64 characters `A-Z`, `a-z`, `0-9`, `-` or `_`. Case-sensitive; each device has its own ids. |
+| `ts` | Integer > 0: Unix ms, device clock, when the burst was taken. |
+| `fix` | Object with `lat`, `lon`, `acc`, `ts` and `prov`, with the rules of a telemetry fix (no `id`). |
+
+Every field is required; unknown fields are ignored and not stored. The burst fix is not part of the trace: it never shows on the map nor in the fixes.
+
+Upload, `PUT /bursts/{device}/{burst}/{file}`: the body is the raw file, from 1 byte to 10 MiB (10 485 760 bytes).
+
+| `{file}` | `Content-Type` |
+| --- | --- |
+| `front_photo` | `image/jpeg` |
+| `back_photo` | `image/jpeg` |
+| `audio` | `audio/mp4` |
+
+Both routes answer `200` with the burst state, `{"id": "burst-0001", "files": ["front_photo", "audio"]}`: `files` lists the files already received, always in the order `["front_photo", "back_photo", "audio"]`. A repeated accepted request changes nothing (the first values and bytes are kept) and answers the current state. An accepted request sets the last contact; a rejected one stores nothing.
+
+| Status | When |
+| --- | --- |
+| `400` | Registration body not JSON, over 64 KiB or breaking a rule (`invalid burst: <first problem>`), or an empty file. Do not repeat it unchanged. |
+| `401` | No header, unknown fingerprint, another device's fingerprint, unknown or revoked device; same body as telemetry. Repeat later. |
+| `404` | `{burst}` is not registered for the device, or `{file}` is unknown. Register the burst, then repeat the upload. |
+| `413` | File over 10 MiB. Do not repeat it. |
+| `415` | Missing `Content-Type`, or not the one of `{file}`. Do not repeat it unchanged. |
+| `503` | The database fails; nothing of the request is stored. Repeat later. |
+
 ## Fixes by range: GET /locations/{device}
 
 Panel listener only; the device API has no such route (`404`). The panel has no login of its own: the edge's interactive login protects it, so the panel listener must only be reachable through that hostname.
@@ -575,6 +618,8 @@ Migrations in `migrations/`, applied on startup and by every subcommand:
 - `lock_schedules`: `device_id`, `position`, `days`, `start`, `end`, `enabled`.
 - `lock_state`: per device, the confirmed `state`, `origin`, `since` and the command that set them.
 - `lock_control`: per device, the manual order in force and the last desired state.
+- `bursts`: `device_id`, `id` (the device's id, unique per device), `ts` (device clock), the fix `lat`, `lon`, `acc`, `fix_ts`, `prov`, and `received_at` (server clock).
+- `burst_files`: `device_id`, `burst_id`, `name` (`front_photo`, `back_photo` or `audio`), `content` (the bytes as received). One row per file and burst.
 
 ## Configuration
 
