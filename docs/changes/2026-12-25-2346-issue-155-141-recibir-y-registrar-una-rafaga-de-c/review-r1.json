@@ -1,0 +1,34 @@
+[
+  {
+    "file": "server/src/telemetry/batch.rs",
+    "line": 176,
+    "category": "readability",
+    "body": "read_burst_fix builds a Fix with an empty placeholder id (String::new()) just to reuse read_fix. A burst fix carrying a meaningless id is a smell (primitive obsession / leaky reuse). Suggest making read_fix not take an id, or splitting the id out, so the burst path does not fabricate one.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/bursts.rs",
+    "line": 87,
+    "category": "simplify",
+    "body": "upload destructures the path result and rebuilds a Result<Path<String>,_> plus empty Strings only to feed identity::authenticate. This is awkward and hides intent. Suggest an identity helper taking the device id as Result<&str,_>, or extracting the device first, instead of reconstructing Path and placeholder values.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/bursts.rs",
+    "line": 225,
+    "category": "simplify",
+    "body": "burst_exists (pool) and burst_exists_in (conn) exist as two functions, and store_file re-checks the burst in the transaction after upload already checked it. The pre-check only serves the 404-before-415 ordering. Consider documenting that reason on burst_exists so the duplicate check is not mistaken for redundancy.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/src/bursts.rs",
+    "line": 71,
+    "category": "nit",
+    "body": "register uses Option<Vec<..>> (None = not enrolled) while upload uses the Stored enum for the same outcome. Inconsistent; reuse an enum (or Result) in both for readability.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]

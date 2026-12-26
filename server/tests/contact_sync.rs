@@ -643,6 +643,8 @@ async fn tc_015_the_schema_has_only_the_known_tables() {
     let expected: BTreeSet<String> = [
         "anti_theft_activations",
         "anti_theft_events",
+        "burst_files",
+        "bursts",
         "call_policies",
         "commands",
         "contacts",
