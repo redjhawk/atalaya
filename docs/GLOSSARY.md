@@ -238,6 +238,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   `EXPIRED`) con quién (`panel` o `server`) y cuándo. Evitar *log*, *auditoría*.
 - **números de aviso**: teléfonos configurados por device en el panel que reciben un SMS con la
   ubicación y una llamada en cada activación, renovación y desactivación del modo antirrobo.
+- **aviso del modo antirrobo** (*anti-theft alert*): el SMS con la última ubicación y la llamada a los números de
+  aviso que produce cada evento del modo (también `EXPIRED`); no se puede suprimir. No es la notificación del servicio.
+  Evitar *alerta*, *notificación*.
 - **historial del modo**: registro en el panel de cada activación (quién, cuándo, cuánto duró y qué
   se capturó), del que se seleccionan capturas para descargarlas en un fichero (p. ej. para una denuncia).
 
