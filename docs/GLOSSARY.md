@@ -223,6 +223,19 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   *adjunto*, *media*.
 - **renovación**: acción explícita que da al modo antirrobo otra hora desde ese momento; sin límite
   de renovaciones, cada una registrada y avisada.
+- **activación del modo antirrobo** (*anti-theft activation*): periodo del modo antirrobo de un device, desde que se
+  activa hasta que se cierra por desactivación o expiración; siempre tiene fin. No es la **activación** del SOS (el
+  patrón del botón). Evitar *sesión*, *alarma*.
+- **fin** (de una activación del modo antirrobo, *end*, campo `ends_at`): instante en que expira si no se renueva, 1
+  hora después de la activación o de la última renovación. Evitar *caducidad*, *timeout*, *TTL*.
+- **vigente** (*active*): activación del modo antirrobo no cerrada cuyo fin aún no ha llegado; como mucho una por
+  device. Evitar *abierta*, *en curso*.
+- **desactivación** (*deactivation*): cierre de una activación vigente pedido desde el panel (`DEACTIVATED`). No es la
+  expiración. Evitar *cancelar*, *parar*.
+- **expiración** (*expiry*): cierre automático por el server de una activación al llegar su fin sin renovar
+  (`EXPIRED`). Evitar *caducidad*, *timeout*, *desactivación automática* en el código.
+- **evento del modo** (*anti-theft event*): paso registrado de una activación (`ACTIVATED`, `RENEWED`, `DEACTIVATED`,
+  `EXPIRED`) con quién (`panel` o `server`) y cuándo. Evitar *log*, *auditoría*.
 - **números de aviso**: teléfonos configurados por device en el panel que reciben un SMS con la
   ubicación y una llamada en cada activación, renovación y desactivación del modo antirrobo.
 - **historial del modo**: registro en el panel de cada activación (quién, cuándo, cuánto duró y qué

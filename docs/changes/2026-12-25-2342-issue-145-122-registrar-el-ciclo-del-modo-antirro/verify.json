@@ -1,0 +1,20 @@
+{"steps":[
+{"step":"1.1 Panel pide activación vigente","status":"pass","observed":"200 {\"activation\":null}"},
+{"step":"1.2 Device pide estado","status":"pass","observed":"200 active false, ends_at null"},
+{"step":"1.3 Panel activa","status":"pass","observed":"201 id 1, ends_at = started_at + 3600000, ended_at/end_reason null, one ACTIVATED by panel"},
+{"step":"1.4 Activa otra vez","status":"pass","observed":"200 same id 1, same ends_at, one event"},
+{"step":"1.5 Device pide estado","status":"pass","observed":"active true, ends_at 1798249078982 (same)"},
+{"step":"1.6 Panel renueva","status":"pass","observed":"200 id 1, ends_at 1798249082466 = RENEWED at 1798245482466 + 1h"},
+{"step":"1.7 Renueva otra vez","status":"pass","observed":"second RENEWED, ends_at 1798249083015 later"},
+{"step":"1.8 Device pide estado","status":"pass","observed":"active true, ends_at 1798249083015"},
+{"step":"2.1 Panel desactiva","status":"pass","observed":"200 end_reason DEACTIVATED, ended_at 1798245485791 = last event DEACTIVATED by panel"},
+{"step":"2.2 Pide activación vigente","status":"pass","observed":"activation null"},
+{"step":"2.3 Device pide estado","status":"pass","observed":"active false, ends_at null"},
+{"step":"2.4 Panel renueva","status":"pass","observed":"409 'no hay activación vigente'"},
+{"step":"2.5 Desactiva","status":"pass","observed":"409 'no hay activación vigente'"},
+{"step":"2.6 Activa","status":"pass","observed":"201 new id 2, one ACTIVATED"},
+{"step":"2.7 Pide historial","status":"pass","observed":"two activations: id 2 (vigente) first, then id 1 with ACTIVATED, RENEWED, RENEWED, DEACTIVATED"},
+{"step":"3.1 Activar por device API","status":"pass","observed":"404; panel then shows vigente activation id 2 unchanged"},
+{"step":"3.2 Estado de device por panel","status":"pass","observed":"404"},
+{"step":"3.3 Device sin cabecera de huella","status":"pass","observed":"401 unauthorized"}
+],"findings":[]}
