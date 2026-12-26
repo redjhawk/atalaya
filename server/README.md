@@ -524,6 +524,50 @@ GET /policies/dev-a/lock-state -> 200 {"state":"LOCKED","origin":"SCHEDULE","sin
 | `404` | Panel route for a device that does not exist (before the body is checked). Body `device not found`. |
 | `503` | The database fails; nothing is half written. Body `database unavailable`. |
 
+## Anti-theft mode
+
+Routes (#145). The panel routes exist only on the panel listener (port 8081) and ignore the fingerprint header; the
+device route exists only on the device API (port 8080). On the other listener each one answers `404`. Bodies and
+headers of the panel routes are never read.
+
+| Route | Listener | Purpose |
+| --- | --- | --- |
+| `POST /anti-theft/{device}/activate` | panel, 8081 | Activates for one hour; returns the vigente one unchanged if any. |
+| `POST /anti-theft/{device}/renew` | panel, 8081 | Moves the end of the vigente activation to one hour from now. |
+| `POST /anti-theft/{device}/deactivate` | panel, 8081 | Closes the vigente activation now. |
+| `GET /anti-theft/{device}` | panel, 8081 | `{"activation": {...}}` with the vigente activation, or `{"activation": null}`. |
+| `GET /anti-theft/{device}/history` | panel, 8081 | `{"activations": [...]}`, newest `started_at` first. |
+| `GET /anti-theft-status/{device}` | device API, 8080 | `{"active": bool, "ends_at": int or null}`, with the identity check of telemetry. |
+
+An activation (times in Unix ms of the server clock):
+
+```json
+{"id": 7, "started_at": 1700000000000, "ends_at": 1700003600000, "ended_at": null, "end_reason": null,
+ "events": [{"type": "ACTIVATED", "by": "panel", "at": 1700000000000}]}
+```
+
+- Rule of one hour: `ends_at` is always one hour after the activation or the last renewal. It is vigente while
+  `ended_at` is `null` and the server clock is before `ends_at`; at `ends_at` exactly it is no longer vigente.
+- `end_reason`: `DEACTIVATED` (closed from the panel, `ended_at` is that time, `ends_at` unchanged) or `EXPIRED`
+  (reached its end, `ended_at` = `ends_at`); `null` while open.
+- `events`: `ACTIVATED`, `RENEWED`, `DEACTIVATED` (`by` `panel`) and `EXPIRED` (`by` `server`, `at` = `ends_at`), in
+  the order they happened. An activation has at most one closing event.
+- Expiry: the server checks every 30 seconds without any request, and once at start-up, so an end reached while the
+  server was stopped is recorded at its end after a restart. A failed check is written to stderr and retried; every
+  answer already shows the activation closed from its end.
+- The device sees only its own state: `GET /anti-theft-status/dev-a -> 200 {"active":true,"ends_at":1700003600000}`.
+  Reading it does not change the last contact.
+- Deleting a device removes its activations and events; the retention purge keeps them.
+
+| Status | Meaning |
+| --- | --- |
+| `200` | Read; activate that found a vigente activation; renew; deactivate (body: the closed activation). |
+| `201` | Activate that created a new activation. |
+| `401` | `GET /anti-theft-status/{device}`: identity failure, as on telemetry. Body `unauthorized`. |
+| `404` | Panel route for a device that does not exist. Body `device not found`. |
+| `409` | Renew or deactivate without a vigente activation. Body `no hay activación vigente`. |
+| `503` | The database fails; nothing is half written. Body `database unavailable`. |
+
 ## Lock page: GET /lock/{device}
 
 Panel listener only (port 8081, #130); it does not exist on the device API. Open

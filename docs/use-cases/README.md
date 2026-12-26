@@ -320,6 +320,21 @@ Estado del rastreo en el panel (`docs/specifications/tracking-status/functional.
 - [UC-TRKSTATUS-005](tracking-status/UC-TRKSTATUS-005-informar-sin-permiso-de-ubicacion.md): el one-shot sin permiso de ubicación informa `no_permission`.
 - [UC-TRKSTATUS-006](tracking-status/UC-TRKSTATUS-006-verificar-el-estado-del-rastreo.md): verificar con tests del server y de JVM, READMEs y la lista manual.
 
+## anti-theft-mode
+
+Ciclo del modo antirrobo (`docs/specifications/anti-theft-mode/functional.md`, `FR-ANTITHEFT`, #145, parte de #122). Cambio sensible (adyacente al SOS): requiere revisión humana.
+
+- [UC-ANTITHEFT-001](anti-theft-mode/UC-ANTITHEFT-001-activar-el-modo-antirrobo.md): activar el modo antirrobo de un device, con fin a +1 h.
+- [UC-ANTITHEFT-002](anti-theft-mode/UC-ANTITHEFT-002-renovar-el-modo-antirrobo.md): renovar la activación vigente, sin límite.
+- [UC-ANTITHEFT-003](anti-theft-mode/UC-ANTITHEFT-003-desactivar-el-modo-antirrobo.md): desactivar la activación vigente.
+- [UC-ANTITHEFT-004](anti-theft-mode/UC-ANTITHEFT-004-expirar-la-activacion-al-llegar-el-fin.md): el server expira la activación al llegar el fin, también tras un reinicio.
+- [UC-ANTITHEFT-005](anti-theft-mode/UC-ANTITHEFT-005-consultar-la-activacion-y-el-historial-en-el-panel.md): consultar la activación vigente y el historial en el panel.
+- [UC-ANTITHEFT-006](anti-theft-mode/UC-ANTITHEFT-006-consultar-el-estado-del-modo-antirrobo-desde-el-device.md): el device consulta su estado por el device API.
+- [UC-ANTITHEFT-007](anti-theft-mode/UC-ANTITHEFT-007-suprimir-un-device-con-activaciones.md): la supresión de un device borra sus activaciones y eventos.
+
+FR-ANTITHEFT-030 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso
+de uso.
+
 ## retention
 
 - [UC-RETENTION-001 Purga periódica](retention/UC-RETENTION-001-purga-periodica.md)
