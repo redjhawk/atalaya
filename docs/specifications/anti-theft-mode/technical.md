@@ -138,6 +138,69 @@ TC-011-014; TS-006 TC-021-027; TS-007 TC-013, 015, 018, 020; TS-008 TC-016, 017,
 TS-010 TC-028-032; TS-011 TC-038, 039; TS-012 TC-033; TS-013 TC-034, 035; TS-014 TC-040, 045; TS-015 TC-041;
 TS-016 TC-042.
 
+## Addition by #150: activate from the device
+
+Origin: issue #150 (part of #122). Functional: FR-ANTITHEFT-032 to 042 in `functional.md`. Wire contract:
+`../locator-anti-theft-button/contract.md`. Test cases: `docs/changes/2026-12-26-2331-issue-150-122-desactivar-el-modo-antirrobo-con-un/testcases.md`
+(TC-001 to TC-016). The locator side is in `../locator-anti-theft-button/technical.md`. Component `server`, additive;
+sensitive (SOS-adjacent), human review required. FR-ANTITHEFT-035 is retired: no technical item.
+
+| ID | FR | Requirement |
+| --- | --- | --- |
+| TS-ANTITHEFT-017 | 032, 033, 036, 039 | `POST /anti-theft-status/{device}/activate` on `device_routes`, handler `anti_theft::device_activate(State<DeviceState>, Path, HeaderMap)`: `identity::authenticate` first (TS-ANTITHEFT-010; same five `401` as telemetry), then the existing `change(pool, identity.device, Action::Activate, now)` with a new parameter `by: &str` that `act` passes as `"panel"` and this handler as `"device"`; the `ACTIVATED` insert uses it. `Outcome::Done(code, activation)` answers `code` (`201`/`200`) with `DeviceStatus { active: true, ends_at: activation.ends_at }` (`ends_at` of the vigente one, never changed). `Outcome::NoDevice` (the device was deleted after authentication) answers the shared `identity::unauthorized()`; `Outcome::NoActive` cannot occur for activate. A `sqlx::Error` is `503` via `database_unavailable`. The body is never read; the transaction, expiry, one-vigente rule, single `ACTIVATED` event and rollback are those of the panel `activate` (TS-ANTITHEFT-003, 013), so concurrency (TC-012) and failure atomicity (TC-013) need no new code. |
+| TS-ANTITHEFT-018 | 034, 040 | No `deactivate` or `renew` route is added to `device_routes`, so both are `404` there (TC-006, TC-007); the panel routes stay absent from the device listener (TC-008). The migration (below) also makes the database refuse an event `by` `device` other than `ACTIVATED`. |
+| TS-ANTITHEFT-019 | 038 | `device_activate` does not touch `devices.last_contact` (`authenticate` does not either; TC-011). |
+| TS-ANTITHEFT-020 | 041 | `/anti-theft-status/{device}/activate` is registered only in `device_routes` (TC-009). |
+| TS-ANTITHEFT-021 | 042 | `server/README.md` documents the route (listener, identity, `201`/`200` with the object, `by` `device`, no renew or deactivate for the device with #140 pending, `401`, `503`). |
+
+`view`, `Event` and the panel reads already serialise `by` as stored, so the panel shows `"by": "device"` unchanged.
+
+### Migration
+
+New file `server/migrations/20261227120000_anti_theft_event_by_device.sql` (later than `20261225230000_bursts.sql`, the
+newest in `server/migrations/`). The `by` check of `anti_theft_events` allows only `panel` and `server`; SQLite cannot
+alter a check, so the table is rebuilt (nothing references `anti_theft_events`, so foreign keys are not affected):
+
+```sql
+CREATE TABLE anti_theft_events_new (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    activation_id INTEGER NOT NULL REFERENCES anti_theft_activations (id),
+    type          TEXT NOT NULL CHECK (type IN ('ACTIVATED', 'RENEWED', 'DEACTIVATED', 'EXPIRED')),
+    by            TEXT NOT NULL CHECK (by IN ('panel', 'server', 'device')),
+    at            INTEGER NOT NULL,
+    CHECK (by <> 'device' OR type = 'ACTIVATED')
+) STRICT;
+INSERT INTO anti_theft_events_new (id, activation_id, type, by, at)
+    SELECT id, activation_id, type, by, at FROM anti_theft_events;
+DROP TABLE anti_theft_events;
+ALTER TABLE anti_theft_events_new RENAME TO anti_theft_events;
+CREATE INDEX anti_theft_events_by_activation ON anti_theft_events (activation_id, at, id);
+```
+
+Data at risk: every existing event is copied with its id; sqlx runs the file in one transaction, so a failure leaves the
+old table. Rollback: the previous binary works on the new table (it only writes `panel`/`server`); to restore the old
+check, repeat the rebuild without `'device'` after deleting any `device` events. Additive in behaviour; the factory
+leaves the merge to a human because it rebuilds a table.
+
+### Files to change
+
+| File | Change |
+| --- | --- |
+| `server/migrations/20261227120000_anti_theft_event_by_device.sql` | New, above. |
+| `server/src/anti_theft.rs` | `by` parameter in `change`; `device_activate`. |
+| `server/src/lib.rs` | `.route("/anti-theft-status/{device}/activate", post(anti_theft::device_activate))` in `device_routes`. |
+| `server/README.md` | TS-ANTITHEFT-021. |
+| `server/tests/anti_theft_device_activate.rs` | TC-001 to TC-015 (routers in process, manual `Clock`; TC-012 with concurrent requests; TC-013 with a trigger that fails on `anti_theft_events`; TC-014 with the clock moved and `device delete`). |
+| `server/tests/anti_theft_device_readme.rs` | TC-016, as `anti_theft_readme.rs`. |
+
+Test mapping by TS: TS-017 TC-001-004, 010, 012, 013, 014, 015; TS-018 TC-005-008; TS-019 TC-011; TS-020 TC-009;
+TS-021 TC-016.
+
+Manual follow-up: the code stages may edit only `src/**` and `tests/**` of `server/`, but this change also needs the
+migration file and `server/README.md` (as in #145); a human must apply or allow them, and `anti_theft_device_activate.rs`
+(TC-001 onward) and `anti_theft_device_readme.rs` fail until they exist. Tests are not locked by the factory regex; lock
+them by convention.
+
 ## Refactoring
 
 None. `lock::tick_periodically` is copied in shape, not shared, to keep the diff small (a shared helper would touch
