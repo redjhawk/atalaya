@@ -1,0 +1,11 @@
+{"steps": [
+{"step": "1. Panel deactivates any vigente activation and reads the vigente activation", "status": "pass", "observed": "None was vigente; GET /anti-theft/verify-phone returned 200 {\"activation\":null}"},
+{"step": "2. Device reads its status", "status": "pass", "observed": "200 {\"active\":false,\"ends_at\":null}"},
+{"step": "3. Panel activates anti-theft mode", "status": "pass", "observed": "201 activation id 1, ends_at 1798333913668, event ACTIVATED"},
+{"step": "4. Panel reads the vigente activation", "status": "pass", "observed": "200 same activation id 1, ends_at 1798333913668"},
+{"step": "5. Device reads its status", "status": "pass", "observed": "200 {\"active\":true,\"ends_at\":1798333913668}"},
+{"step": "6. Panel renews", "status": "pass", "observed": "200 ends_at 1798333917755 (later), RENEWED event"},
+{"step": "7. Device reads its status", "status": "pass", "observed": "200 {\"active\":true,\"ends_at\":1798333917755}"},
+{"step": "8. Panel deactivates", "status": "pass", "observed": "200 end_reason DEACTIVATED, ended_at set"},
+{"step": "9. Device status inactive; panel vigente null; renew rejected with conflict", "status": "pass", "observed": "Device 200 {\"active\":false,\"ends_at\":null}; panel 200 {\"activation\":null}; renew 409 'no hay activación vigente'"}
+], "findings": []}
