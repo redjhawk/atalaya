@@ -1,10 +1,11 @@
 {
   "issue": 224,
-  "stage": "review",
-  "round": 0,
+  "stage": "triage",
+  "round": 1,
   "series_start": 0,
   "pr": 225,
   "components": [
     "server"
-  ]
+  ],
+  "reviewed_head": "13146992a79e81c6fa6168e80193954ff76be911"
 }
