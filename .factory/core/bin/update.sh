@@ -2,22 +2,30 @@
 # shellcheck source-path=SCRIPTDIR
 # Update the agent factory of this repository to a newer release.
 #
-#   .factory/core/bin/factory update [--check] [--ref <tag>] [--repo <url>] [--summary <file>] [--dry-run]
+#   .factory/core/bin/factory update [--check] [--ref vX.Y.Z] [--repo <url>] [--summary <file>] [--dry-run]
 #
-# Finds the latest release of the factory's repository (the one the manifest records, or --repo), or takes --ref,
-# downloads it, checks its SHA256SUMS, and runs that release's own installer on this repository: what the new version
-# installs is decided by the new version. Your configuration and local extensions are never touched, except that
+# Finds the latest release of the factory's repository (the manifest's, or --repo), or takes --ref (a release tag
+# vX.Y.Z), downloads it, checks its SHA256SUMS, and runs that release's own installer on this repository: what the
+# new version installs is decided by the new version. Your configuration and local extensions are never touched, except that
 # the installer rewrites folder command rules in config.sh into their working form; files you edited are merged (see
 # install.sh). Prints the upgrade notes of every version in between.
 #   --check     only say whether an update exists: the last line is "available <tag>" or "up-to-date <tag>"
 #   --summary   also write a Markdown summary (versions, upgrade notes, what the installer did), for a pull request
 set -euo pipefail
 
+fail() { printf 'factory update: %s\n' "$*" >&2; exit 1; }
+# A ref is a release tag vX.Y.Z, nothing else: the command line and the factory-update workflow share this rule.
+TAG_RE='^v[0-9]+\.[0-9]+\.[0-9]+$'
+check_ref() {
+  [[ $1 =~ $TAG_RE ]] ||
+    fail "invalid ref '$1': expected a release tag in the format vX.Y.Z (for example v0.8.2), or no --ref for the latest release"
+}
+
 CHECK=0 REF="" REPO="" SUMMARY="" DRY=""
 while [ $# -gt 0 ]; do
   case $1 in
     --check) CHECK=1 ;;
-    --ref) REF=$2; shift ;;
+    --ref) [ $# -ge 2 ] || fail "--ref needs a value (a release tag vX.Y.Z)"; REF=$2; shift ;;
     --repo) REPO=$2; shift ;;
     --summary) SUMMARY=$2; shift ;;
     --dry-run) DRY=--dry-run ;;
@@ -26,7 +34,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-fail() { printf 'factory update: %s\n' "$*" >&2; exit 1; }
+[ -z "$REF" ] || check_ref "$REF"
 
 cd "$(git rev-parse --show-toplevel)"
 MANIFEST=.factory/manifest.tsv
@@ -47,6 +55,7 @@ latest_tag() {
 }
 [ -n "$REF" ] || REF=$(latest_tag) || true
 [ -n "$REF" ] || fail "no release found in $REPO"
+check_ref "$REF"
 WANT=${REF#v}
 
 newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$2" ]; } # newer <a> <b>: b > a

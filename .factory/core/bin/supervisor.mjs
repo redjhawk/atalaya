@@ -31,6 +31,11 @@
 // cannot, one factory-infra issue says so and nothing is relaunched; the issue is closed once the probe
 // passes. The supervisor itself never edits code: it comments, dispatches, labels, and opens or closes the infra issue.
 //
+// It closes finished requests (docs/specifications/request-closing): an open request whose descendants (sub-issues at
+// any depth) are all closed is closed once the merge commits of their pull requests are all in one published release
+// (by git ancestry in the checkout), with a `Released in vX.Y.Z` comment and the milestone of that version; with no
+// release at all it closes with a comment that says so. Its summary lists the requests closed and those waiting.
+//
 // A relaunch is a comment by the owner's token without the <!-- agent-factory --> marker, so the factory workflow
 // starts on it as on an owner comment; the factory does not pass it to the agents (lib.sh).
 //
@@ -553,6 +558,87 @@ export function parseRanking(stdout) {
   }
 }
 
+// ---- closing finished requests (#182, docs/specifications/request-closing) ----
+// A finished request (every descendant closed) is closed once all its work is in a published release, with a closing
+// comment and the milestone of that version. The closing comment carries the marker that later passes read.
+const CLOSED_RE = /<!-- factory-closed (\{.*?\}) -->/;
+
+/** descendants: [{ number, title, state: 'OPEN'|'CLOSED' }]. True when not empty and every one is closed (any reason). */
+export function descendantsDone(descendants) {
+  return descendants.length > 0 && descendants.every((d) => d.state === 'CLOSED');
+}
+
+/**
+ * prs: merge commit SHAs of the descendants' merged pull requests; releases: [{ tag, publishedAt }] published;
+ * contains(tag, sha): boolean. Returns { tag } (earliest by publishedAt containing every SHA), { tag: null, waiting: true }
+ * or { tag: null } (no release).
+ */
+export function releaseOf(prs, releases, contains) {
+  if (prs.length === 0 || releases.length === 0) return { tag: null };
+  const byTime = [...releases].sort((a, b) => Date.parse(a.publishedAt) - Date.parse(b.publishedAt) || a.tag.localeCompare(b.tag));
+  const found = byTime.find((r) => prs.every((sha) => contains(r.tag, sha)));
+  return found ? { tag: found.tag } : { tag: null, waiting: true };
+}
+
+/** The body of the closing comment; descendants: [{ number, title, prs: [pull request numbers] }]; version null: no release. */
+export function closingComment(version, descendants) {
+  const sorted = [...descendants].sort((a, b) => a.number - b.number);
+  const lines = sorted.map((d) => `- #${d.number} ${d.title}: ${d.prs?.length ? d.prs.map((p) => `#${p}`).join(', ') : 'closed without a pull request'}`);
+  const meta = { version, descendants: sorted.map((d) => d.number) };
+  return `${version ? `Released in ${version}` : 'Closed: no release names this request.'}\n\n${lines.join('\n')}${runLink()}\n\n` +
+    `<!-- factory-closed ${JSON.stringify(meta)} -->\n${FACTORY_MARKER}\n`;
+}
+
+/** The markers { version, descendants, at } of the closing comments of trusted authors, oldest first. */
+function closingMarkers(comments, trusted) {
+  return comments.filter((c) => trusted.includes(c.author))
+    .map((c) => ({ m: marker(c.body ?? '', CLOSED_RE), at: Date.parse(c.createdAt) }))
+    .filter((x) => x.m && Array.isArray(x.m.descendants))
+    .map((x) => ({ version: x.m.version ?? null, descendants: x.m.descendants, at: x.at }))
+    .sort((a, b) => a.at - b.at);
+}
+
+/** The marker { version, descendants, at } of the latest closing comment of a trusted author, or null. */
+export function closingMarker(comments, trusted) {
+  return closingMarkers(comments, trusted).at(-1) ?? null;
+}
+
+/** True when the marker lists every descendant. */
+export function covers(m, descendants) {
+  return Boolean(m) && descendants.every((d) => m.descendants.includes(d.number));
+}
+
+/**
+ * The decision for one finished request: { action: 'wait'|'skip'|'close', version, comment: boolean }.
+ * closedAfter: the request was closed after its latest closing comment (so an open request with that comment was
+ * reopened by the owner, not left open by an interrupted closing).
+ */
+export function closePlan(request, descendants, comments, release, trusted, closedAfter) {
+  const version = release.tag ?? null;
+  // A request the owner reopened stays open, without a waiting line, until it has a new descendant.
+  if (closedAfter && covers(closingMarker(comments, trusted), descendants)) return { action: 'skip', version, comment: false };
+  if (release.waiting) return { action: 'wait', version, comment: false };
+  // Never two closing comments naming the same version (or two saying no release names it).
+  return { action: 'close', version, comment: !closingMarkers(comments, trusted).some((m) => m.version === version) };
+}
+
+/**
+ * The summary lines of the requests' closing, by request number. results: [{ number, action: 'close'|'wait'|
+ * 'unreadable'|'failed', version, reason }]; other actions give no line.
+ */
+export function closeLines(results) {
+  const line = (r) => {
+    switch (r.action) {
+      case 'close': return `#${r.number} closed, ${r.version ? `released in ${r.version}` : 'no release'}`;
+      case 'wait': return `#${r.number} finished, waiting for a release`;
+      case 'unreadable': return `#${r.number} not checked, ${r.reason}`;
+      case 'failed': return `#${r.number} not closed, ${r.reason}`;
+      default: return null;
+    }
+  };
+  return [...results].sort((a, b) => a.number - b.number).map(line).filter(Boolean);
+}
+
 // ---- side effects ----
 
 function gh(args, input) {
@@ -584,20 +670,41 @@ function factoryRuns(repo) {
   return { byIssue, since };
 }
 
-// The runs decide() needs: those not finished and the latest one that ran its job. A run cancelled while
-// queued (its concurrency group moved on) never ran it. A cancelled run that ran its job gets how long the job ran and
-// the job time limit (timeLimit(), called only then), so that decide() tells a run cut by its time limit from one
+/**
+ * Whether a run's jobs ran a step: true when one ran a step, false when there is no job or every job has an empty
+ * steps list (cancelled while it waited in its concurrency group), undefined when the steps cannot be read.
+ */
+function ranSteps(jobs) {
+  if (!Array.isArray(jobs)) return undefined;
+  if (jobs.some((j) => Array.isArray(j?.steps) && j.steps.length > 0)) return true;
+  return jobs.every((j) => Array.isArray(j?.steps)) ? false : undefined;
+}
+
+/** The jobs of a run, or undefined when the request fails or the answer has no jobs list. */
+function runJobs(repo, id) {
+  try {
+    const { jobs } = ghJson(['run', 'view', String(id), '-R', repo, '--json', 'jobs']);
+    return Array.isArray(jobs) ? jobs : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The runs decide() needs: every run not finished, whatever runs came after it, and the latest completed run that
+// ran. A cancelled run ran only when its job ran a step: one cancelled while it waited in the concurrency group never
+// ran and is skipped; one whose steps cannot be read counts as run. A cancelled run that ran gets how long its job ran
+// and the job time limit (timeLimit(), called only then), so that decide() tells a run cut by its time limit from one
 // cancelled by hand.
 function relevantRuns(repo, runs, timeLimit) {
-  const out = [];
-  for (const r of [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
-    if (r.status !== 'completed') { out.push(r); continue; }
+  const newestFirst = [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const out = newestFirst.filter((r) => r.status !== 'completed');
+  for (const r of newestFirst) {
+    if (r.status !== 'completed') continue;
     if (r.conclusion !== 'cancelled') { out.push(r); break; }
-    const { jobs } = ghJson(['run', 'view', String(r.databaseId), '-R', repo, '--json', 'jobs']);
-    if (jobs.length > 0) {
-      out.push({ ...r, jobMinutes: jobMinutes(jobs), jobLimitMinutes: timeLimit() ?? undefined });
-      break;
-    }
+    const jobs = runJobs(repo, r.databaseId);
+    if (ranSteps(jobs) === false) continue;
+    out.push({ ...r, jobMinutes: jobMinutes(jobs), jobLimitMinutes: timeLimit() ?? undefined });
+    break;
   }
   return out;
 }
@@ -798,6 +905,132 @@ export function subIssueOrder(repo, request) {
   } catch { return new Map(); }
 }
 
+// ---- closing finished requests: reads and writes ----
+
+// Every item of a paginated REST list (100 per page).
+function allPages(path) {
+  const all = [];
+  const sep = path.includes('?') ? '&' : '?';
+  for (let page = 1; ; page++) {
+    const batch = ghJson(['api', `${path}${sep}per_page=100&page=${page}`]);
+    all.push(...batch);
+    if (batch.length < 100) return all;
+  }
+}
+
+// Every sub-issue of the request, and theirs, at any depth; closed ones are walked too (a closed use case may have an
+// open task).
+function descendantsOf(repo, request) {
+  const seen = new Set([request]);
+  const out = [];
+  const walk = (n) => {
+    for (const s of allPages(`repos/${repo}/issues/${n}/sub_issues`)) {
+      if (seen.has(s.number)) continue;
+      seen.add(s.number);
+      out.push({ number: s.number, title: s.title, state: String(s.state).toUpperCase() });
+      walk(s.number);
+    }
+  };
+  walk(request);
+  return out;
+}
+
+const PRS_QUERY = 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { issue(number: $number) { ' +
+  'closedByPullRequestsReferences(includeClosedPrs: true, first: 50) { nodes { number merged mergeCommit { oid } } } } } }';
+
+// The merged pull requests linked as closing the issue: [{ number, oid }].
+function pullRequestsOf(repo, number) {
+  const [owner, name] = repo.split('/');
+  const res = ghJson(['api', 'graphql', '-f', `query=${PRS_QUERY}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `number=${number}`]);
+  const nodes = res?.data?.repository?.issue?.closedByPullRequestsReferences?.nodes;
+  if (!Array.isArray(nodes)) throw new Error(`no pull requests of #${number} in the answer`);
+  return nodes.filter((p) => p.merged).map((p) => {
+    if (!p.mergeCommit?.oid) throw new Error(`pull request #${p.number} has no merge commit`);
+    return { number: p.number, oid: p.mergeCommit.oid };
+  });
+}
+
+// The published releases (not drafts; a prerelease counts): [{ tag, publishedAt }].
+function publishedReleases(repo) {
+  return allPages(`repos/${repo}/releases`).filter((r) => !r.draft).map((r) => ({ tag: r.tag_name, publishedAt: r.published_at }));
+}
+
+// Whether the tag contains the commit, by git ancestry in the checkout; throws when git cannot tell.
+function tagContains(tag, sha) {
+  const r = spawnSync('git', ['merge-base', '--is-ancestor', sha, `refs/tags/${tag}`], { stdio: 'ignore' });
+  if (r.status === 0) return true;
+  if (r.status === 1) return false;
+  throw new Error(`git cannot tell whether ${tag} contains ${sha}`);
+}
+
+// Whether the issue was closed at or after the time `at` (ms). GitHub times go down to the second, so the close that
+// follows the closing comment can share its second; a close before the comment cannot, the comment needs an open issue.
+function closedAfter(repo, number, at) {
+  return allPages(`repos/${repo}/issues/${number}/events`).some((e) => e.event === 'closed' && Date.parse(e.created_at) >= at);
+}
+
+function ensureMilestone(repo, title) {
+  const found = allPages(`repos/${repo}/milestones?state=all`).find((m) => m.title === title);
+  return found ? found.number : ghJson(['api', `repos/${repo}/milestones`, '-f', `title=${title}`]).number;
+}
+
+const firstLine = (e) => String(e?.message ?? e).trim().split('\n')[0];
+
+/**
+ * Checks every open request (type:request or type:ai-request, held or not) and closes the finished ones whose work is
+ * released: comment, milestone, close, in that order (a later pass completes an interrupted closing). Writes nothing
+ * under dryRun. A failure stops only the request it concerns. Returns the summary lines.
+ */
+function closeFinishedRequests(repo, open, trusted, dryRun) {
+  let releases;
+  const releasesOnce = () => {
+    if (releases === undefined) {
+      try { releases = { list: publishedReleases(repo) }; } catch (e) { releases = { error: e }; }
+    }
+    if (releases.error) throw releases.error;
+    return releases.list;
+  };
+  const results = [];
+  const requests = open.filter((i) => i.labels.includes(REQUEST_LABEL) || i.labels.includes(AI_REQUEST_LABEL));
+  for (const { number } of requests) {
+    let plan;
+    let listed;
+    try {
+      const descendants = descendantsOf(repo, number);
+      if (!descendantsDone(descendants)) continue;
+      listed = descendants.map((d) => ({ ...d, pulls: pullRequestsOf(repo, d.number) }));
+      const shas = listed.flatMap((d) => d.pulls.map((p) => p.oid));
+      const release = releaseOf(shas, shas.length ? releasesOnce() : [], tagContains);
+      const all = comments(repo, number);
+      const latest = closingMarker(all, trusted);
+      const after = covers(latest, descendants) ? closedAfter(repo, number, latest.at) : false;
+      plan = closePlan({ number }, descendants, all, release, trusted, after);
+    } catch (e) {
+      results.push({ number, action: 'unreadable', reason: firstLine(e) });
+      continue;
+    }
+    if (plan.action === 'skip') continue;
+    if (plan.action === 'close' && !dryRun) {
+      try {
+        if (plan.comment) {
+          gh(['issue', 'comment', String(number), '-R', repo, '--body-file', '-'],
+            closingComment(plan.version, listed.map((d) => ({ number: d.number, title: d.title, prs: d.pulls.map((p) => p.number) }))));
+        }
+        if (plan.version) {
+          const m = ensureMilestone(repo, plan.version);
+          gh(['api', `repos/${repo}/issues/${number}`, '-X', 'PATCH', '-F', `milestone=${m}`]);
+        }
+        gh(['issue', 'close', String(number), '-R', repo]);
+      } catch (e) {
+        results.push({ number, action: 'failed', reason: firstLine(e) });
+        continue;
+      }
+    }
+    results.push({ number, action: plan.action, version: plan.version });
+  }
+  return closeLines(results);
+}
+
 function maxActive() {
   const n = Number(process.env.FACTORY_MAX_ACTIVE || DEFAULTS.maxActive);
   return Number.isInteger(n) && n >= 0 ? n : DEFAULTS.maxActive;
@@ -912,11 +1145,15 @@ function main() {
   // A refused dispatch is reported and the pass goes on: the issue stays a candidate for the next pass.
   for (const l of launches) if (!dryRun) l.failed = launchIssue(repo, l);
 
+  // Closing finished requests needs no free place, probe or agent: it runs on every pass.
+  let requestLines;
+  try { requestLines = closeFinishedRequests(repo, open, trusted, dryRun); } catch (e) { requestLines = [`requests: not checked, ${firstLine(e)}`]; }
+
   const lines = [`supervisor ${now}${dryRun ? ' (dry run)' : ''}, ${probeLine}`,
     ...decisions.map((d) => `#${d.issue}\t${d.action}\t${d.busy ? 'busy' : 'free'}\t${d.reason ?? ''}\t${d.why}`),
     queueLine, ...aiLines,
     ...launches.map((l) => (l.failed ? `#${l.issue}\tlaunch failed\tlaunch of #${l.issue} failed: ${l.failed}` : `#${l.issue}\tlaunch\t${l.why}`)),
-    ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`), ...notes.map((l) => `#${l.number}\tnote\t${l.why}`)];
+    ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`), ...notes.map((l) => `#${l.number}\tnote\t${l.why}`), ...requestLines];
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\`\`\`\n${lines.join('\n')}\n\`\`\`\n`);
 }

@@ -446,6 +446,22 @@ classify_check() {
   echo unreadable
 }
 
+# retry_attempts <fn> [args...]: calls `fn args...` until it succeeds, up to FACTORY_LOG_ATTEMPTS times, with a growing
+# pause between the attempts: FACTORY_LOG_PAUSE seconds (default 10), doubling after each one (FR-CHECKS-015, -016).
+# Sets RETRY_ATTEMPT (1, 2, ...) before each call. Returns 0 at the first success, 1 after the last failure.
+retry_attempts() {
+  local attempts=${FACTORY_LOG_ATTEMPTS:-4} pause=${FACTORY_LOG_PAUSE:-10}
+  RETRY_ATTEMPT=0
+  while [ "$RETRY_ATTEMPT" -lt "$attempts" ]; do
+    RETRY_ATTEMPT=$((RETRY_ATTEMPT + 1))
+    "$@" && return 0
+    [ "$RETRY_ATTEMPT" -lt "$attempts" ] || break
+    sleep "$pause"
+    pause=$((pause * 2))
+  done
+  return 1
+}
+
 # check_resets_at <log file>...: the reset time of the first usage-limit message that states one, or nothing.
 check_resets_at() {
   local file line when
@@ -636,8 +652,10 @@ tools_for() {
     verify) t="Read,Glob,Grep$(edit_rules "$CHANGE_DIR/**")$(join_rules "${FACTORY_VERIFY_COMMANDS[@]}")" ;;
     # The tickets agent only reads the project and writes its result; tickets.sh publishes it.
     tickets) t="Read,Glob,Grep$(edit_rules "$CHANGE_DIR/**")" ;;
-    # Exactly the files of a failed merge (MERGE_FILES, set by resolve_conflicts in factory.sh).
+    # Exactly the files of a failed merge (MERGE_FILES, set by resolve_conflicts in factory.sh), and at the merge
+    # stage (MERGE_RECORD=1) the agent's account of its resolution.
     merge)  local -a merge_files; read -ra merge_files <<<"${MERGE_FILES:-}"
+            [ "${MERGE_RECORD:-}" != 1 ] || merge_files+=("$CHANGE_DIR/merge-resolution.md")
             t="Read,Glob,Grep$(edit_rules "${merge_files[@]}"),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git status:*)" ;;
     *) die "unknown tool profile $1" ;;
   esac
