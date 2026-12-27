@@ -7,5 +7,6 @@
   "components": [
     "server",
     "locator"
-  ]
+  ],
+  "contract": "docs/specifications/locator-anti-theft-button/contract.md"
 }
