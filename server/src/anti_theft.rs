@@ -30,6 +30,9 @@ const EXPIRY_TICK: Duration = Duration::from_secs(30);
 
 const EXPIRED: &str = "EXPIRED";
 
+const PANEL: &str = "panel";
+const DEVICE: &str = "device";
+
 /// One entry of an activation's history.
 #[derive(Debug, Clone, Serialize)]
 struct Event {
@@ -256,7 +259,7 @@ async fn act(
     let Ok(Path(device)) = device else {
         return device_not_found();
     };
-    match change(&state.pool, &device, action, now).await {
+    match change(&state.pool, &device, action, PANEL, now).await {
         Ok(Outcome::Done(code, activation)) => (code, Json(view(activation, now))).into_response(),
         Ok(Outcome::NoActive) => {
             (StatusCode::CONFLICT, "no hay activación vigente\n").into_response()
@@ -266,11 +269,12 @@ async fn act(
     }
 }
 
-/// The action under one write lock, all or nothing.
+/// The action under one write lock, all or nothing; `by` is who activates.
 async fn change(
     pool: &SqlitePool,
     device: &str,
     action: Action,
+    by: &str,
     now: i64,
 ) -> Result<Outcome, sqlx::Error> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -293,7 +297,7 @@ async fn change(
             .bind(now + HOUR_MS)
             .fetch_one(&mut *tx)
             .await?;
-            insert_event(&mut tx, id, "ACTIVATED", "panel", now).await?;
+            insert_event(&mut tx, id, "ACTIVATED", by, now).await?;
             (StatusCode::CREATED, id)
         }
         (_, None) => return Ok(Outcome::NoActive),
@@ -444,5 +448,35 @@ pub async fn device_status(
         })
         .into_response(),
         Err(_) => database_unavailable(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Device: POST /anti-theft-status/{device}/activate
+// ---------------------------------------------------------------------------
+
+/// The device activates its own mode: `201` when created, `200` when one is
+/// already vigente. The body is never read.
+pub async fn device_activate(
+    State(state): State<DeviceState>,
+    device: Result<Path<String>, PathRejection>,
+    headers: HeaderMap,
+) -> Response {
+    let identity = match identity::authenticate(&state, device, &headers).await {
+        Ok(identity) => identity,
+        Err(rejection) => return rejection.into_response(),
+    };
+    let now = state.clock.now_ms();
+    match change(&state.pool, &identity.device, Action::Activate, DEVICE, now).await {
+        Ok(Outcome::Done(code, activation)) => (
+            code,
+            Json(DeviceStatus {
+                active: true,
+                ends_at: Some(activation.ends_at),
+            }),
+        )
+            .into_response(),
+        // Activate never answers NoActive, and the identity check found the device.
+        Ok(_) | Err(_) => database_unavailable(),
     }
 }
