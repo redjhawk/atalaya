@@ -26,6 +26,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 // Fake example values only: device `device-example-1`, command ids 7..12, contract times 1800000000000 and later.
 
@@ -146,12 +147,14 @@ class AntiTheftChannelRig(val dir: File) {
 
     /**
      * Holds every status answer until [release] is called: lets a test drop the connection before the ack is sent.
-     * Returns the latch that tells a query started.
+     * The first [skip] queries are answered at once. Returns the latch that tells a held query started.
      */
-    fun holdStatusAnswers(): Pair<CountDownLatch, CountDownLatch> {
+    fun holdStatusAnswers(skip: Int = 0): Pair<CountDownLatch, CountDownLatch> {
         val started = CountDownLatch(1)
         val gate = CountDownLatch(1)
-        api.beforeStatusAnswer = {
+        val passed = AtomicInteger(0)
+        api.beforeStatusAnswer = beforeStatusAnswer@{
+            if (passed.getAndIncrement() < skip) return@beforeStatusAnswer
             started.countDown()
             gate.await(5, TimeUnit.SECONDS)
         }

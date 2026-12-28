@@ -200,7 +200,6 @@ class CommandChannel(
                 UNLOCK -> kiosk?.unlock() ?: false
                 RELOAD_LOCK_SCHEDULES -> kiosk?.reloadSchedules() ?: false
                 UPDATE_CALL_POLICY -> calls?.updatePolicy() ?: false
-                ANTI_THEFT_CHANGED -> antiTheft?.statusChanged() ?: false
                 else -> false
             }
             val status = if (carried) OK else ERROR
@@ -232,8 +231,6 @@ class CommandChannel(
             }
             scope.launch {
                 acks.flush(base, id)
-                // The anti-theft state is asked on every connection open (#146), before the pending commands.
-                antiTheft?.statusChanged()
                 // Commands left pending while the connection was down (#32). The server also sends its pending
                 // commands over the new connection; each one is delivered once, by one of the two.
                 acks.pending(base, id)?.forEach { execute(it, mine, base, id) }

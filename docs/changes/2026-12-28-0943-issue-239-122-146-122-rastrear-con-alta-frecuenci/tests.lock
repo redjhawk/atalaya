@@ -1,0 +1,17 @@
+0f57c19ec31a64542b2d670353af039c0f2a658e79bc848b4b76323c21d5990c  apps/locator/app/src/test/java/com/jorge/locator/ManifestTest.kt
+cccfe2ceaa6deb15fe9f29190c29d106f30f71f25de6e77a5b033317a43364a5  apps/locator/app/src/test/java/com/jorge/locator/antitheft/AntiTheftChannelRig.kt
+e4216b8cca42c42103a378a6c10a2ecdc6586e451e18753f951351834e2427c5  apps/locator/app/src/test/java/com/jorge/locator/antitheft/AntiTheftContractTest.kt
+9824f69abd5f3acf0f4f9998725ad676492d95b671b9206422900380c7c69bcb  apps/locator/app/src/test/java/com/jorge/locator/antitheft/AntiTheftDocsTest.kt
+b04d3b86acfbb6b448d40923903e3b9b748ba0e4eafe1e038910448bc1e99a1d  apps/locator/app/src/test/java/com/jorge/locator/antitheft/AntiTheftNoticeTest.kt
+0fac19fac2e016071ec9b6662001fc30f1cd70f4661c37e38818438f155fca59  apps/locator/app/src/test/java/com/jorge/locator/antitheft/AntiTheftStoredStateTest.kt
+c2862cfef92cf604aa3fba3d6276c84c4651c9de310360a9e58b9a41fed14b38  apps/locator/app/src/test/java/com/jorge/locator/antitheft/AntiTheftSuiteTest.kt
+517cd1bfb1c9f59403e4a7b7882a4ddcad4bdc77502e9f11dd55278707b66163  apps/locator/app/src/test/java/com/jorge/locator/antitheft/HighFrequencyBatteryTest.kt
+b59ac6d754cd416ebcb846fc2db04686773251a2091133b065e10e0b629b560e  apps/locator/app/src/test/java/com/jorge/locator/antitheft/HighFrequencyDiscreetTest.kt
+434fa979d47b510d0ef2f40eed0ebc41b7d84a10954461b43228c44d1f475cd6  apps/locator/app/src/test/java/com/jorge/locator/antitheft/HighFrequencyEntryExitTest.kt
+d3bfb015c968c4ad2ce1af37657e5df5482e3c522f37da9029c49759c14e6a56  apps/locator/app/src/test/java/com/jorge/locator/antitheft/HighFrequencyGpsTest.kt
+2929f8caf53d985ee9057094cf0d8b7e52281a0a32aca221a93848393702ac2f  apps/locator/app/src/test/java/com/jorge/locator/antitheft/HighFrequencyPointsTest.kt
+2961ef1aecaccf11d52791b64392f0b5be3a1a6a35c2abd0b4c6980a7f4f900f  apps/locator/app/src/test/java/com/jorge/locator/antitheft/HighFrequencyStatusTest.kt
+0e9cd7fc8a6c436abf2b1600d4c4788e89cefd447a4f9e54102216257cf17952  apps/locator/app/src/test/java/com/jorge/locator/queue/QueueHarness.kt
+15286a47adacfd9a3f8d0d32b7bf93a78e7ac26d4d51e30bd00002975630613a  apps/locator/app/src/test/java/com/jorge/locator/service/PlatformProviderMappingTest.kt
+e308d4f9575ebac7f49f673a5df155c365b0c2f373dbdb75c79c91fb0682c705  apps/locator/app/src/test/java/com/jorge/locator/tracking/LogPrivacyTest.kt
+0059a39e347ba83b65dd1297d9bc798b413399f741f5a5422320edecaa62cd25  apps/locator/app/src/test/java/com/jorge/locator/tracking/TrackingHarness.kt

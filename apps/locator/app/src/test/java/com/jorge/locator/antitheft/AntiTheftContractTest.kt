@@ -28,9 +28,11 @@ class AntiTheftContractTest : TrackingTestBase() {
 
     private val activeExample = AntiTheftState(true, 1_800_003_600_000L)
 
-    /** Drains the status queries still arriving, so later counts start from zero. */
-    private fun AntiTheftChannelRig.settleQueries() {
-        while (api.nextQuery(300) != null) Unit
+    /** Drains the status queries still arriving; returns how many it drained. */
+    private fun AntiTheftChannelRig.settleQueries(): Int {
+        var drained = 0
+        while (api.nextQuery(300) != null) drained++
+        return drained
     }
 
     /**
@@ -39,7 +41,8 @@ class AntiTheftContractTest : TrackingTestBase() {
      */
     private fun AntiTheftChannelRig.pendingOverHttp(vararg commands: String, acks: Int = 1): Set<Any?> {
         api.commands.pendingAnswers += pendingList(*commands)
-        val (started, gate) = holdStatusAnswers()
+        // The query of the connection open passes; the query of the pending notice is held.
+        val (started, gate) = holdStatusAnswers(skip = 1)
         val (_, socket) = connected()
         started.await(5, TimeUnit.SECONDS)
         socket.close(1001, null)
@@ -55,8 +58,7 @@ class AntiTheftContractTest : TrackingTestBase() {
         val side = accept()
         scheduler.runNext()
         val received = jsonOf(side.nextMessage())
-        settleQueries()
-        return received to api.statusRequests.size
+        return received to settleQueries()
     }
 
     @Test
@@ -191,12 +193,10 @@ class AntiTheftContractTest : TrackingTestBase() {
 
         val acks = d.pendingOverHttp(*list, acks = 2)
         val known = d.antiTheft.known
-        d.settleQueries()
-        val before = d.api.statusRequests.size
         val (again, queries) = d.deliveredAgain(list[0])
 
         assertEquals(
-            listOf<Any?>(setOf(ackOf(8, "ok"), ackOf(9, "ok")), activeExample, ackOf(8, "ok"), before + 1),
+            listOf<Any?>(setOf(ackOf(8, "ok"), ackOf(9, "ok")), activeExample, ackOf(8, "ok"), 1),
             listOf(acks, known, again, queries),
         )
     }
@@ -209,10 +209,8 @@ class AntiTheftContractTest : TrackingTestBase() {
             d.api.commands.ackAnswers += MockResponse().setResponseCode(code)
             val first = d.pendingOverHttp(notice(12))
             val extraAck = d.api.commands.ackBodies.poll(300, TimeUnit.MILLISECONDS)
-            d.settleQueries()
-            val before = d.api.statusRequests.size
             val (again, queries) = d.deliveredAgain(notice(12))
-            listOf(first, extraAck, again, queries - before)
+            listOf(first, extraAck, again, queries)
         }
 
         assertEquals(List(3) { listOf(setOf(ackOf(12, "ok")), null, ackOf(12, "ok"), 1) }, outcome)
