@@ -26,21 +26,21 @@ val ALLOWED_PERMISSIONS = listOf(
     "SCHEDULE_EXACT_ALARM",
     "SYSTEM_ALERT_WINDOW",
     "READ_CONTACTS",
+    "SEND_SMS",
+    "CALL_PHONE",
+    "ANSWER_PHONE_CALLS",
 ).map { "android.permission.$it" }
 
 val FORBIDDEN_PERMISSIONS = listOf(
     "CAMERA",
     "RECORD_AUDIO",
-    "SEND_SMS",
     "RECEIVE_SMS",
     "READ_SMS",
-    "CALL_PHONE",
     "READ_PHONE_STATE",
     "READ_CALL_LOG",
     "FOREGROUND_SERVICE_CAMERA",
     "FOREGROUND_SERVICE_MICROPHONE",
     "FOREGROUND_SERVICE_PHONE_CALL",
-    "ANSWER_PHONE_CALLS",
     "PROCESS_OUTGOING_CALLS",
     "WRITE_CONTACTS",
 ).map { "android.permission.$it" }
@@ -137,13 +137,16 @@ class ManifestTest {
             "SCHEDULE_EXACT_ALARM",
             "SYSTEM_ALERT_WINDOW",
             "READ_CONTACTS",
+            "SEND_SMS",
+            "CALL_PHONE",
+            "ANSWER_PHONE_CALLS",
         ).map { "android.permission.$it" }.toSet()
 
         assertEquals(expected, declaredPermissions(mergedXml()))
     }
 
     @Test
-    fun `TC-047 merged manifest declares exactly the earlier permissions plus READ_CONTACTS and no call permission`() {
+    fun `TC-047 merged manifest declares the earlier permissions plus READ_CONTACTS and no call log or state permission`() {
         val expected = listOf(
             "ACCESS_FINE_LOCATION",
             "ACCESS_COARSE_LOCATION",
@@ -158,12 +161,13 @@ class ManifestTest {
             "SCHEDULE_EXACT_ALARM",
             "SYSTEM_ALERT_WINDOW",
             "READ_CONTACTS",
+            "SEND_SMS",
+            "CALL_PHONE",
+            "ANSWER_PHONE_CALLS",
         ).map { "android.permission.$it" }.toSet()
         val callPermissions = listOf(
-            "CALL_PHONE",
             "READ_PHONE_STATE",
             "READ_CALL_LOG",
-            "ANSWER_PHONE_CALLS",
             "PROCESS_OUTGOING_CALLS",
             "WRITE_CONTACTS",
         ).map { "android.permission.$it" }
@@ -176,7 +180,7 @@ class ManifestTest {
     fun `TC-048 the guard rejects an added call permission and accepts READ_CONTACTS alone`() {
         val results = listOf(
             checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.READ_CALL_LOG")).any { "READ_CALL_LOG" in it },
-            checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.CALL_PHONE")).any { "CALL_PHONE" in it },
+            checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.READ_PHONE_STATE")).any { "READ_PHONE_STATE" in it },
             checkManifest(fixture(ALLOWED_PERMISSIONS - "android.permission.READ_CONTACTS"))
                 .any { "missing android.permission.READ_CONTACTS" in it },
             checkManifest(fixture()).isEmpty(),
@@ -267,6 +271,58 @@ class ManifestTest {
         val xml = fixture(ALLOWED_PERMISSIONS + "com.jorge.locator.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
 
         assertEquals(emptyList<String>(), checkManifest(xml))
+    }
+
+    @Test
+    fun `TC-070 merged manifest adds SEND_SMS, CALL_PHONE and ANSWER_PHONE_CALLS to the previous list`() {
+        val previous = listOf(
+            "ACCESS_FINE_LOCATION",
+            "ACCESS_COARSE_LOCATION",
+            "ACCESS_BACKGROUND_LOCATION",
+            "FOREGROUND_SERVICE",
+            "FOREGROUND_SERVICE_LOCATION",
+            "INTERNET",
+            "ACCESS_NETWORK_STATE",
+            "RECEIVE_BOOT_COMPLETED",
+            "POST_NOTIFICATIONS",
+            "ACTIVITY_RECOGNITION",
+            "SCHEDULE_EXACT_ALARM",
+            "SYSTEM_ALERT_WINDOW",
+            "READ_CONTACTS",
+        )
+        val expected = (previous + listOf("SEND_SMS", "CALL_PHONE", "ANSWER_PHONE_CALLS")).map { "android.permission.$it" }
+
+        assertEquals(expected.toSet(), declaredPermissions(mergedXml()))
+    }
+
+    @Test
+    fun `TC-070 merged manifest declares none of the forbidden permissions nor phoneCall, camera, microphone types`() {
+        val xml = mergedXml()
+        val forbidden = listOf(
+            "RECEIVE_SMS",
+            "READ_SMS",
+            "READ_CALL_LOG",
+            "READ_PHONE_STATE",
+            "PROCESS_OUTGOING_CALLS",
+            "CAMERA",
+            "RECORD_AUDIO",
+        ).map { "android.permission.$it" }
+        val found = declaredPermissions(xml).filter { it in forbidden } +
+            serviceTypes(xml).values.flatten().filter { it in listOf("phoneCall", "camera", "microphone") }
+
+        assertEquals(emptyList<String>(), found)
+    }
+
+    @Test
+    fun `TC-070 the guard rejects any other permission and accepts the three new ones`() {
+        val results = listOf(
+            checkManifest(fixture()).isEmpty(),
+            checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.RECEIVE_SMS")).any { "RECEIVE_SMS" in it },
+            checkManifest(fixture(ALLOWED_PERMISSIONS + "android.permission.BLUETOOTH_CONNECT")).any { "BLUETOOTH_CONNECT" in it },
+            checkManifest(fixture(ALLOWED_PERMISSIONS - "android.permission.SEND_SMS")).any { "missing android.permission.SEND_SMS" in it },
+        )
+
+        assertEquals(List(4) { true }, results)
     }
 
     @Test
