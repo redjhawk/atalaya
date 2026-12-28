@@ -1,7 +1,7 @@
 {
   "issue": 244,
-  "stage": "review",
-  "round": 0,
+  "stage": "triage",
+  "round": 1,
   "series_start": 0,
   "pr": 247,
   "components": [
@@ -9,5 +9,6 @@
   ],
   "split_parent": 151,
   "contract": "docs/specifications/anti-theft-alerts/contract.md",
-  "parent_change": "docs/changes/2026-12-26-2339-issue-151-122-avisar-por-sms-con-ubicacion-y-llam"
+  "parent_change": "docs/changes/2026-12-26-2339-issue-151-122-avisar-por-sms-con-ubicacion-y-llam",
+  "reviewed_head": "2206f423257e98c478385585f7cd88b71cd6a972"
 }
