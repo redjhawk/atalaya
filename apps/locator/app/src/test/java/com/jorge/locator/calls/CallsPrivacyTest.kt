@@ -46,7 +46,7 @@ class CallsPrivacyTest {
     }
 
     @Test
-    fun `TC-037 the only call data in private storage is the saved policy with its allowed numbers`() {
+    fun `TC-037 the only call data in private storage is the saved policy and the return window end`() {
         val d = device(policy(EXPLICIT_LIST, "+34600000001"))
         d.api.policyAnswers += policyBody(policyJson("EXPLICIT_LIST", "+34600000001"))
         runBlocking { d.policies.onServiceStarted() }
@@ -58,7 +58,7 @@ class CallsPrivacyTest {
             callData.filter { it in text }.map { "${file.name}: $it" }
         }
 
-        assertEquals(listOf(POLICY_FILE) to emptyList<String>(), files.map { it.name } to leaks)
+        assertEquals(listOf(POLICY_FILE, WINDOW_FILE) to emptyList<String>(), files.map { it.name }.sorted() to leaks)
     }
 
     @Test
@@ -116,14 +116,14 @@ class CallsPrivacyTest {
             .first { it.isDirectory }
 
     @Test
-    fun `TC-052 the call screening sources use only the allowed sinks`() {
+    fun `TC-052 TC-069 the call screening sources use only the allowed sinks, the window store being the one new writer`() {
         val onlyIn = mapOf(
-            "okhttp3" to "CallPolicyHttp.kt",
-            "writeAtomically" to "CallPolicyStore.kt",
-            "ContentResolver" to "AndroidContactBook.kt",
-            "contentResolver" to "AndroidContactBook.kt",
-            "PhoneNumberUtils" to "AndroidEmergencyNumbers.kt",
-            "RoleManager" to "AndroidCallRole.kt",
+            "okhttp3" to setOf("CallPolicyHttp.kt"),
+            "writeAtomically" to setOf("CallPolicyStore.kt", "ReturnWindowStore.kt"),
+            "ContentResolver" to setOf("AndroidContactBook.kt"),
+            "contentResolver" to setOf("AndroidContactBook.kt"),
+            "PhoneNumberUtils" to setOf("AndroidEmergencyNumbers.kt"),
+            "RoleManager" to setOf("AndroidCallRole.kt"),
         )
         val never = listOf(
             "android.util.Log",
@@ -145,10 +145,48 @@ class CallsPrivacyTest {
         val files = callsSources.walk().filter { it.extension == "kt" }.toList()
         val violations = files.flatMap { file ->
             val text = file.readText()
-            onlyIn.filter { (sink, owner) -> sink in text && file.name != owner }.map { "${file.name}: ${it.key}" } +
+            onlyIn.filter { (sink, owners) -> sink in text && file.name !in owners }.map { "${file.name}: ${it.key}" } +
                 never.filter { it in text }.map { "${file.name}: $it" }
         }
 
         assertEquals(emptyList<String>(), violations)
+    }
+
+    /** Unit tests run from the app module directory. */
+    private val manifest: File =
+        listOf(File("src/main/AndroidManifest.xml"), File("apps/locator/app/src/main/AndroidManifest.xml"))
+            .first { it.isFile }
+
+    @Test
+    fun `TC-069 the manifest declares no new permission, READ_CONTACTS being the only one for calls`() {
+        val declared = Regex("<uses-permission\\s+android:name=\"([^\"]+)\"").findAll(manifest.readText())
+            .map { it.groupValues[1] }.toList()
+
+        assertEquals(
+            listOf(
+                "android.permission.ACCESS_FINE_LOCATION",
+                "android.permission.ACCESS_COARSE_LOCATION",
+                "android.permission.ACCESS_BACKGROUND_LOCATION",
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.FOREGROUND_SERVICE",
+                "android.permission.FOREGROUND_SERVICE_LOCATION",
+                "android.permission.ACCESS_NETWORK_STATE",
+                "android.permission.INTERNET",
+                "android.permission.RECEIVE_BOOT_COMPLETED",
+                "android.permission.ACTIVITY_RECOGNITION",
+                "android.permission.SCHEDULE_EXACT_ALARM",
+                "android.permission.SYSTEM_ALERT_WINDOW",
+                "android.permission.READ_CONTACTS",
+            ),
+            declared,
+        )
+    }
+
+    @Test
+    fun `TC-069 the window store writes only one instant`() {
+        val store = callsSources.resolve("ReturnWindowStore.kt").readText()
+        val writes = Regex("writeAtomically\\(([^)]*)\\)").findAll(store).map { it.groupValues[1].trim() }.toList()
+
+        assertEquals(listOf("file, endMs.toString()"), writes)
     }
 }

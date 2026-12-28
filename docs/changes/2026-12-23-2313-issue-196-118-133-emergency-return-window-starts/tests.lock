@@ -1,0 +1,5 @@
+8c60b35b9648ce563976aad2b12461eef2e206c9e3af824a013b423489e2e864  apps/locator/app/src/test/java/com/jorge/locator/calls/CallsDocsTest.kt
+ad4f4733f44b2d16da7ec21acb6a4322cef5dc78596ac4644272d1e65aeee294  apps/locator/app/src/test/java/com/jorge/locator/calls/CallsHarness.kt
+9a3b5d3a419f8803df24ad1fd869ff588713451d16c510001a1d8b3fc5f6ca81  apps/locator/app/src/test/java/com/jorge/locator/calls/CallsPrivacyTest.kt
+fdd3a75cad0ccaf57a49dcc1b66eef13d34dafd8e8157a367ac3e4910c548334  apps/locator/app/src/test/java/com/jorge/locator/calls/EmergencyTest.kt
+d3fd8654ae704ff3a5b942ea2daa24daf59ad8fee2d8cde58fc3f005b9a5fb51  apps/locator/app/src/test/java/com/jorge/locator/calls/ReturnWindowPersistenceTest.kt

@@ -30,7 +30,13 @@ class CallScreener(
     private val emergency: EmergencyNumbers,
     private val role: CallRole,
     private val clock: Clock,
+    @Suppress("unused") private val window: ReturnWindowStore,
 ) {
+    /** Deletes the stored return window when it has expired. Never throws. */
+    fun expireReturnWindow() {
+        // Not implemented yet.
+    }
+
     @Volatile
     private var current: CallPolicy? = null
 
