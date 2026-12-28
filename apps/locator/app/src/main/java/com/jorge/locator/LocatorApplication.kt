@@ -1,6 +1,9 @@
 package com.jorge.locator
 
 import android.app.Application
+import com.jorge.locator.antitheft.AntiTheftHttp
+import com.jorge.locator.antitheft.AntiTheftNetwork
+import com.jorge.locator.antitheft.AntiTheftReply
 import com.jorge.locator.calls.AndroidCallRole
 import com.jorge.locator.calls.AndroidContactBook
 import com.jorge.locator.calls.AndroidEmergencyNumbers
@@ -62,6 +65,8 @@ class LocatorApplication : Application() {
     lateinit var callPolicies: CallPolicies
         private set
     lateinit var contactSync: ContactSync
+        private set
+    lateinit var antiTheftNetwork: AntiTheftNetwork
         private set
     private lateinit var deviceIds: DeviceIdStore
 
@@ -146,6 +151,20 @@ class LocatorApplication : Application() {
             WallClock,
             ReturnWindowStore(filesDir),
         )
+        val antiTheftHttp = AntiTheftHttp(http)
+        antiTheftNetwork = object : AntiTheftNetwork {
+            override suspend fun status(): AntiTheftReply = withContext(Dispatchers.IO) {
+                val api = enrolment.sendingApi()
+                val id = deviceId()
+                if (api == null || id == null) AntiTheftReply.Failed else antiTheftHttp.status(api, id)
+            }
+
+            override suspend fun activate(): AntiTheftReply = withContext(Dispatchers.IO) {
+                val api = enrolment.sendingApi()
+                val id = deviceId()
+                if (api == null || id == null) AntiTheftReply.Failed else antiTheftHttp.activate(api, id)
+            }
+        }
         val callPolicy = CallPolicyHttp(http)
         callPolicies = CallPolicies(callScreener) {
             withContext(Dispatchers.IO) {

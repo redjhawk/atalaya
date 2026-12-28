@@ -22,6 +22,8 @@ class StatusScreen(
     fun returnedToForeground() = refresh()
 
     private fun refresh() {
-        content = presentStatus(app, permissions, queue, zone(), enrolment(), channel())
+        val zone = zone()
+        content = presentStatus(app, permissions, queue, zone, enrolment(), channel())
+            .copy(antiTheft = presentAntiTheft(antiTheft(), zone))
     }
 }
