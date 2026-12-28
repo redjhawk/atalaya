@@ -25,6 +25,7 @@ Todos los valores (ids, huellas, coordenadas, horas) son ficticios (FR-ATTRACK-0
 | TC-013 | FR-ANTITHEFT-050; UC-ANTITHEFT-010 | Integración | Given `ANTI_THEFT_CHANGED` `pending` y sin `REQUEST_LOCATION`. When el panel pide «Actualizar ahora». Then se crea un `REQUEST_LOCATION` (no se considera ya pendiente). When hay un `REQUEST_LOCATION` o `UPDATE_CALL_POLICY` pendiente y el panel activa. Then se crea igualmente el `ANTI_THEFT_CHANGED`. Un `ANTI_THEFT_CHANGED` pendiente tampoco bloquea el comando de FR-CALLPOLICY-010. | Interacción entre tipos de comando. |
 | TC-014 | FR-ANTITHEFT-050; UC-ANTITHEFT-010 | Integración | Given dos devices A y B. When el panel activa en A. Then B no tiene ningún comando. When se suprime A (device sin contacto reciente). Then no quedan sus comandos `ANTI_THEFT_CHANGED`. | Aislamiento entre devices; supresión. |
 | TC-015 | FR-ANTITHEFT-051; UC-ANTITHEFT-010 | Unit (comprobación de documento) | Given `server/README.md`. When un test lee el fichero. Then menciona `ANTI_THEFT_CHANGED`, que lo crean activar, renovar y desactivar, que la expiración no lo crea, que no se duplica mientras hay uno `pending` y que el device consulta después su estado. | |
+| TC-073 | FR-ANTITHEFT-044, FR-ANTITHEFT-048; UC-ANTITHEFT-010 | Integración | Given device sin activación, con la conexión de comandos abierta. When el device activa con `POST /anti-theft-status/{device}/activate` (`201`). Then recibe un único `ANTI_THEFT_CHANGED` en menos de 1 s. When activa otra vez (`200`). Then no se crea ningún comando. | Activación desde el móvil (#150). |
 
 ## Server: estado `anti_theft` del rastreo
 
@@ -150,11 +151,11 @@ y MockWebServer como server (con WebSocket de comandos).
 
 | Requisito | Casos |
 |---|---|
-| FR-ANTITHEFT-044 | TC-001, TC-002, TC-005, TC-024 |
+| FR-ANTITHEFT-044 | TC-001, TC-002, TC-005, TC-024, TC-073 |
 | FR-ANTITHEFT-045 | TC-003, TC-005, TC-025 |
 | FR-ANTITHEFT-046 | TC-004, TC-005, TC-026 |
 | FR-ANTITHEFT-047 | TC-008, TC-009, TC-010 |
-| FR-ANTITHEFT-048 | TC-001, TC-011, TC-012, TC-024 |
+| FR-ANTITHEFT-048 | TC-001, TC-011, TC-012, TC-024, TC-073 |
 | FR-ANTITHEFT-049 | TC-005, TC-006, TC-007 |
 | FR-ANTITHEFT-050 | TC-013, TC-014 |
 | FR-ANTITHEFT-051 | TC-015 |
@@ -194,7 +195,7 @@ y MockWebServer como server (con WebSocket de comandos).
 | FR-TRKSTATUS-025 | TC-021 |
 | FR-TRKSTATUS-026 | TC-016, TC-017, TC-019, TC-020, TC-021 |
 
-Casos de uso: UC-ANTITHEFT-010 (TC-001 a TC-007, TC-013 a TC-015), UC-ANTITHEFT-011 (TC-008 a TC-012), UC-ATTRACK-001
+Casos de uso: UC-ANTITHEFT-010 (TC-001 a TC-007, TC-013 a TC-015, TC-073), UC-ANTITHEFT-011 (TC-008 a TC-012), UC-ATTRACK-001
 (TC-024, TC-027 a TC-029, TC-032, TC-034, TC-060), UC-ATTRACK-002 (TC-022, TC-023, TC-035 a TC-040), UC-ATTRACK-003
 (TC-025, TC-044), UC-ATTRACK-004 (TC-026, TC-041 a TC-043, TC-046), UC-ATTRACK-005 (TC-030 a TC-033, TC-045),
 UC-ATTRACK-006 (TC-047 a TC-050, TC-063), UC-ATTRACK-007 (TC-051 a TC-056), UC-ATTRACK-008 (TC-057 a TC-059),

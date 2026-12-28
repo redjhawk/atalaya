@@ -1,0 +1,16 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Readability only: the acquire/match chain at anti_theft.rs:436-447 is correct and maps database errors to database_unavailable as required.",
+    "followup": "note",
+    "todo": "**Problem:** `device_status` nests acquire, match and a double `map` (`server/src/anti_theft.rs:436-447`).\n\n**Suggested work:** use an async block or a small helper with `?` and map the row once."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Naming nit: `vigente` (anti_theft.rs:117) is private, returns `(id, ends_at)` as documented, and its few callers destructure it correctly.",
+    "followup": "note",
+    "todo": "**Problem:** `vigente` returns a bare `(i64, i64)` tuple, so the fields are easy to swap (`server/src/anti_theft.rs:117-121`).\n\n**Suggested work:** return a small struct with named `id` and `ends_at` fields (derive `sqlx::FromRow`)."
+  }
+]

@@ -45,7 +45,8 @@ concedidos y, para el alta y la conexión, unos huecos que otras issues rellenar
   envío al server y conexión de comandos. En esta issue los tres muestran "sin datos". Desde #27, "último envío al
   server" muestra el último lote confirmado y la pantalla añade "Elementos en cola" (FR-OFFQUEUE-029, FR-OFFQUEUE-030).
 - **FR-LOCSTATUS-007**: La pantalla es solo lectura: no tiene botones ni acciones, y abrirla no pide ningún permiso
-  ni cambia ningún ajuste del device.
+  ni cambia ningún ajuste del device. Desde #150, la única excepción es el botón del modo antirrobo
+  (FR-LOCANTITHEFT-001).
 - **FR-LOCSTATUS-008**: Los datos se leen al abrir la pantalla y cada vez que vuelve a primer plano. Si un permiso
   cambia en los ajustes de Android y la persona vuelve a la pantalla, ve el estado nuevo. Mientras la pantalla está
   en primer plano, los datos no cambian.

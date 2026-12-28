@@ -67,8 +67,9 @@ Message example (connection) and list example (HTTP):
 {"commands": [{"id": 8, "type": "ANTI_THEFT_CHANGED", "status": "sent", "created_at": 1800000100000}]}
 ```
 
-When the server creates it: when the panel activates and a new activation is created (`201`), renews (`200`) and
-deactivates (`200`). Not when the panel's activate answers `200` with the existing one, not on a rejected request
+When the server creates it: when the panel or the device (`POST /anti-theft-status/{device}/activate`, #150) activates and
+a new activation is created (`201`), and when the panel renews (`200`) or deactivates (`200`). Not when an activate
+answers `200` with the existing one, not on a rejected request
 (`404`, `409`, `503`), not on a panel read, not when an activation expires (also the one the server records at start),
 and not on the device's query. The server creates none while the device already has an `ANTI_THEFT_CHANGED` in
 `pending`: a device that was offline for several changes receives one. A command confirmed (`ok` or `error`) or `sent`

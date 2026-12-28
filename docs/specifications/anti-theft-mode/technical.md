@@ -41,6 +41,7 @@ No prerequisite issue is missing. No new dependency. The change is inside one co
 | TS-ANTITHEFT-014 | 028 | `device_deletion.rs::CHILD_DELETES` gains, before the `devices` delete and with events first because of the foreign key: `DELETE FROM anti_theft_events WHERE activation_id IN (SELECT id FROM anti_theft_activations WHERE device_id = ?)` and `DELETE FROM anti_theft_activations WHERE device_id = ?`; the array length goes from 8 to 10. A vigente one is deleted too. Foreign keys are enabled (`open_database`), so a missed table fails the delete instead of leaving orphans. |
 | TS-ANTITHEFT-015 | 029 | `retention::purge` is not changed and does not mention the new tables (TC-041 guards it). |
 | TS-ANTITHEFT-016 | 030 | `server/README.md` documents the routes with their listener, the activation object, the status object, the 1 hour rule, expiry (periodic and after restart), events with `by`, and codes `200 201 401 404 409 503` with causes, using obvious example values. |
+| TS-ANTITHEFT-017 | 032 | Single source of vigente (issue #224). `server/src/anti_theft.rs` keeps one private `async fn vigente(conn: &mut SqliteConnection, device: &str, now: i64) -> Result<Option<(i64, i64)>, sqlx::Error>` returning `(id, ends_at)` of the row `WHERE device_id = ? AND ended_at IS NULL AND ends_at > ?`. It is the only `SELECT` that defines vigente. `change` uses the `id` (renew, deactivate, activate-existing); `device_status` calls it on `state.pool.acquire()` with `identity.device` and `state.clock.now_ms()` and takes the `ends_at`; the panel `GET /anti-theft/{device}` reads through it too. The write guard `ended_at IS NULL AND ends_at > ?` in the renew `UPDATE` stays as defence in depth (TS-ANTITHEFT-013). A pool acquire failure is `503` as any database error. No behaviour, route, JSON shape or schema changes. |
 
 ## Interfaces
 
@@ -132,15 +133,83 @@ Paths from the repository root.
 | `server/tests/anti_theft_deletion.rs` | TC-040, TC-041, TC-045. |
 | `server/tests/anti_theft_feature_path.rs` | TC-043. |
 | `server/tests/anti_theft_readme.rs` | TC-042, as `lock_readme.rs`. |
+| `server/src/anti_theft.rs` (issue #224) | `vigente` returns `(id, ends_at)`; `device_status` uses it instead of its own SQL (TS-ANTITHEFT-017). |
+| `server/tests/anti_theft_vigente.rs` (issue #224) | New: tests TC-001 to TC-013 of `docs/changes/2026-12-26-0050-issue-224-122-145-single-source-for-the-vigente-a/testcases.md` (numbering local to that file), integration, both listeners, manual clock; TC-012 follows its `feature-path.md`; TC-013 builds a second router on the same database. Existing tests stay unchanged. |
 
 Test mapping by TS: TS-001 TC-001, 034, 037; TS-002 TC-036; TS-003 TC-001-005, 037; TS-004 TC-006-010; TS-005
 TC-011-014; TS-006 TC-021-027; TS-007 TC-013, 015, 018, 020; TS-008 TC-016, 017, 019, 044; TS-009 TC-008, 019, 029;
 TS-010 TC-028-032; TS-011 TC-038, 039; TS-012 TC-033; TS-013 TC-034, 035; TS-014 TC-040, 045; TS-015 TC-041;
-TS-016 TC-042.
+TS-016 TC-042; TS-017 (issue #224 test cases) TC-001 to TC-013.
+
+## Addition by #150: activate from the device
+
+Origin: issue #150 (part of #122). Functional: FR-ANTITHEFT-033 to 043 in `functional.md`. Wire contract:
+`../locator-anti-theft-button/contract.md`. Test cases: `docs/changes/2026-12-26-2331-issue-150-122-desactivar-el-modo-antirrobo-con-un/testcases.md`
+(TC-001 to TC-016). The locator side is in `../locator-anti-theft-button/technical.md`. Component `server`, additive;
+sensitive (SOS-adjacent), human review required. FR-ANTITHEFT-035 is retired: no technical item.
+
+| ID | FR | Requirement |
+| --- | --- | --- |
+| TS-ANTITHEFT-022 | 033, 036, 039, 043 | `POST /anti-theft-status/{device}/activate` on `device_routes`, handler `anti_theft::device_activate(State<DeviceState>, Path, HeaderMap)`: `identity::authenticate` first (TS-ANTITHEFT-010; same five `401` as telemetry), then the existing `change(pool, identity.device, Action::Activate, now)` with a new parameter `by: &str` that `act` passes as `"panel"` and this handler as `"device"`; the `ACTIVATED` insert uses it. `Outcome::Done(code, activation)` answers `code` (`201`/`200`) with `DeviceStatus { active: true, ends_at: activation.ends_at }` (`ends_at` of the vigente one, never changed). `Outcome::NoDevice` (the device was deleted after authentication) answers the shared `identity::unauthorized()`; `Outcome::NoActive` cannot occur for activate. A `sqlx::Error` is `503` via `database_unavailable`. The body is never read; the transaction, expiry, one-vigente rule, single `ACTIVATED` event and rollback are those of the panel `activate` (TS-ANTITHEFT-003, 013), so concurrency (TC-012) and failure atomicity (TC-013) need no new code. |
+| TS-ANTITHEFT-018 | 034, 040 | No `deactivate` or `renew` route is added to `device_routes`, so both are `404` there (TC-006, TC-007); the panel routes stay absent from the device listener (TC-008). The migration (below) also makes the database refuse an event `by` `device` other than `ACTIVATED`. |
+| TS-ANTITHEFT-019 | 038 | `device_activate` does not touch `devices.last_contact` (`authenticate` does not either; TC-011). |
+| TS-ANTITHEFT-020 | 041 | `/anti-theft-status/{device}/activate` is registered only in `device_routes` (TC-009). |
+| TS-ANTITHEFT-021 | 042 | `server/README.md` documents the route (listener, identity, `201`/`200` with the object, `by` `device`, no renew or deactivate for the device with #140 pending, `401`, `503`). |
+
+`view`, `Event` and the panel reads already serialise `by` as stored, so the panel shows `"by": "device"` unchanged.
+
+### Migration
+
+New file `server/migrations/20261227120000_anti_theft_event_by_device.sql` (later than `20261225230000_bursts.sql`, the
+newest in `server/migrations/`). The `by` check of `anti_theft_events` allows only `panel` and `server`; SQLite cannot
+alter a check, so the table is rebuilt (nothing references `anti_theft_events`, so foreign keys are not affected):
+
+```sql
+CREATE TABLE anti_theft_events_new (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    activation_id INTEGER NOT NULL REFERENCES anti_theft_activations (id),
+    type          TEXT NOT NULL CHECK (type IN ('ACTIVATED', 'RENEWED', 'DEACTIVATED', 'EXPIRED')),
+    by            TEXT NOT NULL CHECK (by IN ('panel', 'server', 'device')),
+    at            INTEGER NOT NULL,
+    CHECK (by <> 'device' OR type = 'ACTIVATED')
+) STRICT;
+INSERT INTO anti_theft_events_new (id, activation_id, type, by, at)
+    SELECT id, activation_id, type, by, at FROM anti_theft_events;
+DROP TABLE anti_theft_events;
+ALTER TABLE anti_theft_events_new RENAME TO anti_theft_events;
+CREATE INDEX anti_theft_events_by_activation ON anti_theft_events (activation_id, at, id);
+```
+
+Data at risk: every existing event is copied with its id; sqlx runs the file in one transaction, so a failure leaves the
+old table. Rollback: the previous binary works on the new table (it only writes `panel`/`server`); to restore the old
+check, repeat the rebuild without `'device'` after deleting any `device` events. Additive in behaviour; the factory
+leaves the merge to a human because it rebuilds a table.
+
+### Files to change
+
+| File | Change |
+| --- | --- |
+| `server/migrations/20261227120000_anti_theft_event_by_device.sql` | New, above. |
+| `server/src/anti_theft.rs` | `by` parameter in `change`; `device_activate`. |
+| `server/src/lib.rs` | `.route("/anti-theft-status/{device}/activate", post(anti_theft::device_activate))` in `device_routes`. |
+| `server/README.md` | TS-ANTITHEFT-021. |
+| `server/tests/anti_theft_device_activate.rs` | TC-001 to TC-015 (routers in process, manual `Clock`; TC-012 with concurrent requests; TC-013 with a trigger that fails on `anti_theft_events`; TC-014 with the clock moved and `device delete`). |
+| `server/tests/anti_theft_device_readme.rs` | TC-016, as `anti_theft_readme.rs`. |
+
+Test mapping by TS: TS-022 TC-001-004, 010, 012, 013, 014, 015; TS-018 TC-005-008; TS-019 TC-011; TS-020 TC-009;
+TS-021 TC-016.
+
+Manual follow-up: the code stages may edit only `src/**` and `tests/**` of `server/`, but this change also needs the
+migration file and `server/README.md` (as in #145); a human must apply or allow them, and `anti_theft_device_activate.rs`
+(TC-001 onward) and `anti_theft_device_readme.rs` fail until they exist. Tests are not locked by the factory regex; lock
+them by convention.
 
 ## Refactoring
 
-None. `lock::tick_periodically` is copied in shape, not shared, to keep the diff small (a shared helper would touch
+Issue #224: `device_status` duplicated the vigente SQL of `vigente`; both now share `vigente` (TS-ANTITHEFT-017).
+Reason: an edit to one copy would make the device see a different state than the panel. Scope: `server/src/anti_theft.rs`
+only, no schema or API change. Risk: low; the existing anti-theft tests and the new TC-001 to TC-013 guard equal
+behaviour at the exact end instant. Otherwise none. `lock::tick_periodically` is copied in shape, not shared, to keep the diff small (a shared helper would touch
 the lock code, an unrelated sensitive area).
 
 ## Manual follow-ups
@@ -184,8 +253,8 @@ The change in this file is inside the `server` component.
 | ID | FR | Requirement |
 | --- | --- | --- |
 | TS-ANTITHEFT-023 | 044, 048 | `commands.rs::CommandType` gains `AntiTheftChanged`, serialised and stored as `ANTI_THEFT_CHANGED`: `ALL` becomes `[Self; 6]`, `as_str` and `parse` follow (so `Command::from_row` and the command connection read the new rows). A `Command` of this type has exactly the four fields `id`, `type`, `status`, `created_at` (`reason` stays `None`, so it is not serialised). |
-| TS-ANTITHEFT-024 | 044 to 046, 049 | In `anti_theft.rs::change`, after the state change and the event insert and before `load`/`commit`, for `Activate` with a new activation (`201`), for `Renew` and for `Deactivate`: `notice(&mut tx, device, now)`. For `Activate` with an existing vigente one (`200`) nothing is called. `notice` runs `SELECT 1 FROM commands WHERE device_id = ? AND type = 'ANTI_THEFT_CHANGED' AND status = 'pending' LIMIT 1`; if there is one it returns `None`; else `INSERT INTO commands (device_id, type, status, created_at) VALUES (?, 'ANTI_THEFT_CHANGED', 'pending', ?) RETURNING id` with `created_at = now` (the panel's clock) and returns `Some(id)`. It runs in the same `BEGIN IMMEDIATE` transaction as the activation and the event, so both or neither commit (a database error is `503` with nothing written, FR-ANTITHEFT-049), and concurrent actions of one device serialise on the write lock: at most one `pending` exists. |
-| TS-ANTITHEFT-025 | 048 | `Outcome::Done` carries `(StatusCode, Activation, Option<i64>)`. In `act`, after `change` returned and the transaction committed, when the id is `Some`: `state.connections.deliver(&device, id).await` (as `commands::refresh` and `call_policy::change`; its result is ignored). With the connection open the command is sent over it in less than 1 s and becomes `sent`; without it, it stays `pending` and is delivered when the connection opens or in `GET /commands/{device}`. The body of the action is the activation view, unchanged (no command in it). |
+| TS-ANTITHEFT-024 | 044 to 046, 049 | In `anti_theft.rs::change`, after the state change and the event insert and before `load`/`commit`, for `Activate` with a new activation (`201`), for `Renew` and for `Deactivate`: `notice(&mut tx, device, now)`. For `Activate` with an existing vigente one (`200`) nothing is called. `notice` runs `SELECT 1 FROM commands WHERE device_id = ? AND type = 'ANTI_THEFT_CHANGED' AND status = 'pending' LIMIT 1`; if there is one it returns `None`; else `INSERT INTO commands (device_id, type, status, created_at) VALUES (?, 'ANTI_THEFT_CHANGED', 'pending', ?) RETURNING id` with `created_at = now` (the server's clock) and returns `Some(id)`. It runs in the same `BEGIN IMMEDIATE` transaction as the activation and the event, so both or neither commit (a database error is `503` with nothing written, FR-ANTITHEFT-049), and concurrent actions of one device serialise on the write lock: at most one `pending` exists. |
+| TS-ANTITHEFT-025 | 048 | `Outcome::Done` carries `(StatusCode, Activation, Option<i64>)`. In `act`, after `change` returned and the transaction committed, when the id is `Some`: `state.connections.deliver(&device, id).await` (as `commands::refresh` and `call_policy::change`; its result is ignored). `device_activate` (#150, TS-ANTITHEFT-022) delivers the id of its `201` in the same way; whichever of #150 and #146 is built second connects the two. With the connection open the command is sent over it in less than 1 s and becomes `sent`; without it, it stays `pending` and is delivered when the connection opens or in `GET /commands/{device}`. The body of the action is the activation view, unchanged (no command in it). |
 | TS-ANTITHEFT-026 | 047 | No other code path creates the command: `expire_rows`, `expire_due`, `tick`, the startup pass, `show`, `history`, `device_status` and every rejected outcome (`NoDevice`, `NoActive`, `Err`) do not call `notice`. Nothing is added to `view`. |
 | TS-ANTITHEFT-027 | 050 | The `pending` look-ups of the other commands are unchanged and filter by type (`commands.rs::request_location`, `call_policy.rs::has_pending_update`), so an `ANTI_THEFT_CHANGED` never blocks nor satisfies them, and `notice` ignores their rows. Deletion is unchanged: `device_deletion.rs` already deletes every `commands` row of the device (FR-ANTITHEFT-028, FR-DELETE). Rows are per `device_id`; the transaction touches only that device. |
 | TS-ANTITHEFT-028 | 051 | `server/README.md` documents `ANTI_THEFT_CHANGED`: created by activate (new activation, `201`), renew and deactivate; not by the `200` activate, a rejected request, a read, the device's query or the expiry (also the one at start); not created while one is `pending`; four fields; the device then reads `GET /anti-theft-status/{device}`; delivered by the connection, the handshake and `GET /commands/{device}`; acked like any command. The command table of the README lists the new type. |
