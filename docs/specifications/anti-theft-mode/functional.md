@@ -1,7 +1,7 @@
 # Ciclo del modo antirrobo
 
-Origen: issue #145 (padre #122); activar desde el device: issue #150 (el botón del locator está en
-`locator-anti-theft-button`). Depende de `device-enrolment` (`FR-ENROL`), `telemetry-intake` (identificación por
+Origen: issue #145 (padre #122); #224 fija una sola regla de vigente (FR-ANTITHEFT-032); activar desde el device:
+issue #150 (el botón del locator está en `locator-anti-theft-button`). Depende de `device-enrolment` (`FR-ENROL`), `telemetry-intake` (identificación por
 huella) y `device-deletion` (`FR-DELETE`). Decisión de identidad: `docs/adr/0003-device-mtls-behind-cloudflare.md`.
 Cambio sensible (adyacente al SOS): requiere revisión humana.
 
@@ -180,13 +180,18 @@ La cabecera de huella no se tiene en cuenta. No cambian nada.
   es idéntica en los cinco casos e idéntica a la de `POST /telemetry/{device}` en los mismos casos.
 - **FR-ANTITHEFT-020**: El objeto tiene exactamente `active` y `ends_at`: el device no recibe eventos, `by` ni
   activaciones cerradas. Un device con su propia huella nunca recibe el estado de otro.
+- **FR-ANTITHEFT-032**: El estado para el device y las respuestas del panel aplican la misma definición de vigente en
+  cualquier instante, también en el instante exacto del fin: si `GET /anti-theft/{device}` devuelve una activación,
+  `GET /anti-theft-status/{device}` en ese mismo instante devuelve `active` `true` con su `ends_at`; si devuelve
+  `null`, el device ve `active` `false` y `ends_at` `null`. Renovar y desactivar responden `409` exactamente en los
+  instantes en que el device ve `active` `false`.
 
 ## Activar desde el device (#150)
 
 `POST /anti-theft-status/{device}/activate`, en el device API. El cuerpo, si lo hay, se ignora. Responde con el mismo
 objeto que el estado para el device (`active`, `ends_at`).
 
-- **FR-ANTITHEFT-032**: Con la identidad correcta y sin activación vigente, `activate` crea una activación como
+- **FR-ANTITHEFT-043**: Con la identidad correcta y sin activación vigente, `activate` crea una activación como
   FR-ANTITHEFT-001 (fin a la hora de la petición más 1 hora) pero con su único evento `ACTIVATED` de `device`, y
   responde `201 Created` con `{"active": true, "ends_at": <fin>}`.
 - **FR-ANTITHEFT-033**: Con la identidad correcta y una activación vigente (la haya activado el panel o el device),
@@ -290,11 +295,13 @@ Con el reloj del server controlado por la prueba donde interviene el paso del ti
    device inexistente recibe `404` en el panel.
 8. Ninguna activación queda sin fin ni vigente más de 1 hora después de su última activación o renovación.
 9. Suprimir un device borra sus activaciones y eventos.
-10. Los tests usan ids, huellas y horas de ejemplo evidentes; el repo no contiene huellas ni ubicaciones reales.
-11. (#150) Con la huella del device, `POST /anti-theft-status/{device}/activate` sin vigente responde `201` con
+10. Con el reloj del server controlado, un instante antes del fin, en el fin exacto y después, el panel y el device
+    coinciden en si hay activación vigente y en su `ends_at` (FR-ANTITHEFT-032).
+11. Los tests usan ids, huellas y horas de ejemplo evidentes; el repo no contiene huellas ni ubicaciones reales.
+12. (#150) Con la huella del device, `POST /anti-theft-status/{device}/activate` sin vigente responde `201` con
     `active` `true` y fin a +1 h, y el historial del panel muestra un `ACTIVATED` de `device`; con vigente responde
     `200` con su fin, sin evento.
-12. (#150) `POST /anti-theft-status/{device}/deactivate` recibe `404` en el device API y no cierra la vigente; ningún
+13. (#150) `POST /anti-theft-status/{device}/deactivate` recibe `404` en el device API y no cierra la vigente; ningún
     `DEACTIVATED` ni `RENEWED` es de `device`.
-13. (#150) La ruta de activar responde `401` idéntico al de telemetría en los cinco casos de identidad, `404` en el
+14. (#150) La ruta de activar responde `401` idéntico al de telemetría en los cinco casos de identidad, `404` en el
     panel, y no cambia el último contacto.

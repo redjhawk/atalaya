@@ -1,0 +1,18 @@
+[
+  {
+    "file": "server/src/anti_theft.rs",
+    "line": 436,
+    "category": "readability",
+    "body": "The acquire/match/map chain in device_status is nested and awkward. Suggest `let ends_at = async { let mut conn = state.pool.acquire().await?; vigente(&mut conn, ..).await }.await;`, or `?` in a small helper, and map the tuple once.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/anti_theft.rs",
+    "line": 116,
+    "category": "nit",
+    "body": "vigente now returns a bare `(i64, i64)` tuple, so the two fields are easy to swap (primitive obsession). Callers destructure `(id, _)` and `(_, ends_at)`. A small struct or named fields would be clearer.",
+    "axis": "standards",
+    "id": "R1-02"
+  }
+]

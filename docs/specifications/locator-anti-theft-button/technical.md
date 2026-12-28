@@ -6,7 +6,7 @@ Functional specification: `functional.md` (this folder). Wire contract: `contrac
 certificate through the shared mutual-TLS client).
 
 Prerequisite: #145 (anti-theft cycle and `GET /anti-theft-status/{device}`) is on `main` (`server/src/anti_theft.rs`). The
-server side of this change (the `activate` route) is in `../anti-theft-mode/technical.md` (TS-ANTITHEFT-017 to 021); the
+server side of this change (the `activate` route) is in `../anti-theft-mode/technical.md` (TS-ANTITHEFT-018 to 022); the
 locator depends only on `contract.md`. No new dependency (OkHttp and kotlinx-serialization are used already).
 
 ## Tiers

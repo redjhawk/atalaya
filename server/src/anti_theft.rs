@@ -112,14 +112,15 @@ async fn load(conn: &mut SqliteConnection, id: i64) -> Result<Activation, sqlx::
     })
 }
 
-/// The id of the device's vigente activation at `now`, if any.
+/// The `(id, ends_at)` of the device's vigente activation at `now`, if any.
+/// The only place that states the vigente rule.
 async fn vigente(
     conn: &mut SqliteConnection,
     device: &str,
     now: i64,
-) -> Result<Option<i64>, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT id FROM anti_theft_activations \
+) -> Result<Option<(i64, i64)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, ends_at FROM anti_theft_activations \
          WHERE device_id = ? AND ended_at IS NULL AND ends_at > ?",
     )
     .bind(device)
@@ -279,7 +280,7 @@ async fn change(
     if let Action::Activate = action {
         expire_rows(&mut tx, Some(device), now).await?;
     }
-    let current = vigente(&mut tx, device, now).await?;
+    let current = vigente(&mut tx, device, now).await?.map(|(id, _)| id);
     let (code, id) = match (action, current) {
         (Action::Activate, Some(id)) => (StatusCode::OK, id),
         (Action::Activate, None) => {
@@ -367,7 +368,7 @@ async fn read_current(
         return Ok(None);
     }
     let activation = match vigente(&mut conn, device, now).await? {
-        Some(id) => Some(view(load(&mut conn, id).await?, now)),
+        Some((id, _)) => Some(view(load(&mut conn, id).await?, now)),
         None => None,
     };
     Ok(Some(Current { activation }))
@@ -432,15 +433,11 @@ pub async fn device_status(
         Ok(identity) => identity,
         Err(rejection) => return rejection.into_response(),
     };
-    let ends_at: Result<Option<i64>, sqlx::Error> = sqlx::query_scalar(
-        "SELECT ends_at FROM anti_theft_activations \
-         WHERE device_id = ? AND ended_at IS NULL AND ends_at > ?",
-    )
-    .bind(&identity.device)
-    .bind(state.clock.now_ms())
-    .fetch_optional(&state.pool)
-    .await;
-    match ends_at {
+    let ends_at = match state.pool.acquire().await {
+        Ok(mut conn) => vigente(&mut conn, &identity.device, state.clock.now_ms()).await,
+        Err(error) => Err(error),
+    };
+    match ends_at.map(|row| row.map(|(_, ends_at)| ends_at)) {
         Ok(ends_at) => Json(DeviceStatus {
             active: ends_at.is_some(),
             ends_at,

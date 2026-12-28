@@ -1,7 +1,7 @@
 # Locator: botón del modo antirrobo
 
 Origen: issue #150 (padre #122). Depende de `anti-theft-mode` (`FR-ANTITHEFT`, rutas del device API, FR-ANTITHEFT-017
-y FR-ANTITHEFT-032 a 041) y amplía `locator-status-screen` (`FR-LOCSTATUS`). Identidad del device: ADR 0003. Cambio
+y FR-ANTITHEFT-033 a 043) y amplía `locator-status-screen` (`FR-LOCSTATUS`). Identidad del device: ADR 0003. Cambio
 sensible (adyacente al SOS): requiere revisión humana.
 
 ## Propósito

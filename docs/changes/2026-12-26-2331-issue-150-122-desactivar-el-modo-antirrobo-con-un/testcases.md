@@ -11,7 +11,7 @@ with one tap), UC-LOCANTITHEFT-003 (verify).
 ## Server
 
 ### TC-001 Device activates with no current activation
-- Covers: FR-ANTITHEFT-032; UC-ANTITHEFT-008. Level: integration.
+- Covers: FR-ANTITHEFT-043; UC-ANTITHEFT-008. Level: integration.
 - Given a registered device with fingerprint `AA:BB:..` (fake) and no current activation, clock fixed at T.
 - When it sends `POST /anti-theft-status/{device}/activate` on the device listener.
 - Then `201 Created`, body `{"active": true, "ends_at": T+1h}` (literal expected timestamp); the database has exactly
@@ -107,7 +107,7 @@ with one tap), UC-LOCANTITHEFT-003 (verify).
   device-created activations and events.
 
 ### TC-015 Activate then device query matches
-- Covers: FR-ANTITHEFT-032, FR-ANTITHEFT-036; UC-ANTITHEFT-006. Level: integration.
+- Covers: FR-ANTITHEFT-043, FR-ANTITHEFT-036; UC-ANTITHEFT-006. Level: integration.
 - Given an inactive device whose first status query says `active` false, `ends_at` null.
 - When it activates and queries.
 - Then the query returns the same `active` true and `ends_at` as the `201` body.
@@ -278,7 +278,7 @@ expected to render `14:05`.
 
 | Requirement | Cases |
 |---|---|
-| FR-ANTITHEFT-032 | TC-001, TC-015 |
+| FR-ANTITHEFT-043 | TC-001, TC-015 |
 | FR-ANTITHEFT-033 | TC-002, TC-003 |
 | FR-ANTITHEFT-034 | TC-006, TC-008 |
 | FR-ANTITHEFT-035 | retired (no case) |
