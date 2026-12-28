@@ -1,0 +1,26 @@
+[
+  {
+    "file": "server/src/anti_theft.rs",
+    "line": 277,
+    "category": "simplify",
+    "body": "Primitive obsession: `change` takes `by: &str` and the callers pass the string constants PANEL/DEVICE. A small enum (Panel, Device) with an `as_str()` would make invalid values unrepresentable. The migration CHECK already guards the database, so this is a judgement call.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/anti_theft.rs",
+    "line": 481,
+    "category": "readability",
+    "body": "`Ok(_) | Err(_) => database_unavailable()` folds the impossible NoActive outcome into the error path, and it also drops the sqlx error without logging it. Match `Err(_)` separately, and mark the NoActive arm `unreachable!` or give it a distinct arm. Check how the other handlers in this file report a database failure and follow that.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/README.md",
+    "line": 597,
+    "category": "nit",
+    "body": "The new `events` bullet runs past the 120-column wrap used by the rest of the file. Re-wrap it.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]
