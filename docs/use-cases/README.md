@@ -331,6 +331,9 @@ Estado del rastreo en el panel (`docs/specifications/tracking-status/functional.
 - [UC-TRKSTATUS-004](tracking-status/UC-TRKSTATUS-004-informar-el-estado-al-arrancar-y-al-cambiar.md): el locator informa el estado al arrancar el servicio y al cambiar de estado.
 - [UC-TRKSTATUS-005](tracking-status/UC-TRKSTATUS-005-informar-sin-permiso-de-ubicacion.md): el one-shot sin permiso de ubicación informa `no_permission`.
 - [UC-TRKSTATUS-006](tracking-status/UC-TRKSTATUS-006-verificar-el-estado-del-rastreo.md): verificar con tests del server y de JVM, READMEs y la lista manual.
+- [UC-TRKSTATUS-007](tracking-status/UC-TRKSTATUS-007-ver-el-rastreo-antirrobo-en-el-panel.md): enviar y ver el estado `anti_theft`, «Rastreo: antirrobo» en el mapa (#146).
+
+FR-TRKSTATUS-026 (tests y `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso de uso.
 
 ## anti-theft-mode
 
@@ -344,8 +347,26 @@ Ciclo del modo antirrobo (`docs/specifications/anti-theft-mode/functional.md`, `
 - [UC-ANTITHEFT-006](anti-theft-mode/UC-ANTITHEFT-006-consultar-el-estado-del-modo-antirrobo-desde-el-device.md): el device consulta su estado por el device API.
 - [UC-ANTITHEFT-007](anti-theft-mode/UC-ANTITHEFT-007-suprimir-un-device-con-activaciones.md): la supresión de un device borra sus activaciones y eventos.
 
-FR-ANTITHEFT-030 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso
-de uso.
+- [UC-ANTITHEFT-008](anti-theft-mode/UC-ANTITHEFT-008-avisar-al-device-al-activar-renovar-o-desactivar.md): el server crea `ANTI_THEFT_CHANGED` al activar, renovar y desactivar (#146).
+- [UC-ANTITHEFT-009](anti-theft-mode/UC-ANTITHEFT-009-recibir-el-aviso-y-no-recibirlo-al-expirar.md): el device recibe el aviso por la conexión o la cola; la expiración no lo crea (#146).
+
+FR-ANTITHEFT-030 y FR-ANTITHEFT-039 (documentación en `server/README.md`) no tienen comportamiento visible y no
+pertenecen a ningún caso de uso.
+
+## locator-anti-theft-tracking
+
+Rastreo de alta frecuencia en modo antirrobo (`docs/specifications/locator-anti-theft-tracking/functional.md`, `FR-ATTRACK`, #146, parte de #122). Cambio sensible (modo antirrobo, adyacente al SOS): requiere revisión humana.
+
+- [UC-ATTRACK-001](locator-anti-theft-tracking/UC-ATTRACK-001-entrar-en-alta-frecuencia-al-activar.md): entrar en alta frecuencia al activar: aviso, consulta, ack, primer punto en 60 s.
+- [UC-ATTRACK-002](locator-anti-theft-tracking/UC-ATTRACK-002-rastrear-cada-30-s-quieto-o-en-movimiento.md): un punto cada 30 s, quieto o en movimiento, que llega al mapa.
+- [UC-ATTRACK-003](locator-anti-theft-tracking/UC-ATTRACK-003-renovar-sin-cortar-la-peticion.md): renovar sin cortar la petición.
+- [UC-ATTRACK-004](locator-anti-theft-tracking/UC-ATTRACK-004-volver-al-rastreo-normal-al-desactivar-o-expirar.md): volver al rastreo normal al desactivar o al llegar el fin, también sin red.
+- [UC-ATTRACK-005](locator-anti-theft-tracking/UC-ATTRACK-005-consulta-fallida-o-aviso-repetido.md): consulta fallida, ack `error`, aviso repetido y sin consulta periódica.
+- [UC-ATTRACK-006](locator-anti-theft-tracking/UC-ATTRACK-006-retomar-la-alta-frecuencia-tras-un-reinicio.md): retomar la alta frecuencia tras un reinicio, sin red.
+- [UC-ATTRACK-007](locator-anti-theft-tracking/UC-ATTRACK-007-bateria-baja-durante-la-activacion.md): batería por debajo del 5 % sin cargar durante la activación.
+- [UC-ATTRACK-008](locator-anti-theft-tracking/UC-ATTRACK-008-rastrear-con-el-proveedor-gps-sin-google-play-services.md): proveedor `gps` sin Google Play services.
+- [UC-ATTRACK-009](locator-anti-theft-tracking/UC-ATTRACK-009-sin-interruptor-y-sin-delatar.md): sin interruptor y con la notificación sin cambios.
+- [UC-ATTRACK-010](locator-anti-theft-tracking/UC-ATTRACK-010-verificar-el-rastreo-de-alta-frecuencia.md): verificar con tests de JVM y la lista manual.
 
 ## retention
 
