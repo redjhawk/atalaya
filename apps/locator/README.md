@@ -353,6 +353,35 @@ Manual checklist on the reference device (Android 14), with fake numbers such as
 3. A change without network is sent as soon as the network returns.
 4. After the `pm grant` above, the next service start sends the agenda; after a reboot it is sent again.
 
+## Anti-theft high-frequency tracking
+
+While the anti-theft mode of the device is active on the server, the locator tracks at high frequency. The state comes
+only from `GET /anti-theft-status/{device}` (`{"active": …, "ends_at": …}`), asked at three moments: on
+`ANTI_THEFT_CHANGED` (over the command connection or among the pending commands; acked `ok` when a valid answer was
+obtained, `error` otherwise), at service start, and every time the command connection opens. There is
+no periodic query and a failed query is not retried.
+
+Each valid answer is saved in `files/anti-theft.json`. At service start the saved state is used at once, also
+without network, so a restart or reboot keeps the mode until its `ends_at`. The mode ends at `ends_at` by the device clock (no
+request to the server is needed), or as soon as an answer says it is not active.
+
+In high frequency one request of 30 s, distance 0 m and high accuracy is open (the `gps` provider without Google Play
+services), quiet or moving: every reading is a point, sent at once with network and queued without it. Passive
+readings still count only at 50 m. Under 5 % unplugged the locator uses reduced tracking instead; plugging in or
+reaching 5 % returns to high frequency. Samples report the state `anti_theft`. The notification does not change: it
+still reads «Rastreo activo» (or «Rastreo reducido: batería baja» under the 15 % / 20 % rule). On leaving, the locator
+goes back to normal tracking in motion and the no-movement count starts then. There is no switch on the device: no
+intent, setting, button or screen enters or leaves the mode.
+
+Manual checklist on the reference device (Android 14, real enrolment):
+
+1. Activate from the panel: a new point appears on the map within 60 s, and then every 30 s, also with the device
+   still on a table.
+2. The panel map status block reads «Rastreo: antirrobo»; the notification still reads «Rastreo activo».
+3. `dumpsys location` (as root, `su -c`) lists one request of `com.jorge.locator` with a 30 s interval.
+4. Then deactivate from the panel: after the stop point appears, `dumpsys location` lists no active request of
+   `com.jorge.locator`.
+
 ## Commands
 
 From the repository root (no device or emulator needed):

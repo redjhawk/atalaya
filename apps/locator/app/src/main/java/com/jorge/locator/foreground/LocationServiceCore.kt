@@ -4,7 +4,9 @@ import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
 import com.jorge.locator.antitheft.AntiTheftSource
+import com.jorge.locator.antitheft.AntiTheftState
 import com.jorge.locator.antitheft.NoAntiTheft
+import com.jorge.locator.antitheft.highFrequencyAt
 import com.jorge.locator.location.Battery
 import com.jorge.locator.location.Clock
 import com.jorge.locator.location.DeviceState
@@ -61,6 +63,11 @@ class LocationServiceCore(
     private var watchingBattery = false
     private var lastSent: TrackingState? = null
     private var checking: Job? = null
+    private var known = AntiTheftState.NONE
+    private var lastBattery: Battery? = null
+    private var highFrequency = false
+    private var watchingAntiTheft = false
+    private var expiry: Job? = null
 
     /**
      * Handles one start; no start ever stops a running service. A late dismissal of a stopped
@@ -92,6 +99,7 @@ class LocationServiceCore(
             return null
         }
         watchBattery()
+        watchAntiTheft()
         state = State.BUSY
         foreground()
         if (canRunIdle(permissions)) tracker.start()
@@ -114,6 +122,7 @@ class LocationServiceCore(
             state != State.STOPPED -> foreground()
             canRunIdle(permissions) -> {
                 watchBattery()
+                watchAntiTheft()
                 state = State.IDLE
                 foreground()
                 tracker.start()
@@ -143,6 +152,12 @@ class LocationServiceCore(
     private fun stop() {
         checking?.cancel()
         checking = null
+        expiry?.cancel()
+        expiry = null
+        antiTheft.stop()
+        watchingAntiTheft = false
+        highFrequency = false
+        known = AntiTheftState.NONE
         lastSent = null
         tracker.stop()
         battery.stop()
@@ -161,22 +176,66 @@ class LocationServiceCore(
         } catch (e: RuntimeException) {
             null
         }
+        lastBattery = current
         reduced = reducedAfter(false, current)
         tracker.setReduced(reduced)
     }
 
     /** Applies a battery change at once; only a mode change touches the request and the notification. */
     private fun onBattery(now: Battery?) {
+        lastBattery = now
         if (state == State.STOPPED) return
         val next = reducedAfter(reduced, now)
-        if (next == reduced) return
-        reduced = next
-        tracker.setReduced(next)
-        if (state == State.IDLE) surface.show(notification())
-        reportIfChanged()
+        val changed = next != reduced
+        if (changed) {
+            reduced = next
+            tracker.setReduced(next)
+            if (state == State.IDLE) surface.show(notification())
+        }
+        // The high-frequency mode first, so one sample tells the state both changes give.
+        applyMode()
+        if (changed) reportIfChanged()
     }
 
-    private fun trackingState(): TrackingState = trackingStateOf(hasLocation(permissions), reduced, tracker.stillSince)
+    /** Starts following the anti-theft state once per run; the first mode comes from the known state. */
+    private fun watchAntiTheft() {
+        if (watchingAntiTheft) return
+        watchingAntiTheft = true
+        known = antiTheft.start { next -> scope.launch { onAntiTheft(next) } }
+        applyMode(initial = true)
+    }
+
+    private fun onAntiTheft(next: AntiTheftState) {
+        if (state == State.STOPPED) return
+        known = next
+        applyMode()
+    }
+
+    /** Enters or leaves high-frequency tracking by the known state, the battery and the clock; re-arms the expiry. */
+    private fun applyMode(initial: Boolean = false) {
+        val next = highFrequencyAt(known, lastBattery, clock.nowMs())
+        if (next != highFrequency) {
+            highFrequency = next
+            tracker.setHighFrequency(next)
+            if (!initial) reportIfChanged()
+        }
+        armExpiry()
+    }
+
+    private fun armExpiry() {
+        expiry?.cancel()
+        expiry = null
+        val now = clock.nowMs()
+        val endsAt = known.endsAt
+        if (!known.isActiveAt(now) || endsAt == null) return
+        expiry = scope.launch {
+            delay(endsAt - now)
+            applyMode()
+        }
+    }
+
+    private fun trackingState(): TrackingState =
+        trackingStateOf(hasLocation(permissions), highFrequency, reduced, tracker.stillSince)
 
     /** The state a sample produced now carries; it becomes the last one reported. */
     private fun stateForSample(): TrackingState = trackingState().also { lastSent = it }
@@ -196,6 +255,7 @@ class LocationServiceCore(
         checking = scope.launch {
             while (true) {
                 delay(TRACKING_CHECK_MS)
+                applyMode()
                 reportIfChanged()
             }
         }
