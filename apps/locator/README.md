@@ -353,52 +353,6 @@ Manual checklist on the reference device (Android 14), with fake numbers such as
 3. A change without network is sent as soon as the network returns.
 4. After the `pm grant` above, the next service start sends the agenda; after a reboot it is sent again.
 
-## Anti-theft alerts
-
-The locator alerts the anti-theft events of the device by SMS and phone call to the alert numbers set on the panel.
-It queries `GET {api}/anti-theft-alerts/{device id}` at service start, on the `RELOAD_ANTI_THEFT` command (acked `ok`
-after a `200`, `error` otherwise) and when the network returns after a failed query. The last `200` answer (device
-name, activation in force with its end, alert numbers) is kept in `files/anti-theft-alerts.json`, with the events
-already alerted and the results not yet sent, so the locator alerts without network and never alerts an event twice,
-also after a restart.
-
-Texts (device zone, `HH:MM`), then a second line with the newest fix the device already has:
-
-- `Atalaya: modo antirrobo ACTIVADO en <device>, <hour>`
-- `Atalaya: modo antirrobo RENOVADO en <device> hasta las <hour + 1 h>`
-- `Atalaya: modo antirrobo DESACTIVADO en <device>, <hour>`
-- `Atalaya: modo antirrobo TERMINADO en <device> a las <hour> (1 hora sin renovar)`
-- `Ubicación de las <HH:MM>, ±<m> m: https://www.openstreetmap.org/?mlat=<lat>&mlon=<lon>#map=17/<lat>/<lon>`, or
-  `Sin ubicación` without a fix.
-
-Order: every SMS first, then the calls, both in the order of the list. Each call is hung up after 30 s from the
-start of dialing; the next one starts after it. Alerts never overlap. When a query brings several new events, only
-the latest event is alerted and the others are reported `not_sent_offline`; an activation that started and closed
-while the device had no network sends nothing. The end alert (`TERMINADO`) is sent by the device itself at the end of
-the stored activation, with or without network. Every result is posted to `POST {api}/anti-theft-alerts/{device
-id}/results` as soon as it is known; without network it is kept and posted later. Nothing of the alerts is logged.
-
-Permissions, granted by the agent with root:
-
-```sh
-adb shell su -c pm grant com.jorge.locator android.permission.SEND_SMS
-adb shell su -c pm grant com.jorge.locator android.permission.CALL_PHONE
-adb shell su -c pm grant com.jorge.locator android.permission.ANSWER_PHONE_CALLS
-```
-
-Without `SEND_SMS` every SMS is `failed` with `no_permission`; without `CALL_PHONE` every call is. Without
-`ANSWER_PHONE_CALLS` the calls cannot be hung up: they are `done` and stay up until the other side ends them. The call
-policy does not cut the alert calls, whatever its mode. When the SIM has fixed dialing (`FR-FDN`) on, the alert numbers
-must be in its list, or the SMS and calls fail.
-
-Manual checklist on the reference device, with fake numbers such as `+34600000000`:
-
-1. Activate the anti-theft mode on the panel: each number gets the `ACTIVADO` SMS with the map link, then a call that
-   is hung up at 30 s.
-2. Let the activation end without network: the `TERMINADO` SMS and the calls go out at the end; with network back, the
-   panel shows the results.
-3. Revoke `ANSWER_PHONE_CALLS`: the call is not hung up and the panel still shows it `done`.
-
 ## Commands
 
 From the repository root (no device or emulator needed):

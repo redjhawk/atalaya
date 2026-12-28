@@ -150,7 +150,7 @@ class AlertOfflineTest {
         var down = 0
         d.api.postDefault = {
             down++
-            if (down % 2 == 0) status(500) else MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)
+            if (down % 2 == 0) status(500) else MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
         }
         d.reload()
         d.restart()

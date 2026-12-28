@@ -65,8 +65,7 @@ class LocationService : Service() {
         } else {
             PlatformLocationSource(this)
         }
-        val app = application as LocatorApplication
-        val sender = app.sender
+        val sender = (application as LocatorApplication).sender
         battery = AndroidBatteryMonitor(this)
         core = LocationServiceCore(
             source,
@@ -80,16 +79,11 @@ class LocationService : Service() {
             if (withPlayServices) PlayServicesActivityRecognition(this) else UnavailableActivityRecognition,
             withPlayServices,
             battery,
-            onReport = {
-                app.noteFix(it.fix)
-                sender.enqueue(it)
-            },
-            onPoint = {
-                app.noteFix(it)
-                sender.enqueue(it)
-            },
+            onReport = { sender.enqueue(it) },
+            onPoint = { sender.enqueue(it) },
         )
         // The command connection lives while the always-on service does.
+        val app = application as LocatorApplication
         app.commands.apply {
             executor = CommandExecutor {
                 val request = withContext(Dispatchers.Main) { core.requestFix() }
@@ -97,10 +91,8 @@ class LocationService : Service() {
             }
             kiosk = app.kiosk
             calls = app.callPolicies
-            antiTheft = app.alerts
             start()
         }
-        scope.launch(Dispatchers.IO) { app.alerts.onServiceStarted() }
         scope.launch(Dispatchers.IO) { app.kiosk.onServiceStarted() }
         scope.launch(Dispatchers.IO) {
             app.callScreener.expireReturnWindow()
@@ -126,7 +118,6 @@ class LocationService : Service() {
             executor = null
             kiosk = null
             calls = null
-            antiTheft = null
         }
         contactObserver?.unregister()
         contactObserver = null

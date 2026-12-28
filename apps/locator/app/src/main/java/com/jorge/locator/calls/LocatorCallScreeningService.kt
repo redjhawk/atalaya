@@ -3,10 +3,8 @@ package com.jorge.locator.calls
 import android.telecom.Call
 import android.telecom.CallScreeningService
 import android.telecom.PhoneAccount
+import android.telecom.TelecomManager
 import com.jorge.locator.LocatorApplication
-
-/** The value of `PRESENTATION_ALLOWED` of the platform's call presentation modes. */
-private const val PRESENTATION_ALLOWED = 1
 
 /** Answers Telecom for each call with the verdict of the process-wide [CallScreener]. */
 class LocatorCallScreeningService : CallScreeningService() {
@@ -33,7 +31,7 @@ class LocatorCallScreeningService : CallScreeningService() {
         val handle = details.handle
         if (handle != null && handle.scheme != PhoneAccount.SCHEME_TEL) return CallVerdict.ALLOW
         val hidden = handle == null ||
-            (direction == CallDirection.INCOMING && details.handlePresentation != PRESENTATION_ALLOWED)
+            (direction == CallDirection.INCOMING && details.handlePresentation != TelecomManager.PRESENTATION_ALLOWED)
         val number = if (hidden) null else handle?.schemeSpecificPart
         return (application as LocatorApplication).callScreener.decide(direction, number)
     }
