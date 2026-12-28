@@ -8,5 +8,6 @@
     "server",
     "locator",
     "agent"
-  ]
+  ],
+  "contract": "docs/specifications/locator-anti-theft-tracking/contract.md"
 }
