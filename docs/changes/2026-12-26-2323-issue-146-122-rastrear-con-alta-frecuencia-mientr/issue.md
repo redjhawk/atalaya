@@ -20,3 +20,17 @@ Respeta ADR 0006 y 0005 (el rastreo sigue sin interruptor ni modo oculto).
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-28T07:42:36Z
+
+Respuestas del propietario (2026-12-28):
+
+1. **a)** El server crea un comando de aviso al activar, renovar y desactivar; el locator consulta su estado al recibirlo, al arrancar el servicio y al reconectar. Sin consulta periódica. Con el device conectado, como máximo **60 segundos** entre activar en el panel y el primer punto de alta frecuencia. Corrige la exclusión «comandos al device» de `FR-ANTITHEFT`.
+2. **c)** Alta frecuencia hasta el **5 %** de batería. Por debajo del 5 % y sin cargar, rastreo reducido. Cargando, siempre alta frecuencia.
+3. **a)** El texto de la notificación no cambia: no debe revelar que el modo está activo. Tampoco debe hacerlo de otra forma la notificación.
+4. **a)** Valor nuevo de `tracking`, «Rastreo: antirrobo» en el panel, con prioridad tras `no_permission`; el locator produce una muestra al entrar y al salir. Por debajo del 5 % sin cargar se muestra `reduced`.
+5. **a)** El locator guarda el último estado conocido (`ends_at`) y, tras un reinicio o la muerte del proceso, retoma la alta frecuencia hasta ese fin aunque no haya red. Los puntos se guardan y se envían al recuperarla, y entonces se ajusta a lo que diga el server.
+6. **a)** Sin Google Play services, proveedor `gps` de la plataforma cada 30 s, solo en alta frecuencia. Fuera del modo antirrobo sigue `FR-HIACC-009`.
+
+El locator todavía no puede desactivar el modo desde el móvil; eso llega con #229 y #230.
+
+

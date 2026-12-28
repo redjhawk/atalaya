@@ -42,8 +42,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   decide solo la batería; el rastreo no se pausa. Su contrario es el **rastreo normal**. Evitar *modo ahorro*, *modo
   batería*, *pausa*.
 - **estado del rastreo** (*tracking state*, campo `tracking`): lo que el locator informa en cada muestra sobre su
-  rastreo continuo: `moving`, `still` (con `since`, cuándo pasó a quieto), `reduced` o `no_permission`, con prioridad
-  `no_permission` > `reduced` > `still`/`moving`. El panel lo muestra como «Rastreo: …»; «parado desde» es solo el texto
+  rastreo continuo: `moving`, `still` (con `since`, cuándo pasó a quieto), `reduced`, `no_permission` o `anti_theft`
+  (rastreo de alta frecuencia; «Rastreo: antirrobo»), con prioridad `no_permission` > `anti_theft` > `reduced` >
+  `still`/`moving`. El panel lo muestra como «Rastreo: …»; «parado desde» es solo el texto
   del panel para `still`. Evitar *modo* (eso es rastreo normal o reducido), *estado del device* (eso es el bloque
   entero).
 - **cargando** (*charging*): el device conectado a la corriente (cargador, USB o inalámbrica), esté o no la batería
@@ -212,12 +213,18 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 
 ## Modo antirrobo
 - **modo antirrobo**: estado temporal de un device, activado ante un robo o un peligro, con rastreo
-  de alta frecuencia (un fix cada 30 s) y ráfagas de captura. Dura como máximo 1 hora por activación
+  de alta frecuencia (un punto del rastreo cada 30 s) y ráfagas de captura. Dura como máximo 1 hora por activación
   o renovación. Evitar *modo pánico*, *modo espía*.
 - **rastreo de alta frecuencia** (*high-frequency tracking*): modo del rastreo continuo mientras el locator conoce
-  una activación vigente del modo antirrobo (estado `active` `true` y `ends_at` posterior a su reloj): un punto del
-  rastreo de alta precisión cada 30 s, quieto o en movimiento; termina al saberse inactivo o al llegar `ends_at`. No es
-  la alta precisión en movimiento. Evitar *modo GPS*, *boost*, *modo antirrobo* a secas (eso es el estado del server).
+  una activación vigente del modo antirrobo (estado `active` `true` y `ends_at` posterior a su reloj) y la batería no
+  está por debajo del 5 % sin cargar: un punto del rastreo de alta precisión cada 30 s, quieto o en movimiento;
+  termina al saberse inactivo o al llegar `ends_at`. No cambia la notificación del servicio. No es la alta precisión en
+  movimiento. Evitar *modo GPS*, *boost*, *modo antirrobo* a secas (eso es el estado del server).
+- **estado conocido del modo antirrobo** (*known anti-theft state*): la última respuesta `200` válida de
+  `GET /anti-theft-status/{device}` (`active`, `ends_at`) que el locator guarda de forma persistente y usa también sin
+  red y tras un reinicio. Evitar *caché del modo*, *estado guardado* a secas.
+- **`ANTI_THEFT_CHANGED`**: comando que avisa al device de que su estado del modo antirrobo cambió (al activar, renovar
+  o desactivar; nunca al expirar); no lleva el estado, el device lo consulta. Evitar *push del modo*.
 - **ráfaga**: una captura puntual del modo antirrobo: foto frontal, foto trasera y 30 s de audio. Se
   repite cada intervalo configurado del device (por defecto 5 min).
 - **ID de la ráfaga** (*burst ID*, campo `id`): identificador que el device genera para cada ráfaga; con él la
