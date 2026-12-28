@@ -49,3 +49,14 @@ Respuestas del propietario (2026-12-28):
 Los números de los ejemplos son ficticios. No se guardan números reales en el código ni en los tests.
 
 
+### redjhawk at 2026-12-28T09:34:01Z
+
+Conflicto del PR #236 resuelto: `main` está integrado en la rama. Cambios respecto a la spec original:
+
+- Una activación hecha **desde el device** (#150) también produce su aviso. Caso de prueba nuevo: TC-074.
+- `RELOAD_ANTI_THEFT` (avisos) y `ANTI_THEFT_CHANGED` (#146, rastreo) son comandos independientes; un evento puede crear los dos.
+- La migración pasa a `20261228140000_anti_theft_alerts.sql`, posterior a las de #150 y #146. La parte del server va después de #238.
+
+Continúa desde `split`.
+
+
