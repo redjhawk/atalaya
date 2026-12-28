@@ -185,7 +185,7 @@ class CallsPrivacyTest {
     @Test
     fun `TC-069 the window store writes only one instant`() {
         val store = callsSources.resolve("ReturnWindowStore.kt").readText()
-        val writes = Regex("writeAtomically\\(([^)]*)\\)").findAll(store).map { it.groupValues[1].trim() }.toList()
+        val writes = Regex("writeAtomically\\((.*)\\)\\s*$", RegexOption.MULTILINE).findAll(store).map { it.groupValues[1].trim() }.toList()
 
         assertEquals(listOf("file, endMs.toString()"), writes)
     }
