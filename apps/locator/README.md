@@ -286,10 +286,13 @@ while the restriction is active. A number that cannot be normalized, and a hidde
 restricted modes. A blocked outgoing call is cut before it is
 placed; a blocked incoming call is rejected silently, with no ring and no notification from the locator.
 
-Emergency numbers (as the SIM and country define them) are always placed, in every mode. For 5 minutes after an
-emergency call, incoming calls ring, hidden ones too. Limitation: Android does not hand emergency calls to a
-screening app and the locator does not read the phone state, so the 5 minutes count from the dial the locator sees,
-when it sees one; Android's own emergency callback handling comes first.
+Emergency numbers (as the SIM and country define them) are always placed, in every mode. After an emergency
+call is dialed, incoming calls ring for 2 hours counted from the dial, hidden ones too; another emergency dial inside
+the window starts the 2 hours again from that dial. Limitation: Android does not hand emergency calls to a screening
+app and the locator does not read the phone state, so an emergency call longer than 2 hours leaves no window at
+hang-up; Android's own emergency callback handling comes first. The window survives a restart of the locator or the
+device: only its end time is stored (no number, direction or other data), in `emergency-window.txt` in private
+storage; it is never sent and is deleted once the window ends.
 
 The saved policy (`call-policy.json` in private storage) decides every call, without network. The locator requests
 the policy at service start and on the `UPDATE_CALL_POLICY` command; a failed request keeps the saved policy. Without
@@ -310,7 +313,7 @@ Manual checklist on the reference device (Android 14), with fake test numbers su
 2. Incoming calls from numbers outside the list do not ring, vibrate or show a call screen; listed ones ring.
 3. In `ALL_CONTACTS`, a contact with two numbers is allowed on both.
 4. Dial the test emergency number of the network (or the operator's test line): it is placed in every mode; an
-   incoming call within 5 minutes rings.
+   incoming not allowed call rings during the 2 hours after dialing.
 5. The policy still decides after rebooting without network.
 6. In `EXPLICIT_LIST`, place an outgoing call to a contact that is not in `EXPLICIT_LIST`: note whether it is cut
    (Android may not screen calls to contacts; report the result to the owner).

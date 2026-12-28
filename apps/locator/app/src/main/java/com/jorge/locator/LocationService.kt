@@ -94,7 +94,10 @@ class LocationService : Service() {
             start()
         }
         scope.launch(Dispatchers.IO) { app.kiosk.onServiceStarted() }
-        scope.launch(Dispatchers.IO) { app.callPolicies.onServiceStarted() }
+        scope.launch(Dispatchers.IO) {
+            app.callScreener.expireReturnWindow()
+            app.callPolicies.onServiceStarted()
+        }
         app.contactSync.serviceStarted()
         contactObserver = ContactObserver(this) { app.contactSync.agendaChanged() }.also { it.register() }
     }
