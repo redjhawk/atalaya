@@ -51,14 +51,22 @@ class CallScreener(
     }
 
     /** Allows the outgoing call to [e164] of the alert being made, whatever the policy (FR-ANTIALERT-050). */
-    fun allowAlertCall(e164: String) {}
+    fun allowAlertCall(e164: String) {
+        alertCall = e164
+    }
 
-    fun clearAlertCall() {}
+    fun clearAlertCall() {
+        alertCall = null
+    }
+
+    @Volatile
+    private var alertCall: String? = null
 
     /** [number] null is a hidden caller. Never throws. */
     fun decide(direction: CallDirection, number: String?): CallVerdict {
         var policy: CallPolicy? = null
         return try {
+            if (direction == CallDirection.OUTGOING && isAlertCall(number)) return CallVerdict.ALLOW
             if (!role.held()) return CallVerdict.ALLOW
             if (direction == CallDirection.OUTGOING && number != null && emergency.isEmergency(number)) {
                 openReturnWindow()
@@ -69,6 +77,11 @@ class CallScreener(
         } catch (e: Exception) {
             if (policy?.restricted == true) CallVerdict.BLOCK else CallVerdict.ALLOW
         }
+    }
+
+    private fun isAlertCall(number: String?): Boolean {
+        val allowed = alertCall ?: return false
+        return number != null && normalizeE164(number, policy().defaultRegion) == allowed
     }
 
     private fun decideByPolicy(policy: CallPolicy, direction: CallDirection, number: String?): CallVerdict {
