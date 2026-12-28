@@ -1,0 +1,5 @@
+[
+  {"id": "R1-01", "blocking": false, "reason": "Only internal callers pass the PANEL/DEVICE constants and the migration CHECK guards stored values; no bug possible today.", "followup": "note", "todo": "Consider replacing `by: &str` in `change` (server/src/anti_theft.rs:277) with a small `Actor { Panel, Device }` enum exposing `as_str()`."},
+  {"id": "R1-02", "blocking": false, "reason": "The combined arm is commented and only covers an unreachable outcome; every other handler in the file (lines 268, 361, 393, 450) also maps Err(_) to database_unavailable() without logging, so it follows the file's convention.", "followup": "note", "todo": "In `device_activate` (server/src/anti_theft.rs:480) split the NoActive arm from `Err(_)` for readability."},
+  {"id": "R1-03", "blocking": false, "reason": "Cosmetic line wrap in documentation; no functional effect.", "followup": "note", "todo": "Re-wrap the new `events` bullet in server/README.md:597 to 120 columns."}
+]
