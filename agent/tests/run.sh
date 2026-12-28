@@ -1683,6 +1683,57 @@ check "TC-023 the README says the suite runs under busybox sh, also with standal
     "$(grep -q 'busybox sh agent/tests/run.sh' "$here/../README.md" && grep -qi 'standalone' "$here/../README.md" \
         && echo yes || echo no)"
 
+# ---- anti-theft high-frequency tracking (#240, part of #146): the agent stays unaffected ----
+# TC-001 to TC-073 belong to the server and app parts of #146 (their own test suites); the agent
+# cases start at TC-074.
+
+BOOT_START="am start-foreground-service -n com.jorge.locator/.LocationService -a com.jorge.locator.action.BOOT"
+
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+out=$(check_once "")
+check "TC-074 a stopped locator gets exactly the BOOT start, with no extra" "$BOOT_START" "$(grep '^am' "$WORK/calls")"
+check "TC-074 the start carries no anti-theft or high-frequency extra" "0" \
+    "$(grep '^am' "$WORK/calls" | grep -ciE -- '--es|--ez|anti_theft|high_frequency' || true)"
+touch "$WORK/running"
+: > "$WORK/calls"
+check_once "$out" > /dev/null
+check_once "$out" > /dev/null
+check "TC-074 same APK and running: repeated cycles make no am call" "0" "$(calls am)"
+teardown
+
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+fake_permissions "$ALL" ""
+check_once "" > /dev/null
+check "TC-075 the first cycle grants exactly the five permissions" \
+    "android.permission.ACCESS_BACKGROUND_LOCATION android.permission.ACCESS_COARSE_LOCATION android.permission.ACCESS_FINE_LOCATION android.permission.ACTIVITY_RECOGNITION android.permission.POST_NOTIFICATIONS" \
+    "$(grep '^pm grant ' "$WORK/calls" | sed 's/^pm grant com\.jorge\.locator //' | sort | tr '\n' ' ' | sed 's/ $//')"
+teardown
+
+module_files=$(find "$module" -type f \( -name '*.sh' -o -name '*.prop' \))
+# shellcheck disable=SC2086 # the file list is split on purpose
+check "TC-076 the module has no knowledge of the anti-theft mode" "" \
+    "$(grep -iE 'anti-theft|anti_theft|ANTI_THEFT_CHANGED|high_frequency' $module_files || true)"
+
+check "TC-077 the module passes the network and capture checks" "passes passes" \
+    "$(verdict "$(network_hits "$module")") $(verdict "$(capture_hits "$module")")"
+# shellcheck disable=SC2086 # the file list is split on purpose
+check "TC-077 the module names no contract path" "" \
+    "$(grep -E '/anti-theft-status|/commands|/telemetry' $module_files || true)"
+copy_module
+plant service.sh 'curl https://x'
+check "TC-077 a planted curl https://x still fails the network check" "fails" "$(verdict "$(network_hits "$copy")")"
+drop_copy
+
+readme="$here/../README.md"
+for phrase in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS \
+    ACTIVITY_RECOGNITION "$BOOT_START" "never talks to the server" "never captures"; do
+    check "TC-078 agent/README.md still states: $phrase" "yes" "$(yes_no grep -qF -- "$phrase" "$readme")"
+done
+
+# TC-079: the whole suite passes under sh and busybox sh, and shellcheck is clean (gate commands).
+
 # TC-001, TC-002: this suite under `sh` and under `busybox sh` ends with "<N> tests, 0 failures" and exit 0; the
 # count does not depend on the shell. TC-022 (no change under agent/module/ or agent/build.sh) and TC-024
 # (`shellcheck -x -s sh agent/tests/run.sh` is clean) are gate commands of the pipeline.
