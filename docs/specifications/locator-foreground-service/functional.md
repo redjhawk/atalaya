@@ -131,9 +131,14 @@ arranca el servicio y se pide un fix one-shot sin el server. El manifiesto decla
   > (FR-TRACKING-019).
   > **Cambio (2026-12-23, #128):** la lista incluye además `SCHEDULE_EXACT_ALARM` y `SYSTEM_ALERT_WINDOW`, que usa el
   > kiosko de reloj (FR-KIOSK-026).
+  > **Cambio (2026-12-28, #151):** la lista incluye además `SEND_SMS`, `CALL_PHONE` y `ANSWER_PHONE_CALLS`, que usan
+  > los avisos del modo antirrobo (FR-ANTIALERT-053).
 - **FR-FGSERVICE-008**: En particular, el manifiesto final no declara `CAMERA`, `RECORD_AUDIO`, `SEND_SMS`,
   `RECEIVE_SMS`, `READ_SMS`, `CALL_PHONE`, `READ_PHONE_STATE`, `READ_CALL_LOG` ni ningún otro permiso de cámara,
   micrófono, SMS o llamadas, y ningún servicio declara los tipos de primer plano `camera`, `microphone` ni `phoneCall`.
+  > **Cambio (2026-12-28, #151):** salen de la lista prohibida `SEND_SMS`, `CALL_PHONE` y `ANSWER_PHONE_CALLS`
+  > (FR-ANTIALERT-053). Siguen prohibidos los demás, en particular `RECEIVE_SMS`, `READ_SMS`, `READ_PHONE_STATE`,
+  > `READ_CALL_LOG` y el tipo `phoneCall`.
 - **FR-FGSERVICE-009**: Un test que corre con `apps/locator/gradlew -p apps/locator --offline assembleDebug lintDebug
   testDebugUnitTest`, sin device ni emulador, falla si el manifiesto de la app declara un permiso fuera de la lista de
   FR-FGSERVICE-007 o alguno de los de FR-FGSERVICE-008.

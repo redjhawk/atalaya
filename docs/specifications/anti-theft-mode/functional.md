@@ -40,6 +40,8 @@ activación vigente y hasta cuándo.
 - Avisos por SMS o llamada a los números de aviso, y la configuración de esos números.
 - Comandos al device: **corregida por #146** (decisión del propietario del 2026-12-28). Activar, renovar y desactivar
   crean el comando de aviso `ANTI_THEFT_CHANGED` (FR-ANTITHEFT-044 a FR-ANTITHEFT-051); expirar no crea ningún comando.
+  > **Cambio (2026-12-28, #151):** cada evento, también la expiración, crea además un `RELOAD_ANTI_THEFT` para los avisos
+  > (FR-ANTIALERT-022); el objeto activación sigue con sus seis campos.
 - Renovar desde el móvil: el device solo activa (#150).
 - Desactivar desde el móvil: llega con #140, con la credencial de Android. Hasta entonces solo el panel desactiva, y
   el device API no tiene ninguna ruta de desactivar.

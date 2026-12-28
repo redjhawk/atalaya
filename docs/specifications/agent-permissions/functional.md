@@ -35,3 +35,7 @@ reconocimiento de actividad, que el rastreo continuo usa para saber si el móvil
 - **FR-AGENTPERM-004**: Si no puede leer qué permisos declara el locator, el agente concede los cinco.
 - **FR-AGENTPERM-005**: El contrato del agente en `agent/README.md` lista los cinco permisos y la regla de
   FR-AGENTPERM-003.
+
+> **Cambio (2026-12-28, #151):** la lista de FR-AGENTPERM-001 incluye además `SEND_SMS`, `CALL_PHONE` y
+> `ANSWER_PHONE_CALLS` (avisos del modo antirrobo, FR-ANTIALERT-054); FR-AGENTPERM-004 y FR-AGENTPERM-005 cuentan
+> los ocho. FR-AGENTPERM-003 no cambia: con un locator anterior a #151, que no los declara, no se conceden.
