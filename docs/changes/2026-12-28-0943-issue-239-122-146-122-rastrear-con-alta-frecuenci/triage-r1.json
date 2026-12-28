@@ -1,0 +1,30 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Verified: the PR diff edits docs/specifications/locator-anti-theft-tracking/technical.md (TS-ATTRACK-005 and the CommandChannel section), outside the code stage's editable paths (apps/locator/app/src/**, apps/locator/README.md). The edit rewrites the spec to match the code, including a new rule: pending commands now run one after another (carryOutAndAck in onOpen) where before they ran in parallel (execute). The code stage must revert the technical.md edit. If the code really needs the new order and sequential pending commands, that change goes back to the technical-specification stage or to a human.",
+    "followup": "none"
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "Style only: three adjacent Booleans in TrackingStatus can be swapped by mistake, but the tests check the status output. No bug today.",
+    "followup": "note",
+    "todo": "**Problem:** `TrackingStatus` (apps/locator/app/src/main/java/com/jorge/locator/tracking/TrackingStatus.kt:6) takes three adjacent Boolean parameters (`location`, `highFrequency`, `reduced`), which are easy to swap at a call site.\n\n**Suggested work:** use named arguments in `LocationServiceCore.trackingState()`."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "Readability only: the `initial` flag on applyMode follows TS-ATTRACK-008, which specifies `applyMode(initial = true)`.",
+    "followup": "note",
+    "todo": "**Problem:** `applyMode(initial: Boolean = false)` in apps/locator/app/src/main/java/com/jorge/locator/foreground/LocationServiceCore.kt:215 is a flag argument.\n\n**Suggested work:** have `watchAntiTheft()` set `highFrequency` and call `tracker.setHighFrequency` directly, then drop the flag (and update TS-ATTRACK-008)."
+  },
+  {
+    "id": "R1-04",
+    "blocking": false,
+    "reason": "Nit: the endsAt null check is done twice. The code is correct, just redundant.",
+    "followup": "note",
+    "todo": "**Problem:** `known.isActiveAt(now) || endsAt == null` in apps/locator/app/src/main/java/com/jorge/locator/foreground/LocationServiceCore.kt:230 checks endsAt twice.\n\n**Suggested work:** read `val endsAt = known.endsAt ?: return` first, so there is a single null check."
+  }
+]
