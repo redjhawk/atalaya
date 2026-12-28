@@ -97,6 +97,9 @@ class Tracker(
         }
     }
 
+    /** Enters or leaves high-frequency tracking (anti-theft). Not implemented yet. */
+    fun setHighFrequency(on: Boolean) = Unit
+
     fun stop() {
         recognitionCheck?.cancel()
         recognitionCheck = null
@@ -232,5 +235,6 @@ class Tracker(
         const val REDUCED_INTERVAL_MS = 900_000L
         const val REDUCED_NO_MOVEMENT_MS = 1_800_000L
         const val RECOGNITION_CHECK_MS = 300_000L
+        const val HIGH_FREQUENCY_INTERVAL_MS = 30_000L
     }
 }

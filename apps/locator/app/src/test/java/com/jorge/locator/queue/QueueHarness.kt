@@ -116,6 +116,10 @@ fun confirm(fixIds: List<String>, sampleIds: List<String>): MockResponse {
 
 fun status(code: Int, body: String = ""): Answer = { MockResponse().setResponseCode(code).setBody(body) }
 
+/** A `200` status answer with [json] as body, as the contract's section 1 sends it. */
+fun statusBody(json: String): MockResponse =
+    MockResponse().setResponseCode(200).setHeader("Content-Type", "application/json").setBody(json)
+
 /** Reads the whole request, then closes without answering. */
 val cut: Answer = { MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST) }
 
@@ -131,7 +135,23 @@ class ScriptedServer(private val clock: Clock) : Dispatcher() {
         script += answers
     }
 
+    /** Every `GET /anti-theft-status/{device}` received (#146): kept apart from [requests]. */
+    val statusRequests = CopyOnWriteArrayList<RecordedRequest>()
+    private val statusScript = ConcurrentLinkedQueue<MockResponse>()
+
+    /** The answer to a status query when [answerStatus] has none queued: inactive by default. */
+    @Volatile
+    var statusOtherwise: () -> MockResponse = { statusBody("""{"active": false, "ends_at": null}""") }
+
+    fun answerStatus(vararg answers: MockResponse) {
+        statusScript += answers
+    }
+
     override fun dispatch(request: RecordedRequest): MockResponse {
+        if (request.path.orEmpty().startsWith("/anti-theft-status/")) {
+            statusRequests += request
+            return statusScript.poll() ?: statusOtherwise()
+        }
         val text = request.body.readUtf8()
         val body = runCatching { json(text).jsonObject }.getOrElse { JsonObject(emptyMap()) }
         val recorded = Recorded(request.path.orEmpty(), body, clock.nowMs())

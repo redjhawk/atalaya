@@ -3,6 +3,8 @@ package com.jorge.locator.foreground
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
+import com.jorge.locator.antitheft.AntiTheftSource
+import com.jorge.locator.antitheft.NoAntiTheft
 import com.jorge.locator.location.Battery
 import com.jorge.locator.location.Clock
 import com.jorge.locator.location.DeviceState
@@ -44,6 +46,7 @@ class LocationServiceCore(
     recognition: ActivityRecognition,
     playServices: Boolean,
     private val battery: BatteryMonitor,
+    private val antiTheft: AntiTheftSource = NoAntiTheft,
     private val onReport: (Report) -> Unit = {},
     onPoint: (Fix) -> Unit = {},
 ) {

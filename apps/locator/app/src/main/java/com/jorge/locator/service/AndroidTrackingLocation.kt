@@ -80,6 +80,12 @@ class AndroidTrackingLocation(private val context: Context, private val playServ
 
 private val FUSED_KINDS = setOf(RequestKind.BALANCED, RequestKind.HIGH)
 
+/** The platform provider of a request that does not go to the fused client. Not implemented yet. */
+internal fun platformProviderOf(kind: RequestKind): String = LocationManager.NETWORK_PROVIDER
+
+/** The platform quality of a request that does not go to the fused client. Not implemented yet. */
+internal fun platformQualityOf(kind: RequestKind): Int = PlatformRequest.QUALITY_BALANCED_POWER_ACCURACY
+
 /** The fused request for an [ActiveRequest]: high accuracy for `HIGH`, balanced power otherwise. */
 internal fun ActiveRequest.toFusedRequest(): FusedRequest =
     FusedRequest.Builder(

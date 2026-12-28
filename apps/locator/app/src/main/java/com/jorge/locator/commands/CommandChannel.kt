@@ -41,6 +41,11 @@ interface CallPolicyCommandHandler {
     suspend fun updatePolicy(): Boolean
 }
 
+/** Runs `ANTI_THEFT_CHANGED`: asks the server for the anti-theft state; `true` when a valid answer was applied. */
+interface AntiTheftCommandHandler {
+    suspend fun statusChanged(): Boolean
+}
+
 fun interface Cancellable {
     fun cancel()
 }
@@ -91,6 +96,9 @@ class CommandChannel(
 
     @Volatile
     var calls: CallPolicyCommandHandler? = null
+
+    @Volatile
+    var antiTheft: AntiTheftCommandHandler? = null
 
     private var running = false
     private var socket: WebSocket? = null
@@ -254,6 +262,7 @@ class CommandChannel(
         const val UNLOCK = "UNLOCK"
         const val RELOAD_LOCK_SCHEDULES = "RELOAD_LOCK_SCHEDULES"
         const val UPDATE_CALL_POLICY = "UPDATE_CALL_POLICY"
+        const val ANTI_THEFT_CHANGED = "ANTI_THEFT_CHANGED"
         const val OK = "ok"
         const val ERROR = "error"
         private const val NORMAL_CLOSURE = 1000
