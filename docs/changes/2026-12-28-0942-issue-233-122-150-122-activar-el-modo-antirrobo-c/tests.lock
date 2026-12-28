@@ -1,0 +1,7 @@
+a8b03f00b434772dfcc95c92ebac75b18ce10bcc4601c689b8ffd1bea1de47bb  apps/locator/app/src/test/java/com/jorge/locator/antitheft/AntiTheftActivateTest.kt
+9174948154f5149307d698c626abd3d0ae0da1a55911b51c8da56b1e4911ff44  apps/locator/app/src/test/java/com/jorge/locator/antitheft/AntiTheftContractTest.kt
+7a3bf6435ef6ba9118dd78d01fae79b638ea728a5c73845c3b7e560bb79f1a5d  apps/locator/app/src/test/java/com/jorge/locator/antitheft/AntiTheftDocsTest.kt
+a89e6614f75414b8489a280792c3e302398a165b1515fdc823f895ed2c0aec92  apps/locator/app/src/test/java/com/jorge/locator/antitheft/AntiTheftHarness.kt
+68eabaa0e2194898d1ab6ae9588c3f0a65e945ca316dd0d409c88341af2823f1  apps/locator/app/src/test/java/com/jorge/locator/antitheft/AntiTheftPresentationTest.kt
+48b69240cdbdc6fab5101fcff98ec34ef412b2d49efe452938df9838b8450582  apps/locator/app/src/test/java/com/jorge/locator/antitheft/AntiTheftQueryTest.kt
+3614d5016ebb4ccefc7650c4bd4d30858a8ef3b5a180cb1c44752a4421ded01a  apps/locator/app/src/test/java/com/jorge/locator/antitheft/AntiTheftWireTest.kt
