@@ -37,6 +37,8 @@ activación vigente y hasta cuándo.
 - Avisos por SMS o llamada a los números de aviso, y la configuración de esos números.
 - Comandos al device: activar, renovar, desactivar o expirar no crea ningún comando ni envía nada por la conexión de
   comandos.
+  > **Cambio (2026-12-28, #151):** cada evento crea ahora un `RELOAD_ANTI_THEFT` (FR-ANTIALERT-022); el objeto
+  > activación sigue con sus seis campos.
 - Activación desde el móvil.
 - Página del panel: este cambio solo da las rutas.
 - Permisos por cuenta e identidad de la persona del panel (#119).

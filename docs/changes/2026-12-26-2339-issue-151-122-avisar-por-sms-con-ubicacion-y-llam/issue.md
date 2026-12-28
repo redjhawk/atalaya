@@ -20,3 +20,32 @@ Supuesto: SMS y llamada salen del device (como la cascada del SOS), no del serve
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-28T07:55:35Z
+
+Respuestas del propietario (2026-12-28):
+
+1. **Página: a)** Página nueva «Modo antirrobo» del device, enlazada desde el listado y el mapa: activar, renovar y desactivar, si está activo y hasta cuándo, los números de aviso y el resultado de los avisos. El historial completo llega en #153.
+2. **Quién envía: a)** El locator. Declara `SEND_SMS` y `CALL_PHONE`; se corrigen `FR-FGSERVICE-008` y los permisos que concede el agente (`FR-AGENTPERM`). Sin permisos para leer SMS ni el registro de llamadas.
+3. **Llamadas: b)** Primero el SMS a todos los números; después se llama a todos, uno tras otro, en el orden de la lista, contesten o no.
+4. **Duración:** cada llamada se cuelga a los **30 s desde que empieza a marcar**. Cada llamada queda registrada con su hora y su número.
+5. **SMS y ubicación:** la última ubicación que ya tenga el device, sin pedir una nueva. Textos:
+   - `Atalaya: modo antirrobo ACTIVADO en <device>, 10:05`
+   - `Atalaya: modo antirrobo RENOVADO en <device> hasta las 11:20`
+   - `Atalaya: modo antirrobo DESACTIVADO en <device>, 10:40`
+   - `Atalaya: modo antirrobo TERMINADO en <device> a las 11:05 (1 hora sin renovar)`
+   - A todos se les añade `Ubicación de las 10:04, ±12 m: <enlace a OpenStreetMap>`, o `Sin ubicación`.
+6. **Device sin datos:** al recuperar los datos avisa solo del estado actual (un SMS y una ronda de llamadas por el último cambio). Si el modo se activó y se cerró mientras tanto, no manda nada. Los avisos que no salieron quedan en el historial como «no enviado: móvil sin datos». Lo que el device sabe por sí mismo, como la llegada del fin, lo avisa en el momento aunque no tenga datos.
+7. **Panel: a)** Resultado de cada aviso por evento y por número: SMS enviado, pendiente o fallido con su motivo; llamada hecha o fallida. «Enviado» es que la red aceptó el SMS; «hecha», que el device llamó. Además, un aviso fijo mientras no haya números configurados.
+8. **Lista de números:**
+   - Máximo 5 por device, cada uno con un nombre obligatorio. El orden se puede cambiar y es el de las llamadas.
+   - Se admiten números **españoles y franceses**, y se guardan en E.164.
+   - Sin prefijo, 9 cifras es español: `600 000 000` → `+34600000000`.
+   - Sin prefijo, 10 cifras que empiezan por `0` es francés y se quita ese 0: `06 00 00 00 00` → `+33600000000`, `07 00 00 00 00` → `+33700000000`.
+   - Con prefijo (`+34`, `0034`, `+33`, `0033`) se respeta el país indicado.
+   - Un número no válido, o de otro país, se rechaza con un mensaje y no cambia la lista.
+   - Los repetidos se rechazan aunque estén escritos de otra forma.
+   - La lista se guarda también en el device, para avisar sin datos.
+
+Los números de los ejemplos son ficticios. No se guardan números reales en el código ni en los tests.
+
+

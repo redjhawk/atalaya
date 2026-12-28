@@ -172,6 +172,9 @@ registro de llamadas ni de intentos.
   `READ_PHONE_STATE`, `READ_CALL_LOG`, `ANSWER_PHONE_CALLS`, `PROCESS_OUTGOING_CALLS`…). El operador concede con root
   al desplegar `READ_CONTACTS` y el rol o roles de Android que filtran llamadas (comandos en
   `apps/locator/README.md`).
+  > **Cambio (2026-12-28, #151):** los avisos del modo antirrobo añaden `SEND_SMS`, `CALL_PHONE` y
+  > `ANSWER_PHONE_CALLS` (FR-ANTIALERT-053), y la política de llamadas no corta las llamadas de un aviso
+  > (FR-ANTIALERT-050). El filtrado de llamadas sigue sin usar esos permisos.
 
 ## Documentación
 

@@ -236,11 +236,28 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   (`EXPIRED`). Evitar *caducidad*, *timeout*, *desactivación automática* en el código.
 - **evento del modo** (*anti-theft event*): paso registrado de una activación (`ACTIVATED`, `RENEWED`, `DEACTIVATED`,
   `EXPIRED`) con quién (`panel` o `server`) y cuándo. Evitar *log*, *auditoría*.
-- **números de aviso**: teléfonos configurados por device en el panel que reciben un SMS con la
-  ubicación y una llamada en cada activación, renovación y desactivación del modo antirrobo.
-- **aviso del modo antirrobo** (*anti-theft alert*): el SMS con la última ubicación y la llamada a los números de
-  aviso que produce cada evento del modo (también `EXPIRED`); no se puede suprimir. No es la notificación del servicio.
-  Evitar *alerta*, *notificación*.
+- **números de aviso** (*alert numbers*): hasta 5 teléfonos españoles o franceses por device, cada uno con nombre,
+  guardados en E.164 y en orden, que la persona del panel configura en la página del modo antirrobo; reciben un SMS con
+  la ubicación y una llamada en cada evento del modo. El locator guarda una copia para avisar sin datos. Evitar
+  *contactos de emergencia*, *destinatarios* (eso es de un evento).
+- **aviso del modo antirrobo** (*anti-theft alert*): el SMS con la última ubicación a todos los números de aviso y,
+  después, la ronda de llamadas, que el locator hace por cada evento del modo (también `EXPIRED`); no se puede
+  suprimir (ADR 0008). No es la notificación del servicio. Evitar *alerta*, *notificación*.
+- **destinatarios** (de un evento del modo, *recipients*): los números de aviso guardados en el server cuando registra
+  el evento; un evento con la lista vacía no tiene destinatarios. Evitar *números de aviso* para esto.
+- **ronda de llamadas** (*call round*): las llamadas de un aviso del modo antirrobo, una por número en el orden de la
+  lista, contesten o no, cada una colgada a los 30 s desde que empieza a marcar. No es la cascada del SOS.
+- **resultado del aviso** (*alert result*): por destinatario, el estado del SMS (`pending`, `sent` = la red lo aceptó,
+  `failed` con motivo, `not_sent_offline`) y de la llamada (`pending`, `done` = el device llamó, `failed`,
+  `not_sent_offline`). Evitar *entregado*, *contestada*.
+- **sin datos** (del device, *offline*): el locator no puede hablar con el server; al volver avisa solo el evento más
+  reciente que se perdió y marca los demás «no enviado: móvil sin datos». Evitar *desconectado* (eso es la conexión de
+  comandos).
+- **página del modo antirrobo**: página del panel de un device (`/anti-theft-mode/{device}`) con activar, renovar y
+  desactivar, el estado y el fin, los números de aviso y el resultado de los avisos de la activación más reciente.
+  Evitar *panel antirrobo*, *ajustes de aviso*.
+- **`RELOAD_ANTI_THEFT`**: comando que avisa al device de que cambiaron su modo antirrobo, sus números de aviso o sus
+  avisos pendientes; no lleva datos, el device consulta. Evitar *push de avisos*.
 - **historial del modo**: registro en el panel de cada activación (quién, cuándo, cuánto duró y qué
   se capturó), del que se seleccionan capturas para descargarlas en un fichero (p. ej. para una denuncia).
 
