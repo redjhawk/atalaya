@@ -1,7 +1,12 @@
 {
   "issue": 146,
-  "stage": "techspec",
+  "stage": "split",
   "round": 0,
   "series_start": 0,
-  "pr": ""
+  "pr": "",
+  "components": [
+    "server",
+    "locator",
+    "agent"
+  ]
 }
