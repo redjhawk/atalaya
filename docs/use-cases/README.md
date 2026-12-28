@@ -344,8 +344,21 @@ Ciclo del modo antirrobo (`docs/specifications/anti-theft-mode/functional.md`, `
 - [UC-ANTITHEFT-006](anti-theft-mode/UC-ANTITHEFT-006-consultar-el-estado-del-modo-antirrobo-desde-el-device.md): el device consulta su estado por el device API.
 - [UC-ANTITHEFT-007](anti-theft-mode/UC-ANTITHEFT-007-suprimir-un-device-con-activaciones.md): la supresión de un device borra sus activaciones y eventos.
 
-FR-ANTITHEFT-030 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso
-de uso.
+Desde #150 (activar desde el device):
+
+- [UC-ANTITHEFT-008](anti-theft-mode/UC-ANTITHEFT-008-activar-el-modo-antirrobo-desde-el-device.md): el device activa el modo por el device API, registrado con `by` `device`.
+- [UC-ANTITHEFT-009](anti-theft-mode/UC-ANTITHEFT-009-el-device-no-desactiva-ni-renueva.md): el device no desactiva ni renueva (`404`); desactivar desde el móvil llega con #140.
+
+FR-ANTITHEFT-030 y FR-ANTITHEFT-042 (documentación en `server/README.md`) no tienen comportamiento visible y no
+pertenecen a ningún caso de uso.
+
+## locator-anti-theft-button
+
+Botón del modo antirrobo en la pantalla del locator (`docs/specifications/locator-anti-theft-button/functional.md`, `FR-LOCANTITHEFT`, #150, parte de #122). Cambio sensible (adyacente al SOS): requiere revisión humana.
+
+- [UC-LOCANTITHEFT-001](locator-anti-theft-button/UC-LOCANTITHEFT-001-ver-el-estado-del-modo-antirrobo.md): ver el estado del modo antirrobo; activo sin botón, inactivo, consulta fallida.
+- [UC-LOCANTITHEFT-002](locator-anti-theft-button/UC-LOCANTITHEFT-002-activar-el-modo-antirrobo-con-un-toque.md): activar con un toque, sin confirmación; fallo sin nada pendiente.
+- [UC-LOCANTITHEFT-003](locator-anti-theft-button/UC-LOCANTITHEFT-003-verificar-el-boton-del-modo-antirrobo.md): verificar con tests de JVM y la lista manual.
 
 ## retention
 
