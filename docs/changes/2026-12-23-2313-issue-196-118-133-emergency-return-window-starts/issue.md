@@ -10,3 +10,16 @@ Part of #133. From review finding R1-01 on #195 (`docs/changes/2026-12-23-1606-i
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-25T23:37:31Z
+
+Pongo `factory-hold` mientras el propietario contesta las preguntas, para que la cola siga con otras peticiones. Al contestar, quitad la etiqueta.
+
+### redjhawk at 2026-12-28T08:03:47Z
+
+Respuestas del propietario (2026-12-28):
+
+1. **a)** Ventana de **2 horas contadas desde que se marca** la llamada de emergencia, sin permisos nuevos. Sustituye a los 5 minutos desde el final en `FR-CALLSCREEN-011`. Durante la ventana no se rechaza ninguna entrante, tampoco con número oculto. Otra llamada de emergencia dentro de la ventana la reinicia desde ese momento. Se acepta que una llamada de más de 2 horas no deje ventana al colgar.
+2. **b)** La ventana se conserva tras reiniciar el locator o el device. Se guarda **solo la hora a la que termina**: ni número, ni sentido, ni ningún otro dato. No se envía a ningún destino y se borra al terminar la ventana. Es la única excepción a `FR-CALLSCREEN-018`.
+3. No aplica: solo valía para 1(b) y 1(c).
+
+
