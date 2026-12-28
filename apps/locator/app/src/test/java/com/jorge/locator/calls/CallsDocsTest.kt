@@ -23,6 +23,9 @@ class CallsDocsTest {
         }
     }
 
+    /** [section] with every run of whitespace as one space, so wrapped sentences match. */
+    private val flat: String = section.replace(Regex("\\s+"), " ")
+
     @Test
     fun `TC-050 the README call policy section covers modes, normalization, hidden, emergency, sync and privacy`() {
         val required = listOf(
@@ -35,7 +38,6 @@ class CallsDocsTest {
             "`fr`",
             "hidden",
             "emergency",
-            "5 minutes",
             "saved policy",
             "service start",
             "`update_call_policy`",
@@ -62,5 +64,40 @@ class CallsDocsTest {
         )
 
         assertEquals(emptyList<String>(), required.filterNot { it in section })
+    }
+
+    @Test
+    fun `TC-068 the README states the 2-hour window counted from the dial`() {
+        assertEquals(true, "for 2 hours counted from the dial" in flat)
+    }
+
+    @Test
+    fun `TC-068 the README states that a call longer than 2 hours leaves no window at hang-up`() {
+        assertEquals(true, "an emergency call longer than 2 hours leaves no window at hang-up" in flat)
+    }
+
+    @Test
+    fun `TC-068 the README states that the window survives a restart`() {
+        assertEquals(true, "the window survives a restart" in flat)
+    }
+
+    @Test
+    fun `TC-068 the README states that only the end time is stored`() {
+        assertEquals(true, "only its end time is stored (no number, direction or other data)" in flat)
+    }
+
+    @Test
+    fun `TC-068 the README no longer mentions a 5-minute window`() {
+        assertEquals(emptyList<String>(), listOf("5 minutes", "5-minute", "five minutes").filter { it in flat })
+    }
+
+    @Test
+    fun `TC-068 the emergency checklist item says an incoming not allowed call rings during the 2 hours after dialing`() {
+        val item = flat.substringAfter(" 4. dial ", "").substringBefore(" 5. ")
+
+        assertEquals(
+            true,
+            "test emergency number" in item && "an incoming not allowed call rings during the 2 hours after dialing" in item,
+        )
     }
 }

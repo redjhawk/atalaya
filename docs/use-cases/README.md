@@ -193,6 +193,7 @@ Aplicación de la política de llamadas en el locator (`docs/specifications/loca
 - [UC-CALLSCREEN-009](locator-call-screening/UC-CALLSCREEN-009-conceder-el-rol-y-el-permiso-al-desplegar.md): conceder el rol y `READ_CONTACTS` al desplegar.
 - [UC-CALLSCREEN-010](locator-call-screening/UC-CALLSCREEN-010-verificar-la-aplicacion-de-la-politica.md): verificar con tests de JVM y la lista manual.
 - [UC-CALLSCREEN-011](locator-call-screening/UC-CALLSCREEN-011-normalizar-numeros-de-cualquier-region.md): normalizar los números de cualquier región, con longitudes variables (#197).
+- [UC-CALLSCREEN-012](locator-call-screening/UC-CALLSCREEN-012-conservar-la-ventana-de-devolucion-tras-reiniciar.md): conservar la ventana de devolución de emergencia (2 h desde que se marca) tras reiniciar (#196).
 
 ## lock-panel
 

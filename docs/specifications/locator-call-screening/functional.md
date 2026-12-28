@@ -67,6 +67,8 @@ registro de llamadas ni de intentos.
   restringido.
 - **Número de emergencia**: el que Android reconoce como de emergencia para la SIM y el país del device en ese momento
   (p. ej. `112`).
+- **Ventana de devolución de emergencia** (#196): las 2 horas siguientes al momento en que se marca una llamada saliente
+  a un número de emergencia, durante las que ninguna entrante se rechaza.
 
 ## Decisión de cada llamada
 
@@ -116,9 +118,20 @@ registro de llamadas ni de intentos.
 
 - **FR-CALLSCREEN-010**: Una llamada saliente a un número de emergencia se establece siempre, en cualquier modo, esté o
   no en los números permitidos o en la agenda, y aunque la política guardada sea ilegible.
-- **FR-CALLSCREEN-011**: Durante los 5 minutos siguientes al final de una llamada saliente a un número de emergencia,
-  ninguna llamada entrante se rechaza, tampoco con número oculto, para que los servicios de emergencia puedan devolver
-  la llamada.
+- **FR-CALLSCREEN-011** (modificado en #196): Durante las 2 horas siguientes al momento en que se marca una llamada
+  saliente a un número de emergencia (la ventana de devolución de emergencia), ninguna llamada entrante se rechaza, en
+  ningún modo y tampoco con número oculto, para que los servicios de emergencia puedan devolver la llamada. La ventana
+  cuenta desde que se marca, no desde que se cuelga, y no necesita ningún permiso nuevo (FR-CALLSCREEN-024 sigue
+  igual): una llamada de emergencia de más de 2 horas no deja ventana al colgar. Pasadas las 2 horas, las entrantes
+  vuelven a decidirse con la política guardada (FR-CALLSCREEN-003, FR-CALLSCREEN-004).
+- **FR-CALLSCREEN-031** (#196): Otra llamada saliente a un número de emergencia marcada dentro de la ventana la
+  reinicia: la ventana pasa a durar 2 horas desde ese nuevo momento, no se suma a la anterior.
+- **FR-CALLSCREEN-032** (#196): La ventana de devolución de emergencia se conserva tras reiniciar el locator (también
+  tras morir el proceso) o el device: si al volver a arrancar aún no han pasado 2 horas desde que se marcó, las
+  entrantes siguen sin rechazarse hasta ese momento; si ya han pasado, se deciden con la política guardada. Para ello
+  el locator guarda solo la hora a la que termina la ventana: ni el número, ni el sentido, ni la hora de la llamada,
+  ni ningún otro dato. Esa hora no se envía al server ni a ningún otro destino, no aparece en los logs y se borra
+  cuando termina la ventana (como muy tarde, la primera vez que el locator la encuentra vencida).
 - **FR-CALLSCREEN-012**: Si la decisión de una llamada falla (p. ej. no se puede leer la agenda), una saliente a un
   número de emergencia se establece igualmente; el resto de llamadas siguen la regla de FR-CALLSCREEN-021.
 
@@ -146,7 +159,8 @@ registro de llamadas ni de intentos.
 
 - **FR-CALLSCREEN-018**: El locator no guarda en ningún fichero ni base de datos ningún dato de una llamada o un
   intento de llamada (número, hora, dirección, decisión) ni ningún número de la agenda; solo guarda la política
-  guardada.
+  guardada y, como única excepción (#196), la hora a la que termina la ventana de devolución de emergencia mientras
+  dura (FR-CALLSCREEN-032).
 - **FR-CALLSCREEN-019**: El locator no envía al server ni a ningún otro destino ningún dato de una llamada o un intento
   de llamada ni ningún número de la agenda.
 - **FR-CALLSCREEN-020**: Los logs del locator no contienen ningún número de teléfono ni nombre de contacto.
@@ -176,8 +190,8 @@ registro de llamadas ni de intentos.
 ## Documentación
 
 - **FR-CALLSCREEN-025**: `apps/locator/README.md` describe cómo aplica el locator la política de llamadas (modos,
-  normalización con la región por defecto según el plan de numeración de cualquier región (#197), números ocultos, emergencias, política guardada y cuándo se pide), que no
-  guarda ni envía ningún registro de llamadas, los comandos root para conceder el rol y `READ_CONTACTS`, y añade a la
+  normalización con la región por defecto según el plan de numeración de cualquier región (#197), números ocultos, emergencias, la ventana de devolución de emergencia de 2 horas desde que se marca y su límite con llamadas más largas (#196), política guardada y cuándo se pide), que no
+  guarda ni envía ningún registro de llamadas (salvo la hora de fin de la ventana, FR-CALLSCREEN-032), los comandos root para conceder el rol y `READ_CONTACTS`, y añade a la
   lista de comprobación manual en el device de referencia (Android 14): con `EXPLICIT_LIST` y sin red, una saliente a
   un número permitido se establece y una a otro se corta; una entrante de un número no permitido y una con número
   oculto no suenan; con `ALL_CONTACTS`, un contacto con dos números permite los dos; una llamada al número de
@@ -191,8 +205,9 @@ registro de llamadas ni de intentos.
   llamada se corta sin sonar en el destino. Una llamada entrante de `+34600000002` no suena.
 - **Toda la agenda**: la política es `ALL_CONTACTS`; un contacto tiene un móvil y un fijo. Llaman desde el fijo: suena.
   Llama un número oculto: no suena.
-- **Emergencia**: con cualquier política, la persona del device marca `112`: la llamada se establece. Al colgar, una
-  entrante de un número no permitido en los 5 minutos siguientes suena.
+- **Emergencia**: con cualquier política, la persona del device marca `112`: la llamada se establece. Una entrante de
+  un número no permitido o con número oculto en las 2 horas siguientes a marcar suena, también si la llamada duró más
+  de 5 minutos y también si el device se reinició entretanto. Pasadas las 2 horas, se rechaza otra vez.
 - **Cambio de política**: la persona del panel guarda `OFF`; el locator recibe `UPDATE_CALL_POLICY`, pide la política,
   la guarda y confirma con `ok`; la siguiente llamada a cualquier número se establece.
 
@@ -222,14 +237,21 @@ rol, y un servidor HTTP/WebSocket de prueba local:
    dígitos coincidan con la parte nacional de un permitido (FR-CALLSCREEN-029); y `(555) 555-0101` con `US`
    (FR-CALLSCREEN-030).
 5. Emergencia: una saliente al número de emergencia se establece en los tres modos, con la política ilegible y con la
-   agenda fallando; una entrante no permitida suena a los 4 min 59 s del final de una llamada de emergencia y se
-   rechaza a los 5 min 1 s (FR-CALLSCREEN-010 a FR-CALLSCREEN-012).
+   agenda fallando (FR-CALLSCREEN-010, FR-CALLSCREEN-012). Con el reloj de prueba, contado desde que se marca la
+   llamada de emergencia: una entrante no permitida y una con número oculto suenan a los 10 min (una llamada de más de
+   5 minutos) y a 1 h 59 min 59 s, y se rechazan a 2 h 0 min 1 s; una segunda llamada de emergencia marcada a 1 h 30 min
+   hace que una entrante no permitida suene a 3 h 29 min 59 s y se rechace a 3 h 30 min 1 s (FR-CALLSCREEN-011,
+   FR-CALLSCREEN-031). Ventana tras reiniciar: al recrear el locator a 1 h desde que se marcó, una entrante no permitida suena; al
+   recrearlo a 2 h 0 min 1 s, se rechaza; el almacenamiento privado solo contiene, además de la política guardada, la
+   hora de fin de la ventana mientras dura, sin el número ni ningún otro dato de la llamada, y no la contiene tras
+   terminar la ventana; el servidor de prueba no la recibe y los logs no la contienen (FR-CALLSCREEN-032,
+   FR-CALLSCREEN-018).
 6. Política: al arrancar se decide con la guardada antes de la respuesta del servidor de prueba y con la del servidor
    después; `UPDATE_CALL_POLICY` con `200` guarda y responde `ok`, sin rol y con restricción activa responde `error`, con
    error o cuerpo inválido responde `error` sin cambiar nada; un `id` repetido no se aplica dos veces; la política se
    conserva al recrear el locator y un fichero ilegible cuenta como `OFF` (FR-CALLSCREEN-013 a FR-CALLSCREEN-017).
 7. Sin registro: tras decidir llamadas, el almacenamiento privado del locator solo contiene la política guardada como
-   dato de llamadas, el servidor de prueba no recibe ningún número ni dato de llamada y los logs capturados no
+   dato de llamadas (y, tras una llamada de emergencia, la hora de fin de la ventana mientras dura, criterio 5), el servidor de prueba no recibe ningún número ni dato de llamada y los logs capturados no
    contienen ningún número (FR-CALLSCREEN-018 a FR-CALLSCREEN-020).
 8. Sin rol ninguna llamada se corta; sin permiso de agenda, `ALL_CONTACTS` corta y `EXPLICIT_LIST` sigue igual
    (FR-CALLSCREEN-021).

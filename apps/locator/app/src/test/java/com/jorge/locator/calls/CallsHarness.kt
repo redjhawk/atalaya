@@ -36,6 +36,8 @@ const val T0 = 1_767_225_600_000L
 
 const val POLICY_FILE = "call-policy.json"
 
+const val WINDOW_FILE = "emergency-window.txt"
+
 val A = CallVerdict.ALLOW
 val B = CallVerdict.BLOCK
 
@@ -90,7 +92,7 @@ class CallsRig(val dir: File, policy: CallPolicy? = CallPolicy.DEFAULT) {
     var screener: CallScreener = build()
         private set
 
-    private fun build() = CallScreener(CallPolicyStore(dir), contacts, emergency, role, clock)
+    private fun build() = CallScreener(CallPolicyStore(dir), contacts, emergency, role, clock, ReturnWindowStore(dir))
 
     fun recreate() {
         screener = build()
@@ -98,6 +100,12 @@ class CallsRig(val dir: File, policy: CallPolicy? = CallPolicy.DEFAULT) {
 
     val policyFile: File
         get() = File(dir, POLICY_FILE)
+
+    val windowFile: File
+        get() = File(dir, WINDOW_FILE)
+
+    /** The names of the files in the private storage, sorted. */
+    fun storage(): List<String> = filesUnder(dir).map { it.name }.sorted()
 
     fun out(number: String?): CallVerdict = screener.decide(CallDirection.OUTGOING, number)
 
@@ -111,6 +119,7 @@ class CallsRig(val dir: File, policy: CallPolicy? = CallPolicy.DEFAULT) {
 
 const val SECOND = 1_000L
 const val MINUTE = 60_000L
+const val HOUR = 3_600_000L
 
 /** The device API of the command tests plus `GET /policies/{device}/call`, answered from [policyAnswers] (else 404). */
 class CallsApi(val commands: DeviceApi = DeviceApi()) : Dispatcher() {

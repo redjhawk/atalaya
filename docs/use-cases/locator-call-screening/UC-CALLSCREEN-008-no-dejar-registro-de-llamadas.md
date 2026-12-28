@@ -13,7 +13,8 @@ Persona del device (que no es vigilada por registro de llamadas); quien revisa e
 ## Flujo principal
 
 1. Tras decidir las llamadas, se inspecciona el almacenamiento privado del locator: como dato de llamadas solo contiene
-   la política guardada.
+   la política guardada y, mientras dura la ventana de devolución de emergencia, la hora a la que termina
+   (UC-CALLSCREEN-012), única excepción.
 2. No hay número, hora, dirección ni decisión de ninguna llamada o intento, ni ningún número de la agenda.
 3. El servidor de pruebas no recibe ningún dato de una llamada ni ningún número de la agenda; el locator no los envía a
    ningún otro destino.
