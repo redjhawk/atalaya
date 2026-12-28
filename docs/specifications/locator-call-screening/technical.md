@@ -132,7 +132,7 @@ class CallScreener(store: CallPolicyStore, contacts: ContactBook, emergency: Eme
 - Order of `decide`, all inside one `try`:
   1. `!role.held()` → `ALLOW` (FR-CALLSCREEN-021).
   2. `OUTGOING` with a non-null number and `emergency.isEmergency(number)` → `ALLOW`, before the policy and before any
-     normalization (FR-CALLSCREEN-010, TC-015..017). It calls `emergencyCallEnded()` (see below).
+     normalization (FR-CALLSCREEN-010, TC-015..017). It opens the return window (see "Change #196" below).
   3. Policy `OFF` → `ALLOW` (hidden callers too, TC-001).
   4. `INCOMING` and the emergency return window is open → `ALLOW`, also hidden (FR-CALLSCREEN-011).
   5. `number == null` → `BLOCK` (FR-CALLSCREEN-004).
@@ -148,19 +148,9 @@ class CallScreener(store: CallPolicyStore, contacts: ContactBook, emergency: Eme
 
 ### Emergency return window
 
-`emergencyCallStarted()` sets "active"; `emergencyCallEnded()` clears it and stores `endedAtMs = clock.nowMs()`. An
-incoming call is let through when "active" or `now - endedAtMs < 5 min` (strict: `4:59` allowed, `5:01` blocked,
-TC-018, TC-020: each end moves the window). Only an emergency call opens it (TC-019). It lives in memory in the
-`CallScreener`, which is process-wide (held by `LocatorApplication`), so recreating the location service keeps it and a
-dead process loses it; nothing about it is written anywhere (TC-021, FR-CALLSCREEN-018).
-
-**Limitation (human review).** Telecom hands no emergency call to a screening app and `READ_PHONE_STATE` is forbidden
-(FR-CALLSCREEN-024), so the locator cannot observe the real start and end of an emergency call. The service therefore
-reports `emergencyCallEnded()` when `decide` sees an outgoing emergency number (the only emergency signal there is, in
-case a device does hand them over), which counts the 5 minutes from the dial, not from the hang-up. Android's own
-emergency-callback handling is the first line for the callback; the locator window is the second. The manual list
-(FR-CALLSCREEN-025) checks the callback on the reference device; if it is blocked there, the owner decides (outside this
-change). The core keeps `Started`/`Ended` so a better signal would only need an adapter.
+**Superseded by #196** (see "Change #196" below): the 5-minute in-memory window counted from the dial, with
+`emergencyCallStarted()`/`emergencyCallEnded()`, is replaced by a 2-hour persisted window. TC-018, TC-020 and TC-021 are
+replaced by TC-054 to TC-069.
 
 ### Fetching the policy
 
@@ -350,6 +340,95 @@ Tests (test case → file, under `apps/locator/app/src/test/java/com/jorge/locat
 Risk: a library update changes length metadata; the literal expected values in the tests catch it. The decision stays
 safe by default: any doubt gives `null` and a block while the restriction is active. Refactoring: none beyond replacing
 the body of `PhoneNumbers.kt`.
+
+## Change #196: emergency return window of 2 hours from dial time, persisted
+
+Single component: `locator`. Server, agent, panel, database, API contract: not affected (nothing is sent anywhere; no
+new permission, FR-CALLSCREEN-024). Touches emergencies and stored call-related data: **human review required**.
+Functional: FR-CALLSCREEN-011 (changed), 031, 032, 018 (exception), 025. Platform fact kept: Telecom hands no emergency
+call to the screener and `READ_PHONE_STATE` is forbidden, so there is no call-end signal; the window counts from the
+dial seen in `decide` (owner decision of 2026-12-28), and a call longer than 2 hours leaves no window at hang-up.
+
+### Design
+
+`ReturnWindowStore.kt` (new, `calls/`): `class ReturnWindowStore(dir: File)`, file `emergency-window.txt`.
+
+- `load(): Long?`: the end instant in epoch ms, or `null` when the file is missing, unreadable, empty, has anything but
+  one decimal integer (after trimming) or is not positive. Never throws.
+- `save(endMs: Long)`: `writeAtomically(file, endMs.toString())` (the whole content is that one number); `IOException`
+  swallowed (the window then lives in memory only).
+- `clear()`: deletes the file; failure ignored.
+
+`CallScreener` changes (constructor gains `window: ReturnWindowStore` as sixth parameter; no default, so every caller
+states the storage):
+
+- State: `@Volatile private var windowEndMs: Long?`, loaded lazily from the store with the policy (same lazy,
+  synchronized pattern as `policy()`). `emergencyActive`, `emergencyEndedAtMs`, `emergencyCallStarted()` and
+  `emergencyCallEnded()` are removed (no caller outside `CallScreener`; check with Grep, and the old tests that used
+  them are replaced by TC-054 to TC-069).
+- `RETURN_WINDOW_MS = 2 * 60 * 60_000L`.
+- On an outgoing emergency number in `decide` (after the role check, before the policy, as now): `openReturnWindow()`
+  then `ALLOW`. `openReturnWindow()` is `@Synchronized`: `end = max(now + RETURN_WINDOW_MS, stored end ?: 0)`; `save(end)`;
+  assign. `max` keeps a clock set backwards from shortening the window (TC-067). It is wrapped in its own `try` so a
+  storage failure never changes the verdict (FR-CALLSCREEN-012, TC-066). It runs even when the policy is unreadable.
+- `returnWindowOpen()`: `end = windowEnd()`; `null` → false; `now < end` → true (strict: `1:59:59` open, `2:00:01`
+  closed); otherwise (expired) `clear()` the file, set `windowEndMs = null`, return false (FR-CALLSCREEN-032: deleted at
+  the first encounter, TC-063). Incoming decisions with an unrestricted policy never reach this check, so the first
+  encounter is also made by `fun expireReturnWindow()` below.
+- `fun expireReturnWindow()`: public; loads the window and clears it when expired. `LocationService.onCreate` calls it on
+  start (on the same thread it already uses for starting; it is one small file read), so an expired value is gone after
+  start even when no call is decided (TC-063). Never throws.
+- Order of `decide` is unchanged: step 4 still reads "`INCOMING` and the window is open → `ALLOW`, also hidden"
+  (after the `OFF` check, as today); only the window source changes. A non-emergency call never touches the window
+  (TC-057, TC-061); a policy change neither opens nor closes it (TC-058).
+- Concurrency: the end is one `@Volatile Long?`; reads need no lock; `openReturnWindow` and load/clear are
+  `@Synchronized` on the same monitor as `replacePolicy`, so a racing dial and incoming decisions each get a legal
+  verdict and never throw (TC-067).
+- Privacy: the file holds only the end instant (one integer); no number, direction, dial time or decision. It is never
+  sent (no change to `CallPolicyHttp` or any HTTP code) and never logged (no log call in `calls/`). It is deleted when
+  expired. The TC-052/TC-069 scan allow-list gains exactly one entry: `writeAtomically` also in `ReturnWindowStore.kt`.
+
+Restart path: `LocatorApplication` builds one `CallScreener` per process with `ReturnWindowStore(filesDir)`; a restart
+of the locator, process death or reboot builds it again and `windowEnd()` reads the file (TC-062). A clock jump forward
+over the end closes the window, backwards leaves it open until the stored end (accepted, TC-067).
+
+Migration and data at risk: none to migrate. The new file `emergency-window.txt` is additive; the previous APK ignores
+it; removing it only drops an open window. Risk accepted by the owner: the end instant reveals that an emergency call
+was dialed in the last 2 hours; it stays in the private app storage only, and is deleted on expiry.
+
+### Files to change
+
+| File | Change |
+| --- | --- |
+| `apps/locator/app/src/main/java/com/jorge/locator/calls/ReturnWindowStore.kt` | new: `emergency-window.txt`, load/save/clear |
+| `apps/locator/app/src/main/java/com/jorge/locator/calls/CallScreener.kt` | 2-hour persisted window, restart on a new emergency dial, `expireReturnWindow()`; remove `emergencyCallStarted/Ended` |
+| `apps/locator/app/src/main/java/com/jorge/locator/LocatorApplication.kt` | pass `ReturnWindowStore(filesDir)` to `CallScreener` |
+| `apps/locator/app/src/main/java/com/jorge/locator/LocationService.kt` | call `callScreener.expireReturnWindow()` in `onCreate`, on `Dispatchers.IO` with the policy start-up fetch |
+| `apps/locator/README.md` | call-policy section: 2-hour window counted from the dial, a call longer than 2 hours leaves no window at hang-up, it survives a restart, only its end time is stored (no number, direction or other data), no "5 minutes"; the emergency manual item per TC-068 |
+
+### Tests (test case → file, under `apps/locator/app/src/test/java/com/jorge/locator/calls/`)
+
+`CallsHarness.kt` is edited: it builds `ReturnWindowStore(dir)` for the screener, exposes `recreate()` (new
+`CallScreener` over the same `dir` and clock), a settable fake clock, and the storage listing.
+
+| Test file | TCs |
+| --- | --- |
+| `EmergencyTest.kt` (edited: the 5-minute cases TC-018, 020, 021 replaced) | TC-054 to TC-061, TC-066, TC-067 |
+| `ReturnWindowPersistenceTest.kt` (new) | TC-062, TC-063, TC-064, TC-065 (MockWebServer and log capture as `CallsPrivacyTest`) |
+| `CallsDocsTest.kt` (edited) | TC-068 |
+| `CallsPrivacyTest.kt` (edited: allow-list) | TC-069 |
+
+Manual follow-up (outside the code stages): the owner checks on the reference device that an emergency callback within
+the 2 hours rings (README manual list).
+
+### Requirement map
+
+| TS | Covers | Statement |
+| --- | --- | --- |
+| TS-CALLSCREEN-017 | FR-CALLSCREEN-011 | `CallScreener.decide` opens a 2-hour window at the dial of an outgoing emergency number; incoming calls inside it are allowed in every restricted mode, hidden included; strict end. |
+| TS-CALLSCREEN-018 | FR-CALLSCREEN-031 | A new emergency dial sets the end to `max(now + 2 h, stored end)`; it is not added to the old one. |
+| TS-CALLSCREEN-019 | FR-CALLSCREEN-032, 018 | `ReturnWindowStore` persists only the end instant, read on the first use after a restart, deleted on expiry (at the first encounter or on service start); never sent or logged. |
+| TS-CALLSCREEN-020 | FR-CALLSCREEN-025 | README wording and manual item. |
 
 ## Refactoring
 
