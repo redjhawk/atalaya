@@ -34,3 +34,14 @@ Respuestas del propietario (2026-12-28):
 El locator todavía no puede desactivar el modo desde el móvil; eso llega con #229 y #230.
 
 
+### redjhawk at 2026-12-28T08:05:48Z
+
+Conflicto del PR #235 resuelto: `main` está integrado en la rama. Cambios respecto a la spec original:
+
+- Los identificadores de #146 en `anti-theft-mode` se han renumerado, porque #224 y #150 ya usaban los mismos: `FR-ANTITHEFT-044` a `051`, `TS-ANTITHEFT-023` a `028`, `UC-ANTITHEFT-010` y `011`.
+- `FR-ANTITHEFT-044` incluye ahora la activación hecha **desde el device** (#150): también crea `ANTI_THEFT_CHANGED`. Sin esto, activar con el botón del móvil no ponía en marcha la alta frecuencia. Caso de prueba nuevo: TC-073.
+- La parte del server necesita la ruta de activar de #232.
+
+Continúa desde `split`.
+
+
