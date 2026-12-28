@@ -21,7 +21,7 @@ fun interface CallRole {
     fun held(): Boolean
 }
 
-private const val RETURN_WINDOW_MS = 5 * 60_000L
+private const val RETURN_WINDOW_MS = 2 * 60 * 60_000L
 
 /** Decides each call against the policy in force. */
 class CallScreener(
@@ -30,21 +30,16 @@ class CallScreener(
     private val emergency: EmergencyNumbers,
     private val role: CallRole,
     private val clock: Clock,
-    @Suppress("unused") private val window: ReturnWindowStore,
+    private val window: ReturnWindowStore,
 ) {
-    /** Deletes the stored return window when it has expired. Never throws. */
-    fun expireReturnWindow() {
-        // Not implemented yet.
-    }
-
     @Volatile
     private var current: CallPolicy? = null
 
     @Volatile
-    private var emergencyActive = false
+    private var windowLoaded = false
 
     @Volatile
-    private var emergencyEndedAtMs: Long? = null
+    private var windowEndMs: Long? = null
 
     fun policy(): CallPolicy = current ?: synchronized(this) { current ?: store.load().also { current = it } }
 
@@ -61,7 +56,7 @@ class CallScreener(
         return try {
             if (!role.held()) return CallVerdict.ALLOW
             if (direction == CallDirection.OUTGOING && number != null && emergency.isEmergency(number)) {
-                emergencyCallEnded()
+                openReturnWindow()
                 return CallVerdict.ALLOW
             }
             policy = policy()
@@ -84,19 +79,49 @@ class CallScreener(
         return if (allowed) CallVerdict.ALLOW else CallVerdict.BLOCK
     }
 
+    /** Deletes the stored return window when it has expired. Never throws. */
+    fun expireReturnWindow() {
+        try {
+            returnWindowOpen()
+        } catch (e: Exception) {
+            // The window is checked again on the next incoming call.
+        }
+    }
+
+    /** Starts the window at this dial: it ends [RETURN_WINDOW_MS] from now, never earlier than the stored end. */
+    private fun openReturnWindow() {
+        try {
+            synchronized(this) {
+                val end = maxOf(clock.nowMs() + RETURN_WINDOW_MS, windowEnd() ?: 0L)
+                window.save(end)
+                windowEndMs = end
+            }
+        } catch (e: Exception) {
+            // A storage failure never changes the verdict of an emergency call.
+        }
+    }
+
+    private fun windowEnd(): Long? {
+        if (windowLoaded) return windowEndMs
+        return synchronized(this) {
+            if (!windowLoaded) {
+                windowEndMs = window.load()
+                windowLoaded = true
+            }
+            windowEndMs
+        }
+    }
+
     private fun returnWindowOpen(): Boolean {
-        if (emergencyActive) return true
-        val ended = emergencyEndedAtMs ?: return false
-        return clock.nowMs() - ended < RETURN_WINDOW_MS
-    }
-
-    fun emergencyCallStarted() {
-        emergencyActive = true
-    }
-
-    fun emergencyCallEnded() {
-        emergencyEndedAtMs = clock.nowMs()
-        emergencyActive = false
+        val end = windowEnd() ?: return false
+        if (clock.nowMs() < end) return true
+        synchronized(this) {
+            if (windowEndMs == end) {
+                window.clear()
+                windowEndMs = null
+            }
+        }
+        return false
     }
 
     val roleHeld: Boolean
