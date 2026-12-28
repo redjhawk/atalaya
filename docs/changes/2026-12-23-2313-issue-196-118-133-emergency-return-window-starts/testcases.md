@@ -1,0 +1,49 @@
+# Test cases: emergency return window from dial time (#196)
+
+All cases are JVM tests in `apps/locator/app/src/test/` (no device, no emulator), run with
+`apps/locator/gradlew -p apps/locator --offline assembleDebug lintDebug testDebugUnitTest`. They use the public
+call-screening entry points (outgoing and incoming decision) and the location service start, with the fakes of the
+#133 catalogue (contacts, emergency-number detector, clock, call-screening role) and a local OkHttp MockWebServer.
+Numbers and ids are obviously fake (`+34600000002`, `device-example-1`). There is no verify stage (no feature path).
+
+TC-054 to TC-064 are new. They replace the 5-minute, counted-from-the-end cases TC-018, TC-020 and TC-021 of
+`docs/changes/2026-12-23-1606-issue-133-118-filtrar-llamadas-con-lista-blanca-l/testcases.md`; TC-019 (only an
+emergency call opens the window) stays valid and also proves FR-CALLSCREEN-011 here.
+
+Verdict words as in #133: **allow** = outgoing placed / incoming rings; **block** = outgoing cut / incoming rejected.
+
+Fixture (**F**): role held; saved policy `EXPLICIT_LIST`, `["+34600000001"]`, `ES`; emergency detector recognises `112`
+and `911` only; fake clock at T0 = a fixed instant; no outgoing call ever "ends" in the fake (the locator has no call-end
+signal). "Not allowed incoming" = `+34600000002`; "hidden" = incoming with no number. D = the instant the emergency
+call is screened (dial time). Storage = the locator's private files (listing and bytes).
+
+## Cases
+
+| TC | Covers | Level | Given / When / Then | Corner cases |
+|---|---|---|---|---|
+| TC-054 | FR-CALLSCREEN-011; UC-CALLSCREEN-004 | unit | Given F. When outgoing `112` is screened at D = T0, then at T0+10 min a not-allowed incoming and a hidden incoming. Then both allow. | Emergency call longer than 5 minutes (the case of the issue); the call never signals an end. |
+| TC-055 | FR-CALLSCREEN-011; UC-CALLSCREEN-004 | unit | Given F and `112` dialed at T0. When not-allowed incoming and hidden incoming at T0+1 h 59 min 59 s, and again at T0+2 h 0 min 1 s. Then allow, allow at the first instant; block, block at the second. | Boundaries 1:59:59 / 2:00:01; hidden caller inside the window; falls back to the saved policy afterwards. |
+| TC-056 | FR-CALLSCREEN-011; UC-CALLSCREEN-004 | unit | Given each of `OFF`, `ALL_CONTACTS` (empty agenda) and `EXPLICIT_LIST`, `112` dialed at T0. When a not-allowed incoming at T0+30 min and at T0+2 h 0 min 1 s. Then allow at T0+30 min in all modes; at T0+2 h 0 min 1 s block in the two restricted modes and allow in `OFF`. | Every mode; `OFF` unaffected. |
+| TC-057 | FR-CALLSCREEN-011; UC-CALLSCREEN-004 | unit | Given F, no emergency call dialed. Then a not-allowed incoming at T0+10 s is block. Given instead an outgoing allowed non-emergency call (`+34600000001`) at T0 and a blocked outgoing `+34600000009` at T0+1 s, a not-allowed incoming at T0+10 s is block. Also given outgoing `999` (detector does not recognise it) at T0: incoming at T0+10 s is block. | Only an emergency call opens the window; allowed, blocked and unrecognised outgoing calls open nothing. |
+| TC-058 | FR-CALLSCREEN-011; UC-CALLSCREEN-004 | unit | Given F, `112` dialed at T0 and the window open. When a not-allowed incoming arrives at T0+1 h and is allowed, then the saved policy is replaced by another restricted policy (`ALL_CONTACTS`). Then a not-allowed incoming at T0+1 h 30 min is still allow and at T0+2 h 0 min 1 s is block. | Policy change does not close or extend the window. |
+| TC-059 | FR-CALLSCREEN-031; UC-CALLSCREEN-004 | unit | Given F, `112` dialed at T0 and `911` dialed at T0+1 h 30 min. When a not-allowed incoming at T0+3 h 29 min 59 s and at T0+3 h 30 min 1 s. Then allow, then block. | Window counted from the new dial, not added (not T0+5 h 30 min); the first window's end (T0+2 h) does not cut the second. |
+| TC-060 | FR-CALLSCREEN-031; UC-CALLSCREEN-004 | unit | Given F, `112` dialed at T0 and a second `112` dialed at T0+1 h 59 min 59 s. When a not-allowed incoming at T0+3 h 59 min and at T0+3 h 59 min 59 s plus 2 s. Then allow, then block. | Restart at the very edge of the first window; a second dial after the window (T0+2 h 0 min 1 s) opens a fresh window of its own (incoming at +10 min allow). |
+| TC-061 | FR-CALLSCREEN-031, 011; UC-CALLSCREEN-004 | unit | Given F, `112` dialed at T0 and a non-emergency allowed call dialed at T0+1 h. When a not-allowed incoming at T0+2 h 0 min 1 s. Then block. | A non-emergency call inside the window does not restart it. |
+| TC-062 | FR-CALLSCREEN-032, 018; UC-CALLSCREEN-012 | integration | Given F with `112` dialed at T0 and the locator recreated at T0+1 h (new instance, same private storage, same fake clock). When a not-allowed incoming and a hidden incoming arrive at T0+1 h and at T0+1 h 59 min 59 s. Then allow, allow; at T0+2 h 0 min 1 s block, block. | Process death and device reboot are the same path (service started again); window survives recreation more than once (recreate twice before the end). |
+| TC-063 | FR-CALLSCREEN-032, 018; UC-CALLSCREEN-012 | integration | Given `112` dialed at T0 and the locator recreated at T0+2 h 0 min 1 s. When a not-allowed incoming arrives. Then block, and the stored window end is gone from storage as soon as the locator has found it expired (checked right after the first decision, and also after recreating again with no decision). Given an expired end stored and the service started with no calls: after start the storage no longer holds it. | Expired value deleted at the first encounter (A1); no stored value, no window; storage of a corrupt or empty window file is treated as no window and does not throw. |
+| TC-064 | FR-CALLSCREEN-032, 018, 031; UC-CALLSCREEN-012 | integration | Given `112` dialed at T0, locator recreated at T0+1 h, then `112` dialed again at T0+1 h 30 min. When storage is read and a not-allowed incoming arrives at T0+3 h 29 min 59 s after another recreation. Then allow; storage holds the saved policy file plus one window file whose entire content is the literal end instant T0+3 h 30 min (and nothing of T0+2 h); after T0+3 h 0 min 1 s ... T0+3 h 30 min 1 s the incoming is block and the window file is absent. | Replacement of the stored end by the restart (A2); the file content contains no number (`112`), no direction, no dial time, no other field; no window file when no emergency call was ever dialed. |
+| TC-065 | FR-CALLSCREEN-032, 018, 019, 020; UC-CALLSCREEN-012 | integration | Given the MockWebServer up and the log capture on. When `112` is dialed, the locator is recreated, decisions run inside and after the window, and the service starts and requests the policy. Then the test server received only `GET /policies/device-example-1/call` (no body, no query or header carrying the end instant, the number or a call datum, zero other requests), the captured logs contain neither `112` nor the end instant in any format, and the private storage lists only the saved policy and (while open) the window file. | No destination other than the policy request; listing compared with a literal list of file names. |
+| TC-066 | FR-CALLSCREEN-011, 032; UC-CALLSCREEN-004, 012 | unit | Given the saved policy is unreadable (garbage bytes) or the agenda throws in `ALL_CONTACTS`, `112` dialed at T0. When outgoing `112` at T0 and a hidden incoming at T0+1 h. Then the outgoing is allow, and the window opens anyway: the incoming allows. Given a window file that is unreadable (garbage) at start: no window, no exception, a not-allowed incoming blocks. | Decision failing does not prevent opening the window (FR-CALLSCREEN-012); a corrupt window file is not trusted and does not crash. |
+| TC-067 | FR-CALLSCREEN-011, 031, 032; UC-CALLSCREEN-004, 012 | unit | Given F, the fake clock jumps back (wall clock set to T0 − 1 h after dialing at T0) and then forward past T0+2 h. Then a not-allowed incoming is allow while the clock reads before the end, and block once it reads after it. 8 concurrent incoming decisions racing with a new emergency dial at T0+1 h 59 min 59 s each get a legal verdict (block or allow), never throw, and after the dial all are allow until T0+3 h 59 min 59 s. | Concurrency between a dial and incoming decisions; clock set backwards does not make the window end earlier than stored. |
+| TC-068 | FR-CALLSCREEN-025; UC-CALLSCREEN-004, 012 | unit (static) | Given `apps/locator/README.md`. Then it states the 2-hour window counted from dial time, its limit (an emergency call longer than 2 hours leaves no window at hang-up), that the window survives a restart, and that the only thing stored is its end time (no number, direction or other data), and it contains no mention of a 5-minute window; the manual checklist keeps the existing items and the emergency item reads that a call to the operator's test emergency number is placed and an incoming not-allowed call rings during the 2 hours after dialing. | One assertion per statement; stale "5 minutes" text removed. |
+| TC-069 | FR-CALLSCREEN-018, 011, 032; UC-CALLSCREEN-008, 012 | static (source scan in a test) | Given the call-screening sources. Then the only file writer other than the saved policy is the window-end store, whose written value is one instant; no call-state or call-log API is imported and no new permission appears in the manifest (FR-CALLSCREEN-024 holds: only `READ_CONTACTS` is added). | Allowed sink list in the test is literal and now has the window-end store as its single new entry. |
+
+## Coverage
+
+| Requirement | Cases |
+|---|---|
+| FR-CALLSCREEN-011 | TC-054, TC-055, TC-056, TC-057, TC-058, TC-059, TC-060, TC-061, TC-066, TC-067, TC-068, TC-069 |
+| FR-CALLSCREEN-031 | TC-059, TC-060, TC-061, TC-064, TC-067 |
+| FR-CALLSCREEN-032 | TC-062, TC-063, TC-064, TC-065, TC-066, TC-067, TC-068, TC-069 |
+| UC-CALLSCREEN-004 | TC-054 to TC-061, TC-066 to TC-068 |
+| UC-CALLSCREEN-012 | TC-062 to TC-066, TC-067, TC-068 |
