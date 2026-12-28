@@ -1,0 +1,13 @@
+{
+  "issue": 146,
+  "stage": "split",
+  "round": 0,
+  "series_start": 0,
+  "pr": 235,
+  "components": [
+    "server",
+    "locator",
+    "agent"
+  ],
+  "contract": "docs/specifications/locator-anti-theft-tracking/contract.md"
+}

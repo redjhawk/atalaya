@@ -1,0 +1,4 @@
+[
+  {"id": "R1-01", "blocking": false, "reason": "Style nit: an unused-as-property constructor val has no behavioural effect.", "followup": "note", "todo": "Make `dir` a plain constructor parameter in `apps/locator/app/src/main/java/com/jorge/locator/calls/ReturnWindowStore.kt:7`."},
+  {"id": "R1-02", "blocking": false, "reason": "The outer catch in CallScreener.kt:86 and :99 duplicates the store's own handling, but it keeps call screening fail-safe so a store or clock error never breaks an emergency call path; no bug results.", "followup": "note", "todo": "Consider collapsing the double error handling around `ReturnWindowStore` in `CallScreener.kt:80-100` (keep one layer or narrow the catch), keeping screening fail-safe for emergency calls."}
+]

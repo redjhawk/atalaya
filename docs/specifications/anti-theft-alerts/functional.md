@@ -34,7 +34,8 @@ aviso no se puede suprimir. El panel muestra el resultado de cada aviso por even
 ## Exclusiones
 
 - Historial completo del modo en el panel (#153): la página muestra solo la activación más reciente.
-- Activación desde el móvil, rastreo de alta frecuencia y ráfagas.
+- El botón de activar desde el móvil (#150), el rastreo de alta frecuencia (#146) y las ráfagas. Una activación hecha
+  desde el móvil sí produce su aviso (FR-ANTIALERT-007).
 - Permisos por cuenta (#119).
 - Avisos del SOS.
 - Envío desde el server o por un proveedor externo de SMS o voz (ADR 0008).
@@ -105,7 +106,8 @@ El objeto **número de aviso** tiene exactamente `name` y `number` (E.164):
 
 ## Aviso por evento (server)
 
-- **FR-ANTIALERT-007**: Los eventos `ACTIVATED`, `RENEWED`, `DEACTIVATED` y `EXPIRED` producen un aviso cada uno. La
+- **FR-ANTIALERT-007**: Los eventos `ACTIVATED`, `RENEWED`, `DEACTIVATED` y `EXPIRED` producen un aviso cada uno, los pida
+  el panel o el device (`ACTIVATED` de `device`, FR-ANTITHEFT-043). La
   expiración cuenta igual que la desactivación desde el panel. Activar con una activación ya vigente (`200`,
   FR-ANTITHEFT-002) no registra evento y no produce aviso.
 - **FR-ANTIALERT-008**: Ni en el panel ni en el device hay forma de desactivar o saltarse los avisos de un device que
@@ -117,7 +119,9 @@ El objeto **número de aviso** tiene exactamente `name` y `number` (E.164):
   ese momento, con su nombre y en su orden. Cambiar la lista después no cambia los destinatarios de los eventos ya
   registrados. Cada destinatario empieza con el SMS y la llamada en `pending`.
 - **FR-ANTIALERT-022**: Cada evento registrado crea un comando `RELOAD_ANTI_THEFT` para el device, también el `EXPIRED`
-  que el server registra solo y el que registra al arrancar (FR-ANTITHEFT-011).
+  que el server registra solo y el que registra al arrancar (FR-ANTITHEFT-011). Es independiente de
+  `ANTI_THEFT_CHANGED` (FR-ANTITHEFT-044 a FR-ANTITHEFT-051), que mueve el rastreo de alta frecuencia: un evento puede
+  crear los dos, y ninguno cuenta como pendiente para el otro.
 
 ## Resultado de los avisos (panel)
 
@@ -199,8 +203,8 @@ El objeto **número de aviso** tiene exactamente `name` y `number` (E.164):
   y no cambian nada.
 - **FR-ANTIALERT-026**: `GET /anti-theft-alerts/{device}` y `POST /anti-theft-alerts/{device}/results` solo existen en
   el device API: en el panel reciben `404 Not Found`.
-- **FR-ANTIALERT-027**: `RELOAD_ANTI_THEFT` avisa al device de que su modo antirrobo, sus números de aviso o sus
-  avisos pendientes cambiaron, para que consulte `GET /anti-theft-alerts/{device}`. Se representa como
+- **FR-ANTIALERT-027**: `RELOAD_ANTI_THEFT` avisa al device de que sus números de aviso o sus avisos
+  pendientes cambiaron, para que consulte `GET /anti-theft-alerts/{device}`. Se representa como
   `RELOAD_LOCK_SCHEDULES`, con exactamente `id`, `type`, `status` y `created_at`.
 - **FR-ANTIALERT-028**: `RELOAD_ANTI_THEFT` se entrega, se envía y se confirma con las reglas de cualquier comando
   (FR-COMMAND-010 a FR-COMMAND-019, FR-WS-007 a FR-WS-018). Si el device ya tiene un `RELOAD_ANTI_THEFT` en `pending`,

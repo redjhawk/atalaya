@@ -8,6 +8,7 @@ import com.jorge.locator.calls.CallPolicies
 import com.jorge.locator.calls.CallPolicyHttp
 import com.jorge.locator.calls.CallPolicyStore
 import com.jorge.locator.calls.CallScreener
+import com.jorge.locator.calls.ReturnWindowStore
 import com.jorge.locator.commands.CommandHttp
 import com.jorge.locator.commands.DoneCommands
 import com.jorge.locator.commands.CommandChannel
@@ -143,6 +144,7 @@ class LocatorApplication : Application() {
             AndroidEmergencyNumbers(),
             AndroidCallRole(this),
             WallClock,
+            ReturnWindowStore(filesDir),
         )
         val callPolicy = CallPolicyHttp(http)
         callPolicies = CallPolicies(callScreener) {

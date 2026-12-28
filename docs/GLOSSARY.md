@@ -42,8 +42,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   decide solo la batería; el rastreo no se pausa. Su contrario es el **rastreo normal**. Evitar *modo ahorro*, *modo
   batería*, *pausa*.
 - **estado del rastreo** (*tracking state*, campo `tracking`): lo que el locator informa en cada muestra sobre su
-  rastreo continuo: `moving`, `still` (con `since`, cuándo pasó a quieto), `reduced` o `no_permission`, con prioridad
-  `no_permission` > `reduced` > `still`/`moving`. El panel lo muestra como «Rastreo: …»; «parado desde» es solo el texto
+  rastreo continuo: `moving`, `still` (con `since`, cuándo pasó a quieto), `reduced`, `no_permission` o `anti_theft`
+  (rastreo de alta frecuencia; «Rastreo: antirrobo»), con prioridad `no_permission` > `anti_theft` > `reduced` >
+  `still`/`moving`. El panel lo muestra como «Rastreo: …»; «parado desde» es solo el texto
   del panel para `still`. Evitar *modo* (eso es rastreo normal o reducido), *estado del device* (eso es el bloque
   entero).
 - **cargando** (*charging*): el device conectado a la corriente (cargador, USB o inalámbrica), esté o no la batería
@@ -212,8 +213,18 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 
 ## Modo antirrobo
 - **modo antirrobo**: estado temporal de un device, activado ante un robo o un peligro, con rastreo
-  de alta frecuencia (un fix cada 30 s) y ráfagas de captura. Dura como máximo 1 hora por activación
+  de alta frecuencia (un punto del rastreo cada 30 s) y ráfagas de captura. Dura como máximo 1 hora por activación
   o renovación. Evitar *modo pánico*, *modo espía*.
+- **rastreo de alta frecuencia** (*high-frequency tracking*): modo del rastreo continuo mientras el locator conoce
+  una activación vigente del modo antirrobo (estado `active` `true` y `ends_at` posterior a su reloj) y la batería no
+  está por debajo del 5 % sin cargar: un punto del rastreo de alta precisión cada 30 s, quieto o en movimiento;
+  termina al saberse inactivo o al llegar `ends_at`. No cambia la notificación del servicio. No es la alta precisión en
+  movimiento. Evitar *modo GPS*, *boost*, *modo antirrobo* a secas (eso es el estado del server).
+- **estado conocido del modo antirrobo** (*known anti-theft state*): la última respuesta `200` válida de
+  `GET /anti-theft-status/{device}` (`active`, `ends_at`) que el locator guarda de forma persistente y usa también sin
+  red y tras un reinicio. Evitar *caché del modo*, *estado guardado* a secas.
+- **`ANTI_THEFT_CHANGED`**: comando que avisa al device de que su estado del modo antirrobo cambió (al activar, renovar
+  o desactivar; nunca al expirar); no lleva el estado, el device lo consulta. Evitar *push del modo*.
 - **ráfaga**: una captura puntual del modo antirrobo: foto frontal, foto trasera y 30 s de audio. Se
   repite cada intervalo configurado del device (por defecto 5 min).
 - **ID de la ráfaga** (*burst ID*, campo `id`): identificador que el device genera para cada ráfaga; con él la
@@ -230,12 +241,15 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   hora después de la activación o de la última renovación. Evitar *caducidad*, *timeout*, *TTL*.
 - **vigente** (*active*): activación del modo antirrobo no cerrada cuyo fin aún no ha llegado; como mucho una por
   device. Evitar *abierta*, *en curso*.
-- **desactivación** (*deactivation*): cierre de una activación vigente pedido desde el panel (`DEACTIVATED`). No es la
-  expiración. Evitar *cancelar*, *parar*.
+- **desactivación** (*deactivation*): cierre de una activación vigente pedido desde el panel (`DEACTIVATED`); el
+  device no desactiva hasta #140. No es la expiración. Evitar *cancelar*, *parar*.
+- **botón del modo antirrobo** (*anti-theft button*): botón de la pantalla de estado del locator que activa el modo
+  antirrobo del device (#150); sus eventos son de `device`. No desactiva. Evitar *botón de pánico* (eso es el SOS),
+  *interruptor*.
 - **expiración** (*expiry*): cierre automático por el server de una activación al llegar su fin sin renovar
   (`EXPIRED`). Evitar *caducidad*, *timeout*, *desactivación automática* en el código.
 - **evento del modo** (*anti-theft event*): paso registrado de una activación (`ACTIVATED`, `RENEWED`, `DEACTIVATED`,
-  `EXPIRED`) con quién (`panel` o `server`) y cuándo. Evitar *log*, *auditoría*.
+  `EXPIRED`) con quién (`panel`, `device` solo en `ACTIVATED` desde #150, o `server`) y cuándo. Evitar *log*, *auditoría*.
 - **números de aviso** (*alert numbers*): hasta 5 teléfonos españoles o franceses por device, cada uno con nombre,
   guardados en E.164 y en orden, que la persona del panel configura en la página del modo antirrobo; reciben un SMS con
   la ubicación y una llamada en cada evento del modo. El locator guarda una copia para avisar sin datos. Evitar
@@ -256,8 +270,8 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **página del modo antirrobo**: página del panel de un device (`/anti-theft-mode/{device}`) con activar, renovar y
   desactivar, el estado y el fin, los números de aviso y el resultado de los avisos de la activación más reciente.
   Evitar *panel antirrobo*, *ajustes de aviso*.
-- **`RELOAD_ANTI_THEFT`**: comando que avisa al device de que cambiaron su modo antirrobo, sus números de aviso o sus
-  avisos pendientes; no lleva datos, el device consulta. Evitar *push de avisos*.
+- **`RELOAD_ANTI_THEFT`**: comando que avisa al device de que cambiaron sus números de aviso o sus avisos pendientes;
+  no lleva datos, el device consulta. No es `ANTI_THEFT_CHANGED`, que mueve el rastreo de alta frecuencia (#146). Evitar *push de avisos*.
 - **historial del modo**: registro en el panel de cada activación (quién, cuándo, cuánto duró y qué
   se capturó), del que se seleccionan capturas para descargarlas en un fichero (p. ej. para una denuncia).
 
@@ -296,6 +310,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   restringido); se rechaza con la restricción activa (modo distinto de `OFF`). Evitar *anónimo*.
 - **número de emergencia**: el que Android reconoce como de emergencia para la SIM y el país (p. ej. `112`); la
   política de llamadas nunca lo corta. Evitar *número de urgencias*.
+- **ventana de devolución de emergencia** (*emergency return window*): las 2 horas desde que se marca una llamada
+  saliente a un número de emergencia, en las que el locator no rechaza ninguna entrante; otra llamada de emergencia la
+  reinicia y se conserva tras reiniciar guardando solo su hora de fin. Evitar *periodo de gracia*, *callback window*.
 - **rol de filtrado de llamadas** (*call-screening role*): el rol de Android `android.app.role.CALL_SCREENING` del
   usuario `0`, que una sola app tiene a la vez; sin él el locator no corta ni rechaza llamadas, y el agente se lo
   vuelve a asignar. Evitar *permiso de llamadas*, *rol de llamadas* a secas.

@@ -146,7 +146,7 @@ again later".
 
 ## 3. Command `RELOAD_ANTI_THEFT`
 
-Created by the server for the device on every registered event (activate, renew, deactivate, expiry) and on every
+Created by the server for the device on every registered event (activate, from the panel or the device; renew; deactivate; expiry) and on every
 accepted `PUT` of the alert numbers, unless the device already has one in `pending`. It travels as any command: listed
 by `GET /commands/{device}`, sent over `/ws/{device}`, confirmed with the ack of `POST /commands/{device}/ack`. It has
 exactly `id` (integer), `type` (`"RELOAD_ANTI_THEFT"`), `status` (`pending`, `sent`, `ok` or `error`) and `created_at`

@@ -12,6 +12,10 @@ Amplía:
 - La exclusión de `FR-TRACKING` «Muestras de batería y red en el rastreo»: el locator produce además una muestra al
   cambiar el estado del rastreo (FR-TRKSTATUS-012). Un punto del rastreo sigue siendo solo un fix.
 
+Issue #146 añade el estado `anti_theft` (rastreo de alta frecuencia del modo antirrobo, `FR-ATTRACK`): ver «Estado
+antirrobo (#146)», que corrige la lista de estados, la tabla de reglas, FR-TRKSTATUS-003, FR-TRKSTATUS-007 y la
+prioridad de FR-TRKSTATUS-010.
+
 ## Propósito
 
 Quien mira el mapa sabe si el device está en movimiento, quieto (y desde cuándo) o en rastreo reducido, y si le falta
@@ -156,6 +160,25 @@ Ejemplo de respuesta (valores ficticios):
   responde `400` por el `tracking` de una muestra del locator.
 - **FR-TRKSTATUS-016**: Ningún log del locator contiene coordenadas (FR-TRACKING-018). Un log puede nombrar el estado
   del rastreo.
+
+## Estado antirrobo (#146)
+
+- **FR-TRKSTATUS-022**: `tracking.state` admite un quinto valor, `anti_theft`: el locator está en rastreo de alta
+  frecuencia (`FR-ATTRACK`). Como `moving`, `reduced` y `no_permission`, va sin `since`. Una muestra con
+  `{"state": "anti_theft"}` se acepta y se guarda (FR-TRKSTATUS-002); una con `anti_theft` y `since` hace inválido el
+  lote con `400` (FR-TRKSTATUS-003), y un `state` fuera de los cinco valores también.
+- **FR-TRKSTATUS-023**: `GET /status/{device}` devuelve `{"state": "anti_theft"}` en `sample.tracking` cuando la última
+  muestra lo trajo, con las reglas de FR-TRKSTATUS-005 y FR-TRKSTATUS-006.
+- **FR-TRKSTATUS-024**: La prioridad del locator (FR-TRKSTATUS-010) pasa a ser: sin permiso de ubicación →
+  `no_permission`; si no, en rastreo de alta frecuencia → `anti_theft`; si no, en rastreo reducido → `reduced`
+  (también con una activación conocida y la batería por debajo del 5 % sin cargar, FR-ATTRACK-022); si no, `still` con
+  `since` o `moving`. Entrar o salir del rastreo de alta frecuencia es un cambio de estado de FR-TRKSTATUS-012.
+- **FR-TRKSTATUS-025**: Cuando la última muestra trae `anti_theft`, el bloque de estado del mapa muestra la línea
+  «Rastreo: antirrobo» (amplía FR-TRKSTATUS-007).
+- **FR-TRKSTATUS-026**: Los tests de integración del server comprueban FR-TRKSTATUS-022 y FR-TRKSTATUS-023 (aceptación
+  de `anti_theft`, `400` con `since`, respuesta de `GET /status/{device}`), los tests del panel comprueban
+  FR-TRKSTATUS-025, y `server/README.md` añade `anti_theft` a los valores documentados del campo `tracking`
+  (FR-TRKSTATUS-020).
 
 ## Tests
 

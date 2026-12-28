@@ -459,3 +459,129 @@ cases cover it. Risk low.
 
 1. Run the four checklist items of FR-TRKSTATUS-021 (TC-280) on the reference device before deployment.
 2. Human review of the schema migration before merge.
+
+---
+
+# Amendment of issue #146: the `anti_theft` tracking state
+
+Functional requirements: FR-TRKSTATUS-022 to FR-TRKSTATUS-026 (`functional.md`, "Estado antirrobo (#146)"). Origin:
+issue #146 (part of #122), owner's answer 4 of 2026-12-28. Test cases: `docs/changes/2026-12-26-2323-issue-146-122-rastrear-con-alta-frecuencia-mientr/testcases.md`
+(TC-016 to TC-023 for the server and the panel; TC-060 to TC-064 for the locator, specified in
+`../locator-anti-theft-tracking/technical.md` as TS-ATTRACK-013). Wire contract with the locator:
+`../locator-anti-theft-tracking/contract.md` (section 4). Decisions: ADR 0003, ADR 0006. Prerequisites: #86 and #145 are
+on `main`. No new dependency.
+
+**Hard to undo**: this part adds a schema migration that rebuilds the `samples` table (see "Migration (amendment)"), so
+the merge is left to a human.
+
+## Tiers (amendment)
+
+| Tier | Change |
+| --- | --- |
+| Server batch parsing (`telemetry/batch.rs`) | `Tracking` gains `AntiTheft`; the accepted `state` values become five; `since` stays only for `still`. |
+| Server device API (`telemetry.rs`) | Not affected: it binds `Tracking::state()` and `Tracking::since()`. |
+| Server persistence | One migration widens the `CHECK` of `samples.tracking_state` (table rebuild). |
+| Server panel API (`status.rs`) | Not affected: it returns the stored string (`anti_theft`) with no `since`. |
+| Server static files (`map.js`) | `TRACKING_TEXT` gains `anti_theft: 'antirrobo'`. |
+| Locator | Its own change: `../locator-anti-theft-tracking/technical.md` (TS-ATTRACK-013). |
+| Agent | Not affected. |
+
+## Technical requirements (amendment)
+
+| ID | FR | Requirement |
+| --- | --- | --- |
+| TS-TRKSTATUS-022 | 022 | `batch.rs`: `Tracking::AntiTheft` (`state()` → `"anti_theft"`, `since()` → `None` through the existing `_ => None`); `read_tracking` accepts `"anti_theft"` in the `state` match and returns `Tracking::AntiTheft` (the final catch-all arm `_ => Tracking::NoPermission` is replaced by `"no_permission" => Tracking::NoPermission` and `_ => Tracking::AntiTheft`, with the `state` match already limited to the five strings, so no state falls into another). `STATE_RULE` becomes `"must be one of moving, still, reduced, no_permission, anti_theft"`. A `since` with `anti_theft` hits the existing `_ if has_since` arm (`400`); `ANTI_THEFT`, `stealth` and any other string fail `STATE_RULE` (`400`); the batch is rejected before the transaction, so no fix and no sample is stored. |
+| TS-TRKSTATUS-023 | 022, 023 | Migration `server/migrations/20261228120000_samples_tracking_anti_theft.sql` (below) replaces the `CHECK` of `tracking_state` with the five values, keeping every other constraint. `ON CONFLICT (device_id, client_id) DO NOTHING` is unchanged, so a resent sample with `anti_theft` stores once (TC-018). |
+| TS-TRKSTATUS-024 | 023 | `status.rs` is unchanged: `tracking_state` goes out as `{"state": "anti_theft"}` and `since` is `NULL`, so it is omitted. A later sample without `tracking` still gives no `tracking` key (TS-TRKSTATUS-005). |
+| TS-TRKSTATUS-025 | 025 | `server/static/map.js`: `TRACKING_TEXT.anti_theft = 'antirrobo'`, so `trackingLine` gives «Rastreo: antirrobo». Nothing else changes: no new fetch or timer (FR-TRKSTATUS-009). |
+| TS-TRKSTATUS-026 | 024 | The locator's priority rule is TS-ATTRACK-013; the server stores the state it receives and does not decide the priority. |
+| TS-TRKSTATUS-027 | 026 | `server/README.md`: the `tracking` row of the field table lists the five values (`anti_theft` without `since`), the sample example or `400` list mentions it, "Device status" lists it, and "Map page" has the «Rastreo: antirrobo» line (FR-TRKSTATUS-020). |
+
+## Migration (amendment)
+
+SQLite cannot change a column `CHECK`, and `DROP COLUMN` fails on a column that appears in a `CHECK`, so the table is
+rebuilt. `samples` is not referenced by any foreign key (it is a child of `devices` only), so no `PRAGMA
+foreign_keys` change is needed inside sqlx's migration transaction. New file, later than the newest on `main`
+(`20261225230000_bursts.sql`):
+
+```sql
+-- Tracking state `anti_theft` on samples (issue #146): widens the CHECK of tracking_state by rebuilding the table.
+CREATE TABLE samples_new (
+    id               INTEGER PRIMARY KEY,
+    device_id        TEXT NOT NULL REFERENCES devices (id),
+    client_id        TEXT NOT NULL,
+    ts               INTEGER NOT NULL,     -- Unix ms, device clock
+    battery_level    INTEGER NOT NULL CHECK (battery_level BETWEEN 0 AND 100),
+    battery_charging INTEGER NOT NULL CHECK (battery_charging IN (0, 1)),
+    network_type     TEXT NOT NULL CHECK (network_type IN ('wifi', 'mobile', 'none')),
+    network_signal   INTEGER CHECK (network_signal BETWEEN -150 AND 0),  -- dBm; NULL when absent
+    received_at      INTEGER NOT NULL,     -- Unix ms, server clock
+    tracking_state   TEXT
+        CHECK (tracking_state IN ('moving', 'still', 'reduced', 'no_permission', 'anti_theft')),
+    tracking_since   INTEGER               -- Unix ms, device clock; only with 'still'
+        CHECK (tracking_since > 0)
+        CHECK (CASE WHEN tracking_state = 'still' THEN tracking_since IS NOT NULL ELSE tracking_since IS NULL END),
+    UNIQUE (device_id, client_id),
+    CHECK (network_type <> 'none' OR network_signal IS NULL)
+) STRICT;
+
+INSERT INTO samples_new (id, device_id, client_id, ts, battery_level, battery_charging, network_type,
+                         network_signal, received_at, tracking_state, tracking_since)
+SELECT id, device_id, client_id, ts, battery_level, battery_charging, network_type,
+       network_signal, received_at, tracking_state, tracking_since
+FROM samples;
+
+DROP TABLE samples;
+ALTER TABLE samples_new RENAME TO samples;
+CREATE INDEX samples_by_device_ts ON samples (device_id, ts);
+```
+
+Row ids are copied, so `ORDER BY ts DESC, id DESC` (the latest-sample rule) is unchanged. Existing rows satisfy the new
+`CHECK` because it is a superset. The unique index on `(device_id, client_id)` is recreated by `UNIQUE`; the only other
+index is `samples_by_device_ts`. `retention::purge`, `device_deletion::CHILD_DELETES`, `telemetry.rs` and `status.rs`
+use the table by name and need no change.
+
+- Data at risk: every row of `samples` is copied once; a failure rolls the whole migration back (sqlx runs it in one
+  transaction), leaving the old table. Take a copy of the SQLite file before deploying.
+- Rollback: redeploy the previous binary; it ignores the wider `CHECK`. If rows with `anti_theft` exist and the old
+  `CHECK` must come back, first `UPDATE samples SET tracking_state = 'moving' WHERE tracking_state = 'anti_theft';`
+  and rebuild the table with the four values (the `CREATE`/`INSERT`/`DROP`/`RENAME` above with the old list). The
+  rebuild loses nothing else.
+- The file is outside `src/**` and `tests/**`; see "Manual follow-ups (amendment)".
+
+## Files to change (amendment)
+
+| File | Change |
+| --- | --- |
+| `server/migrations/20261228120000_samples_tracking_anti_theft.sql` | New (above). |
+| `server/src/telemetry/batch.rs` | `Tracking::AntiTheft`, `read_tracking`, `STATE_RULE`. |
+| `server/static/map.js` | `TRACKING_TEXT.anti_theft`. |
+| `server/README.md` | TS-TRKSTATUS-027. |
+| `server/tests/tracking_status_anti_theft.rs` (new) | TC-016, TC-017, TC-018, TC-019 (routers in process, temporary SQLite; TC-017 posts three bad batches and counts rows in `fixes` and `samples`; TC-019 posts `moving`, `anti_theft`, then a sample without `tracking`, and reads `GET /status/{device}`). |
+| `server/tests/anti_theft_notice_readme.rs` | TC-020 (with TC-015, see `../anti-theft-mode/technical.md`). |
+| `server/tests/tracking_status_anti_theft_browser.rs` (new) | TC-021, TC-022 (headless Chrome, as `tracking_status_browser.rs`, `live_map_browser.rs`). |
+| `server/tests/anti_theft_notice_feature_path.rs` (new) | TC-023 (also in `../anti-theft-mode/technical.md`). |
+
+Test mapping by TS: TS-TRKSTATUS-022 TC-016, TC-017; TS-TRKSTATUS-023 TC-016, TC-018; TS-TRKSTATUS-024 TC-019;
+TS-TRKSTATUS-025 TC-021; TS-TRKSTATUS-026 TC-060 to TC-064 (locator); TS-TRKSTATUS-027 TC-020.
+
+Notes:
+
+- TC-021, second half. The test case says the line changes "after the periodic query", but FR-TRKSTATUS-009 and the
+  code load the status block once at page start (`map.js` calls `loadStatus()` once; the 30 s poll fetches only fixes),
+  and the functional specification is the authority. The test therefore opens a new page load after the `moving` sample
+  and checks «Rastreo: en movimiento» and no «antirrobo». A periodic status refresh is not added (it would change
+  FR-TRKSTATUS-009).
+- TC-022: "a new fix with the map open appears after the periodic query" is the existing fixes poll (FR-LIVEMAP); the
+  four coincident points are four rows of `fixes` with distinct `ts`, so the track keeps four points (no de-duplication
+  by position exists in `map.js`; the test asserts the count of drawn points).
+- TC-023: `GET /locations/{device}?from&to` already orders by `ts`; the case guards that a repeated position loses no
+  row.
+
+## Manual follow-ups (amendment)
+
+1. The migration, `server/static/map.js` and `server/README.md` are outside `src/**` and `tests/**` of `server/`: a
+   human must allow those paths or apply those files; TC-016 to TC-019 (CHECK), TC-021 and TC-020 fail until then.
+2. Human review of the schema migration before merge, and a backup copy of the database before deployment.
+3. Existing tests that assert the four-value list (`tracking_status.rs`, `tracking_status_readme.rs`, the `400` text with
+   `STATE_RULE`) are updated by the tests stage.

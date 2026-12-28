@@ -29,6 +29,8 @@ The `factory-update` workflow (installed with the other workflows) runs every da
 3. opens, or refreshes, an issue **"Agent factory vX.Y.Z is available"** (label `factory-update`) that tells you an update is coming and says whether a decision is yours: files to merge by hand, upgrade notes to act on, failing checks. Answer or act there; the update's pull request closes it when it merges. The supervisor never launches these issues into the factory;
 4. commits the result on `factory/update-vX.Y.Z` and opens, or refreshes, a pull request with the `factory-update` label. Its description holds the versions, the upgrade notes of every version in between, what the installer did, and the files left to merge by hand.
 
+Only the repository owner can run the workflow by hand; a manual run by anyone else is skipped. Its `ref` input, like `factory update --ref`, is a release tag `vX.Y.Z` (for example `v0.8.2`) or empty for the latest release. Any other value (a pre-release suffix, a missing `v`, spaces, quotes) fails at the check with a message naming it, and nothing is downloaded or created.
+
 It needs `FACTORY_TOKEN` with **Workflows: read and write** when the update changes a workflow (GitHub refuses a push that touches `.github/workflows/` otherwise), on top of the permissions in `docs/GITHUB.md`. The repository variable `FACTORY_UPDATES` decides what happens to the pull request:
 
 | Value | Effect |

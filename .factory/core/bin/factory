@@ -8,7 +8,7 @@
 #   .factory/core/bin/factory repair <issue>                               repair a technical stop
 #   .factory/core/bin/factory tickets <request>                            split a request into use cases
 #   .factory/core/bin/factory supervise [--dry-run]                        one supervisor pass
-#   .factory/core/bin/factory update [--check] [--ref <tag>]               update to a newer release
+#   .factory/core/bin/factory update [--check] [--ref vX.Y.Z] update to a newer release
 #   .factory/core/bin/factory migrate titles [--apply] [--all]             prefix existing titles with their origin
 #   .factory/core/bin/factory version
 set -euo pipefail

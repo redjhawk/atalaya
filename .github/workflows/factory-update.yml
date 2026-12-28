@@ -5,6 +5,8 @@
 # Repository variable FACTORY_UPDATES: `pr` (default) leaves the pull request for a human, since .factory/ and
 # .github/ decide what the agents may do; `auto` merges it once its checks pass, unless files are left to merge by
 # hand or the release has upgrade notes; `off` stops the workflow.
+# A manual run (Run workflow) is for the repository owner only; its input ref is a release tag vX.Y.Z, or empty for
+# the latest. Inputs and repository variables reach the scripts through env:, as data, never as shell code.
 # Pushing a change to .github/workflows/ needs FACTORY_TOKEN with Workflows: read and write.
 # Installed by the agent factory installer. Local edits are merged on update.
 name: factory-update
@@ -16,7 +18,7 @@ on:
       ref: {description: 'Release tag (empty: the latest)', required: false, default: ''}
 jobs:
   update:
-    if: vars.FACTORY_UPDATES != 'off'
+    if: vars.FACTORY_UPDATES != 'off' && (github.event_name == 'schedule' || github.actor == github.repository_owner)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -31,8 +33,12 @@ jobs:
           persist-credentials: false
       - name: Check
         id: check
+        env:
+          REF: ${{ inputs.ref }}
         run: |
-          out=$(.factory/core/bin/factory update --check ${{ inputs.ref && format('--ref {0}', inputs.ref) || '' }})
+          args=()
+          [ -z "$REF" ] || args=(--ref "$REF")
+          out=$(.factory/core/bin/factory update --check ${args[@]+"${args[@]}"})
           echo "$out"
           read -r state tag < <(tail -1 <<<"$out")
           echo "state=$state" >>"$GITHUB_OUTPUT"; echo "tag=$tag" >>"$GITHUB_OUTPUT"
@@ -42,10 +48,13 @@ jobs:
         env:
           TAG: ${{ steps.check.outputs.tag }}
           BASE: ${{ vars.FACTORY_BASE_BRANCH || 'main' }}
+          FACTORY_GIT_NAME: ${{ vars.FACTORY_GIT_NAME }}
+          FACTORY_GIT_EMAIL: ${{ vars.FACTORY_GIT_EMAIL }}
+          FACTORY_UPDATES: ${{ vars.FACTORY_UPDATES }}
         run: |
           gh auth setup-git
-          git config user.name "${{ vars.FACTORY_GIT_NAME || 'agent-factory' }}"
-          git config user.email "${{ vars.FACTORY_GIT_EMAIL || 'agent-factory@users.noreply.github.com' }}"
+          git config user.name "${FACTORY_GIT_NAME:-agent-factory}"
+          git config user.email "${FACTORY_GIT_EMAIL:-agent-factory@users.noreply.github.com}"
           branch="factory/update-$TAG"
           # A pull request for this release that was closed without merging: the owner declined it. Wait for a newer one.
           if [ -n "$(gh pr list --head "$branch" --state closed --json number,mergedAt -q '.[] | select(.mergedAt == null) | .number')" ]; then
@@ -66,7 +75,7 @@ jobs:
           title="Agent factory $TAG is available"
           if [ -n "$hold" ]; then
             plan="**Your decision is needed:** $hold. Read the sections below, make the changes they ask for on the branch \`$branch\` (or answer here), then merge the pull request."
-          elif [ "${{ vars.FACTORY_UPDATES }}" = auto ]; then
+          elif [ "$FACTORY_UPDATES" = auto ]; then
             plan="Nothing needs you: with \`FACTORY_UPDATES=auto\` the pull request is merged as soon as its checks pass, and this issue closes. To stop it, close the pull request or set \`FACTORY_UPDATES=pr\`."
           else
             plan="Review the pull request and merge it; this issue closes with it. Close the pull request to stay on the installed version."

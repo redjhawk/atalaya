@@ -78,7 +78,8 @@ parada también con alta precisión. Quieto sigue sin ninguna petición activa.
   termina y la sustituye la de FR-LOWBATT-008 (FR-LOWBATT-010).
 - **FR-HIACC-009**: Sin Google Play services, el rastreo sigue usando la ubicación por red de la plataforma
   (`LocationManager` con `NETWORK_PROVIDER`) en movimiento (con el intervalo y la distancia mínima de FR-TRACKING-004)
-  y para el punto de parada; nunca el proveedor `gps`.
+  y para el punto de parada; nunca el proveedor `gps`, salvo en el rastreo de alta frecuencia del modo antirrobo
+  (FR-ATTRACK-029, #146).
 - **FR-HIACC-010**: Fuera de un fix one-shot, `dumpsys location` en el device muestra una petición de alta precisión
   hecha para `com.jorge.locator` solo en rastreo normal, con Google Play services, y mientras el device está en
   movimiento o durante la petición del punto de parada; estando quieto tras el punto de parada, ninguna petición

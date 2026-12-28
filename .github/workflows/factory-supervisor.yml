@@ -45,6 +45,8 @@ jobs:
         with:
           ref: ${{ vars.FACTORY_BASE_BRANCH || 'main' }}
           persist-credentials: false
+          # Every tag and merge commit: a finished request closes in the release whose tag contains its work.
+          fetch-depth: 0
       - name: Tools
         run: |
           command -v claude >/dev/null || npm install -g "@anthropic-ai/claude-code@${{ vars.FACTORY_CLAUDE_VERSION || 'latest' }}"

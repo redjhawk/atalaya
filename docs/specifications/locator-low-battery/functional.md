@@ -11,6 +11,10 @@ rastreo normal pide alta precisión en movimiento. Al volver a rastreo normal es
 alta precisión (corrige FR-LOWBATT-010 y el punto 2 de FR-LOWBATT-020). El rastreo reducido no cambia: nunca alta
 precisión, tampoco para el punto de parada.
 
+Issue #146: con una activación conocida del modo antirrobo, el rastreo de alta frecuencia sustituye al rastreo normal y
+al reducido salvo por debajo del 5 % sin cargar; el modo de batería de esta especificación se sigue evaluando y decide
+el texto de la notificación y el rastreo al salir (FR-ATTRACK-022 a FR-ATTRACK-024, FR-ATTRACK-015).
+
 ## Propósito
 
 Con poca batería, el device sigue dejando en el mapa un recorrido aproximado sin agotarse antes de tiempo. Mientras la

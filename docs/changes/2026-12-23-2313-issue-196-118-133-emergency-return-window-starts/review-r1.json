@@ -1,0 +1,18 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/calls/ReturnWindowStore.kt",
+    "line": 7,
+    "category": "nit",
+    "body": "`dir` is declared as a property (`private val dir`) but only used to build `file`. Make it a plain constructor parameter.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/calls/CallScreener.kt",
+    "line": 85,
+    "category": "simplify",
+    "body": "`ReturnWindowStore.load/save/clear` already swallow their own failures, so the extra `try/catch (Exception)` in `expireReturnWindow` and `openReturnWindow` is largely redundant defensive code (the catch-all also hides clock or logic errors). Keep one layer, or narrow the catch.",
+    "axis": "standards",
+    "id": "R1-02"
+  }
+]
