@@ -23,8 +23,10 @@
 // for the owner frees its place. The owner sets the priority of a request with one label, priority:must, :should,
 // :could or :wont; use cases of a request without a launchable priority are not launched. The queue goes by the
 // request's priority, then the request's sub-issue order, then a Claude agent that orders the candidates (bugs that
-// block, dependencies, size, age). One request at a time: use cases of another request wait until the request in
-// focus has no issue left in the factory (FACTORY_QUEUE_BY_REQUEST=off: no). The factory's own work belongs to an AI
+// block, dependencies, size, age). One request at a time: use cases of another request wait while the request in
+// focus has an issue in the factory (FACTORY_QUEUE_BY_REQUEST=off: no). When every open issue of the request in focus
+// waits for a person and it has no ready use case, the focus passes to the next request; it comes back once the
+// request has work again and ranks first. The factory's own work belongs to an AI
 // request (type:ai-request), a request with the priority the factory gave it at creation, which the owner may change:
 // a base bug goes ahead of everything, and at the same priority owner requests go before AI requests.
 // Before it relaunches anything, a probe agent checks that the runner can run agents with Bash. When it
@@ -64,7 +66,7 @@ const SUPERVISOR_RE = /<!-- factory-supervisor (\{.*?\}) -->/;
 const RETRIED = new Set(['error', 'crash', 'merge-failed', 'not-started']);
 // Stops repaired at once: relaunching them unchanged would stop again the same way.
 export const REPAIRED = new Set(['gate', 'blocked-env']);
-// Open issues with one of these labels, or with a factory:* label (it has been in the factory), are not launched.
+// Open issues with one of these labels, or with a stage label (it has been in the factory) or factory:tickets (it is split), are not launched.
 // type:request is the owner's request, a parent: the factory develops its use cases (its sub-issues), not it.
 export const REQUEST_LABEL = 'type:request';
 // type:ai-request is a request the factory opened for its own work (a base bug, a follow-up of no open request): the
@@ -193,7 +195,7 @@ export function decide(s) {
     return relaunch(reason, progress, false, 'the usage limit has reset');
   }
   if (reason === 'base-bug' || reason === 'waiting-issue') {
-    if (s.blockers?.[m.waiting_on] !== 'CLOSED') return none(`waiting for #${m.waiting_on}`, true);
+    if (s.blockers?.[m.waiting_on] !== 'CLOSED') return none(`waiting for #${m.waiting_on}`, true, { waitingOn: Number(m.waiting_on) });
     return counted(since, `#${m.waiting_on} is closed`);
   }
   if (REPAIRED.has(reason)) return repair(`stopped with ${reason}`);
@@ -313,8 +315,8 @@ export function freeSlots(decisions, maxActive) {
 }
 
 /**
- * Open issues the supervisor may launch: by a trusted author, never in the factory (no `factory:*` label: that prefix
- * is the factory's), not excluded by a label, and carrying the required label when there is one.
+ * Open issues the supervisor may launch: by a trusted author, never in the factory (no stage label; the owner's
+ * factory:small does not count, factory:tickets waits to be split), not excluded by a label, and carrying the required label when there is one.
  * Returns { candidates, skipped: [{number, why}] }; issues by untrusted authors, issues in the factory, requests and
  * the other excluding labels are not even listed; an issue set aside with factory-hold is.
  */
@@ -323,7 +325,7 @@ export function launchCandidates(issues, trusted, rules = queueRules()) {
   const skipped = [];
   for (const i of issues) {
     if (!trusted.includes(i.author)) continue;
-    if (i.labels.some((l) => (EXCLUDED_LABELS.includes(l) && l !== HOLD_LABEL) || l.startsWith('factory:'))) continue;
+    if (i.labels.some((l) => (EXCLUDED_LABELS.includes(l) && l !== HOLD_LABEL) || isStageLabel(l) || l === TICKETS_LABEL)) continue;
     if (i.labels.includes(HOLD_LABEL)) { skipped.push({ number: i.number, why: WHY.hold }); continue; }
     const skip = i.labels.find((l) => rules.skip.includes(l));
     if (skip) { skipped.push({ number: i.number, why: `label ${skip}` }); continue; }
@@ -415,9 +417,10 @@ export function gateByPriority(candidates, requestOf, requestLabels) {
 /**
  * The candidates of a pass: gated by priority, then by their blockers, then (byRequest) by the request in focus. Each
  * step takes only the survivors of the one before, so an issue gets one reason, a priority reason first.
- * Returns { candidates, left: [{number, why}], notes, ranks, focus }.
+ * waits: the issues in the factory that wait for a person (waitsForPerson).
+ * Returns { candidates, left: [{number, why}], notes, ranks, focus, kinds, waitingRequests }.
  */
-export function planQueue({ candidates, requestOf, requestLabels, inFactory, blockers, byRequest }) {
+export function planQueue({ candidates, requestOf, requestLabels, inFactory, blockers, byRequest, waits = new Set() }) {
   const gate = gateByPriority(candidates, requestOf, requestLabels);
   const deps = unblocked(gate.candidates, blockers);
   const isAi = (r) => r != null && requestLabels(r).includes(AI_REQUEST_LABEL);
@@ -427,14 +430,16 @@ export function planQueue({ candidates, requestOf, requestLabels, inFactory, blo
   let ready = deps.ready;
   let held = [];
   let focus = null;
+  let waitingRequests = [];
   if (byRequest) {
     const rankOfRequest = (r) => priorityOf(requestLabels(r)).rank;
-    ({ ready, held, focus } = requestFocus(ready, inFactory, requestOf, rankOfRequest, isAi, isBaseBug));
+    ({ focus, waitingRequests } = chooseFocus(ready, inFactory, requestOf, rankOfRequest, isAi, isBaseBug, waits));
+    ({ ready, held } = holdOthers(ready, focus, requestOf, isBaseBug));
   }
   const kinds = new Map(ready.map((i) => [i.number,
     isBaseBug(i.number) ? 'base-bug' : isAi(requestOf(i.number)) ? 'ai-request' : 'owner']));
   const left = [...gate.excluded, ...deps.blocked, ...held].sort((a, b) => a.number - b.number);
-  return { candidates: ready, left, notes: gate.notes, ranks: gate.ranks, focus, kinds };
+  return { candidates: ready, left, notes: gate.notes, ranks: gate.ranks, focus, kinds, waitingRequests };
 }
 
 /**
@@ -494,16 +499,39 @@ export function aiRequestLines(open) {
  * candidates that belong to no request (loose issues) and base bugs (isBaseBug(number)) are never held, and a base bug
  * never puts its AI request in focus. requestOf(number) gives the request an issue belongs to (its parent, or its
  * parent's parent for a technical task), or null; rankOfRequest(r) its rank (0 must, 1 should, 2 could) or null.
- * inFactory: numbers of the open issues in the factory. Returns { ready, held: [{number, why}], focus }.
+ * inFactory: numbers of the open issues in the factory; waits: those of them that wait for a person (waitsForPerson).
+ * A request that waits for people (every one of its issues in the factory waits for a person, and no candidate) does
+ * not hold the focus: the focus passes to the next request, and comes back once it has work again. Nothing is
+ * remembered between passes. Returns { ready, held: [{number, why}], focus }.
  */
-export function requestFocus(candidates, inFactory, requestOf, rankOfRequest, isAi = () => false, isBaseBug = () => false) {
+export function requestFocus(candidates, inFactory, requestOf, rankOfRequest, isAi = () => false, isBaseBug = () => false,
+  waits = new Set()) {
+  const { focus } = chooseFocus(candidates, inFactory, requestOf, rankOfRequest, isAi, isBaseBug, waits);
+  return { ...holdOthers(candidates, focus, requestOf, isBaseBug), focus };
+}
+
+/**
+ * The request in focus (requestFocus) and the requests that wait for people: [{ request, issues }], by request number,
+ * each with its open issues in the factory, highest number first.
+ */
+function chooseFocus(candidates, inFactory, requestOf, rankOfRequest, isAi, isBaseBug, waits) {
   const ranked = (ns) => ns.filter((n) => !isBaseBug(n)).map(requestOf).filter((r) => r != null && rankOfRequest(r) != null);
   const key = (r) => [rankOfRequest(r), isAi(r) ? 1 : 0, r];
   const before = (a, b) => { const [x, y] = [key(a), key(b)]; return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
   const first = (rs) => rs.reduce((best, r) => (best == null || before(r, best) < 0 ? r : best), null);
-  const started = ranked(inFactory);
-  const waiting = ranked(candidates.map((i) => i.number));
-  const focus = started.length ? first(started) : first(waiting);
+  const withCandidate = new Set(ranked(candidates.map((i) => i.number)));
+  const inFactoryRequests = new Set(ranked(inFactory));
+  const goesOn = new Set(ranked(inFactory.filter((n) => !waits.has(n))));
+  const started = [...inFactoryRequests].filter((r) => goesOn.has(r) || withCandidate.has(r));
+  const focus = started.length ? first(started) : first([...withCandidate]);
+  const waitingRequests = [...inFactoryRequests].filter((r) => !started.includes(r)).sort((a, b) => a - b)
+    .map((request) => ({ request,
+      issues: [...new Set(inFactory.filter((n) => !isBaseBug(n) && requestOf(n) === request))].sort((a, b) => b - a) }));
+  return { focus, waitingRequests };
+}
+
+/** Candidates of the request in focus, of no request and base bugs are ready; the others are held. */
+function holdOthers(candidates, focus, requestOf, isBaseBug) {
   const ready = [];
   const held = [];
   for (const i of candidates) {
@@ -511,7 +539,31 @@ export function requestFocus(candidates, inFactory, requestOf, rankOfRequest, is
     if (r == null || r === focus || isBaseBug(i.number)) ready.push(i);
     else held.push({ number: i.number, why: `request #${focus} comes first (this is #${r}'s)` });
   }
-  return { ready, held, focus };
+  return { ready, held };
+}
+
+/**
+ * The issues in the factory that wait for a person, as a Set of numbers. decisions: [{ issue, busy, waitingOn? }] of
+ * the pass. An issue waits for a person when the factory does not go on with it without the owner (busy false); one
+ * waiting for another issue (waitingOn) waits for a person exactly when that issue, in the factory, does. A waited-for
+ * issue not in the factory, a cycle or a self-reference goes on: its request keeps the focus.
+ */
+export function waitsForPerson(decisions) {
+  const byIssue = new Map(decisions.map((d) => [d.issue, d]));
+  const waits = (d, seen) => {
+    if (d.waitingOn == null) return !d.busy;
+    if (seen.has(d.issue)) return false;
+    seen.add(d.issue);
+    const next = byIssue.get(d.waitingOn);
+    return next != null && waits(next, seen);
+  };
+  return new Set(decisions.filter((d) => waits(d, new Set())).map((d) => d.issue));
+}
+
+/** The summary lines of the requests that wait for people: `request #A waits for the owner (#X, #Y); next: request #B|none`. */
+export function waitLines(waitingRequests, focus) {
+  const next = focus == null ? 'none' : `request #${focus}`;
+  return waitingRequests.map((w) => `request #${w.request} waits for the owner (${w.issues.map((n) => `#${n}`).join(', ')}); next: ${next}`);
 }
 
 const BODY_CHARS = 2000;
@@ -793,9 +845,9 @@ function giveUp(repo, issue, d) {
   gh(['issue', 'comment', String(issue), '-R', repo, '--body-file', '-'],
     `${FACTORY_MARKER}\n<!-- factory-supervisor ${JSON.stringify(meta)} -->\n` +
     `The supervisor stops retrying: ${d.why}. Look at the last stop above and answer in a comment to resume the factory.${runLink()}\n`);
-  // One factory:* label at a time, as set_stage_label in lib.sh does.
+  // One stage label at a time, as set_stage_label in lib.sh does; the owner's factory:small stays.
   gh(['label', 'create', 'factory:needs-human', '--color', 'BFD4F2', '--force', '-R', repo]);
-  const old = d.labels.filter((l) => l.startsWith('factory:') && l !== 'factory:needs-human');
+  const old = d.labels.filter((l) => isStageLabel(l) && l !== 'factory:needs-human');
   gh(['issue', 'edit', String(issue), '-R', repo, '--add-label', 'factory:needs-human', ...old.flatMap((l) => ['--remove-label', l])]);
 }
 
@@ -1064,16 +1116,22 @@ function main() {
   const issues = inFactoryIssues(open);
   const timeLimit = jobTimeLimit(repo);
 
+  // An issue whose state cannot be read goes on without the owner: it keeps its place and its request's focus.
   let decisions = issues.map(({ number, labels }) => {
-    const all = comments(repo, number);
-    const lastStop = all.map((c) => classify(c, trusted)).filter((e) => e.kind === 'stop').sort((a, b) => a.at - b.at).at(-1);
-    const blockers = {};
-    const waitingOn = lastStop?.marker.waiting_on;
-    if (waitingOn) blockers[waitingOn] = ghJson(['issue', 'view', String(waitingOn), '-R', repo, '--json', 'state']).state;
-    const runs = relevantRuns(repo, byIssue.get(number) ?? [], timeLimit);
-    return { issue: number, labels, ...decide({ now, labels, comments: all, runs, runsSince: since, trusted, blockers }) };
+    try {
+      const all = comments(repo, number);
+      const lastStop = all.map((c) => classify(c, trusted)).filter((e) => e.kind === 'stop').sort((a, b) => a.at - b.at).at(-1);
+      const blockers = {};
+      const waitingOn = lastStop?.marker.waiting_on;
+      if (waitingOn) blockers[waitingOn] = ghJson(['issue', 'view', String(waitingOn), '-R', repo, '--json', 'state']).state;
+      const runs = relevantRuns(repo, byIssue.get(number) ?? [], timeLimit);
+      return { issue: number, labels, ...decide({ now, labels, comments: all, runs, runsSince: since, trusted, blockers }) };
+    } catch (e) {
+      return { issue: number, labels, action: 'none', busy: true, why: `state unreadable: ${firstLine(e)}` };
+    }
   });
   decisions = applyGlobalLimit(decisions, now);
+  const waits = waitsForPerson(decisions);
 
   // A launched issue has no stage label until its run starts: its run keeps it from being launched again, and it
   // holds a place in development like the issues in the factory.
@@ -1092,13 +1150,15 @@ function main() {
   let ranks = new Map();
   let kinds = new Map();
   let aiLines = [];
+  let focusLines = [];
   const requestOrder = new Map();
   if (free > 0) {
     aiLines = aiRequestLines(open);
     const requestOf = requestLookup(repo, open);
     const inFactory = issues.map((i) => i.number);
     const plan = planQueue({ candidates: fresh.candidates, requestOf, requestLabels: requestOf.labels, inFactory,
-      blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off' });
+      blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off', waits });
+    focusLines = waitLines(plan.waitingRequests, plan.focus);
     candidates = plan.candidates;
     ranks = plan.ranks;
     kinds = plan.kinds;
@@ -1151,7 +1211,7 @@ function main() {
 
   const lines = [`supervisor ${now}${dryRun ? ' (dry run)' : ''}, ${probeLine}`,
     ...decisions.map((d) => `#${d.issue}\t${d.action}\t${d.busy ? 'busy' : 'free'}\t${d.reason ?? ''}\t${d.why}`),
-    queueLine, ...aiLines,
+    queueLine, ...aiLines, ...focusLines,
     ...launches.map((l) => (l.failed ? `#${l.issue}\tlaunch failed\tlaunch of #${l.issue} failed: ${l.failed}` : `#${l.issue}\tlaunch\t${l.why}`)),
     ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`), ...notes.map((l) => `#${l.number}\tnote\t${l.why}`), ...requestLines];
   console.log(lines.join('\n'));

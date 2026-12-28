@@ -2,6 +2,8 @@
 # demand, it checks the factory's latest release; when it is newer than the installed one, it opens (or refreshes) a
 # pull request that updates the factory, with the upgrade notes and what is left to merge by hand, and an issue
 # (label factory-update) that tells the owner, says whether a decision is theirs, and closes when the update merges.
+# Then it closes the older update pull requests that hold only its own commit, with their notices and a "Superseded
+# by" comment, keeps open those with the owner's commits (named in the new notice), and deletes no branch.
 # Repository variable FACTORY_UPDATES: `pr` (default) leaves the pull request for a human, since .factory/ and
 # .github/ decide what the agents may do; `auto` merges it once its checks pass, unless files are left to merge by
 # hand or the release has upgrade notes; `off` stops the workflow.
@@ -71,6 +73,33 @@ jobs:
           grep -q '^## To merge by hand' "$RUNNER_TEMP/summary.md" && hold="files are left to merge by hand (*.factory-new)"
           [ -n "$hold" ] || ! grep -q '^#### Upgrade notes' "$RUNNER_TEMP/summary.md" || hold="this release has upgrade notes to act on"
           echo "hold=$hold" >>"$GITHUB_OUTPUT"
+          # Outdated update pull requests (open, of an older release): closed below when every commit on them is the
+          # factory's update commit (fewer than 100, so none is hidden), kept open and named in the notice otherwise.
+          factory_only() { # factory_only <tag> <commit subjects>
+            local s count=0
+            while IFS= read -r s; do
+              [ "$s" = "chore(factory): update the agent factory to $1" ] || return 1
+              count=$((count + 1))
+            done <<<"$2"
+            [ "$count" -lt 100 ]
+          }
+          older() { # older <major minor patch> <major minor patch>: the first release is older than the second
+            (( 10#$1 < 10#$4 || (10#$1 == 10#$4 && (10#$2 < 10#$5 || (10#$2 == 10#$5 && 10#$3 < 10#$6))) ))
+          }
+          close_prs=() kept_prs=()
+          if [[ $TAG =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            new=("${BASH_REMATCH[@]:1}")
+            while read -r n head; do
+              [[ $n =~ ^[0-9]+$ && $head =~ ^factory/update-(v([0-9]+)\.([0-9]+)\.([0-9]+))$ ]] || continue
+              old=${BASH_REMATCH[1]}
+              older "${BASH_REMATCH[@]:2}" "${new[@]}" || continue
+              if subjects=$(gh pr view "$n" --json commits -q '.commits[].messageHeadline') && factory_only "$old" "$subjects"; then
+                close_prs+=("$n $old")
+              else
+                kept_prs+=("$n")
+              fi
+            done < <(gh pr list --label factory-update --state open --limit 100 --json number,headRefName -q '.[] | "\(.number) \(.headRefName)"' || true)
+          fi
           # The notice: an issue for the owner (the factory never develops factory-update issues), closed by the merge.
           title="Agent factory $TAG is available"
           if [ -n "$hold" ]; then
@@ -80,7 +109,13 @@ jobs:
           else
             plan="Review the pull request and merge it; this issue closes with it. Close the pull request to stay on the installed version."
           fi
-          { printf '%s\n\n' "$plan"; cat "$RUNNER_TEMP/summary.md"; } >"$RUNNER_TEMP/notice.md"
+          {
+            printf '%s\n\n' "$plan"
+            for n in ${kept_prs[@]+"${kept_prs[@]}"}; do
+              printf '#%s holds your changes: carry them over to this branch or close it\n\n' "$n"
+            done
+            cat "$RUNNER_TEMP/summary.md"
+          } >"$RUNNER_TEMP/notice.md"
           issue=$(gh issue list --label factory-update --state open --search "\"$title\" in:title" --json number -q '.[0].number')
           if [ -n "$issue" ]; then
             gh issue edit "$issue" --body-file "$RUNNER_TEMP/notice.md" >/dev/null
@@ -91,9 +126,30 @@ jobs:
           if pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number') && [ -n "$pr" ]; then
             gh pr edit "$pr" --body-file "$RUNNER_TEMP/summary.md"
           else
-            gh pr create --base "$BASE" --head "$branch" --title "Update the agent factory to $TAG" --label factory-update --body-file "$RUNNER_TEMP/summary.md"
-            pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number')
+            created=$(gh pr create --base "$BASE" --head "$branch" --title "Update the agent factory to $TAG" --label factory-update --body-file "$RUNNER_TEMP/summary.md") || exit 1
+            pr=$(grep -oE '[0-9]+$' <<<"$created" || true)
+            [ -n "$pr" ] || pr=$(gh pr list --head "$branch" --state open --json number -q '.[0].number')
           fi
+          # Close the factory-only outdated pull requests and their open notices, each after one comment. Branches stay.
+          # The comment names the new pull request and notice: without both numbers, nothing is closed.
+          if [ ${#close_prs[@]} -gt 0 ] && { [ -z "$pr" ] || [ -z "$issue" ]; }; then
+            echo "::warning::outdated update pull requests left open: the new pull request or notice number is unknown"
+            close_prs=()
+          fi
+          for entry in ${close_prs[@]+"${close_prs[@]}"}; do
+            read -r n old <<<"$entry"
+            msg="Superseded by the update to $TAG: #$pr, #$issue"
+            if ! { gh pr comment "$n" --body "$msg" >/dev/null && gh pr close "$n" >/dev/null; }; then
+              echo "::warning::could not close #$n"; continue
+            fi
+            notice=""
+            while IFS=$'\t' read -r num t; do
+              if [ -z "$notice" ] && [[ $num =~ ^[0-9]+$ ]] && [ "$t" = "Agent factory $old is available" ]; then notice=$num; fi
+            done < <(gh issue list --label factory-update --state open --search "\"Agent factory $old is available\" in:title" --json number,title -q '.[] | "\(.number)\t\(.title)"' || true)
+            if [ -n "$notice" ] && ! { gh issue comment "$notice" --body "$msg" >/dev/null && gh issue close "$notice" >/dev/null; }; then
+              echo "::warning::could not close #$notice"
+            fi
+          done
           echo "pr=$pr" >>"$GITHUB_OUTPUT"; echo "issue=$issue" >>"$GITHUB_OUTPUT"
       - name: Merge (FACTORY_UPDATES=auto)
         if: vars.FACTORY_UPDATES == 'auto' && steps.update.outputs.pr != ''

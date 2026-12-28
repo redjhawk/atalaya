@@ -447,9 +447,12 @@ EOF
 #   issue        code of another issue that is not on the base branch yet (the report names it, #n): waits for
 #                that issue to be closed, then the supervisor resumes this one; when it is closed already, the
 #                stage runs again on the merged base branch;
-#   base-branch  tests outside this change fail: the whole suite runs on the base branch; failing there too, a
-#                base-bug issue is opened and waited for; passing, the stage runs again with that verdict;
-#   anything else, environment included: a blocked-env stop, which the supervisor repairs.
+#   base-branch  tests outside this change fail: the base check runs (base_suite: the suite on the base branch);
+#                failing there too, a base-bug issue is opened and waited for; passing, the stage runs again with
+#                that verdict;
+#   environment  a problem of the runner: the base check runs too; failing there, the issue waits for a base bug
+#                as for base-branch; passing, or when the check cannot run, a blocked-env stop;
+#   anything else: a blocked-env stop, which the supervisor repairs.
 # Returns only when the stage should run again, with the feedback for its agent in BLOCKED_FEEDBACK.
 BLOCKED_FEEDBACK=""
 DOWNLOAD_PATTERN='download|no network|offline|internet access|package registry|\b(npm (pack|install|i)|pip (download|install)|cargo (add|fetch)|go get|git clone)\b'
@@ -515,6 +518,15 @@ $blocked"
          return 0 ;;
       1) wait_for_base_fix "$blocked" "$out" ;;
       *) die "could not prepare a worktree of $FACTORY_BASE_BRANCH to check the report: $(tail -5 <<<"$out")" ;;
+    esac
+  fi
+  if grep -qiE '^Category:[[:space:]]*environment' <<<"$blocked"; then
+    log "$stage stage: checking $FACTORY_BASE_BRANCH for an environment report"
+    rc=0; out=$(base_suite 2>&1) || rc=$?
+    case $rc in
+      0) log "$stage stage: the suite passes on $FACTORY_BASE_BRANCH, so the environment report goes to repair" ;;
+      1) wait_for_base_fix "$blocked" "$out" ;;
+      *) log "$stage stage: the base check could not run: $(tail -5 <<<"$out")" ;;
     esac
   fi
   stop_for_user blocked blocked-env "${who^} cannot finish for a reason outside this change:
@@ -659,20 +671,31 @@ commit_base_merge() {
   git commit -q -m "chore(factory): merge $FACTORY_BASE_BRANCH into #$ISSUE (tests relocked)" -m "Refs: #$ISSUE"
 }
 
-# base_suite: the whole suite on the base branch, in a separate worktree. It checks a developer's report
-# that tests outside this change already fail there. Prints the output. Exit status 1 when the suite
-# fails, 2 when the worktree cannot be prepared.
+# base_suite: the base check, the suite on the base branch in a separate worktree. It checks a report that tests
+# outside this change already fail there (base-branch), or that the runner is broken (environment). The suite is
+# the bound component's; with components declared and none bound yet, every component's in declaration order;
+# without components, the whole suite. Prints the output. Exit status 1 when a suite fails, 2 when the worktree
+# or a setup cannot be prepared.
 base_suite() {
-  local dir rc=0
+  local dir rc=0 c crc
   dir=$(mktemp -d)
   git worktree add -q --detach "$dir" "origin/$FACTORY_BASE_BRANCH" || return 2
-  if ! (cd "$dir" && project_setup >/dev/null 2>&1); then
-    rc=2
+  if components_declared && [ -z "${COMPONENT:-}" ]; then
+    for c in $(component_names); do
+      crc=0
+      (cd "$dir" && activate_component "$c" && suite_in_worktree) || crc=$?
+      if [ "$crc" = 2 ]; then rc=2; elif [ "$crc" != 0 ] && [ "$rc" = 0 ]; then rc=1; fi
+    done
   else
-    (cd "$dir" && run_all_tests) || rc=1
+    (cd "$dir" && suite_in_worktree) || rc=$?
   fi
   git worktree remove --force "$dir" >/dev/null 2>&1 || rm -rf "$dir"
   return $rc
+}
+
+suite_in_worktree() { # the project's setup, then its suite, in the current directory: 0 passes, 1 fails, 2 setup fails
+  project_setup >/dev/null 2>&1 || return 2
+  run_all_tests || return 1
 }
 
 BASE_BUG_LABEL="base-bug" # no factory: prefix, which set_stage_label replaces on the bug's own issue
@@ -1186,10 +1209,13 @@ check_record() {
 
 # fetch_check_log <name> <job> <file>: one attempt at the log of a check's job, cleaned into <file>. A failed fetch or
 # a log without a non-blank line fails the attempt: its error, on one line, goes to ${file%.log}.err and the run's log.
+# A recent gh refuses a log with terminal escape sequences (colours) unless told otherwise, and an older one does not
+# know the option: it is passed only when gh asks for it. The sequences are removed from the log.
 fetch_check_log() {
-  local name=$1 job=$2 file=$3 err=${3%.log}.err error
-  if gh api "repos/$REPO/actions/jobs/$job/logs" >"$file.raw" 2>"$err"; then
-    sed -E 's/^[0-9T:.-]+Z //' "$file.raw" | gate_log | { grep -vE '^##\[(group|endgroup)\]' || true; } >"$file"
+  local name=$1 file=$3 err=${3%.log}.err error path="repos/$REPO/actions/jobs/$2/logs"
+  if gh api "$path" >"$file.raw" 2>"$err" ||
+    { grep -qF -e '--allow-escape-sequences' "$err" && gh api "$path" --allow-escape-sequences >"$file.raw" 2>"$err"; }; then
+    sed -E 's/\x1b\[[0-9;?]*[[:alpha:]]//g; s/^[0-9T:.-]+Z //' "$file.raw" | gate_log | { grep -vE '^##\[(group|endgroup)\]' || true; } >"$file"
     if grep -q '[^[:space:]]' "$file"; then rm -f "$err"; return 0; fi
     error='the log was empty'
   else
