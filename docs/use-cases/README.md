@@ -347,10 +347,10 @@ Ciclo del modo antirrobo (`docs/specifications/anti-theft-mode/functional.md`, `
 - [UC-ANTITHEFT-006](anti-theft-mode/UC-ANTITHEFT-006-consultar-el-estado-del-modo-antirrobo-desde-el-device.md): el device consulta su estado por el device API.
 - [UC-ANTITHEFT-007](anti-theft-mode/UC-ANTITHEFT-007-suprimir-un-device-con-activaciones.md): la supresión de un device borra sus activaciones y eventos.
 
-- [UC-ANTITHEFT-008](anti-theft-mode/UC-ANTITHEFT-008-avisar-al-device-al-activar-renovar-o-desactivar.md): el server crea `ANTI_THEFT_CHANGED` al activar, renovar y desactivar (#146).
-- [UC-ANTITHEFT-009](anti-theft-mode/UC-ANTITHEFT-009-recibir-el-aviso-y-no-recibirlo-al-expirar.md): el device recibe el aviso por la conexión o la cola; la expiración no lo crea (#146).
+- [UC-ANTITHEFT-010](anti-theft-mode/UC-ANTITHEFT-010-avisar-al-device-al-activar-renovar-o-desactivar.md): el server crea `ANTI_THEFT_CHANGED` al activar, renovar y desactivar (#146).
+- [UC-ANTITHEFT-011](anti-theft-mode/UC-ANTITHEFT-011-recibir-el-aviso-y-no-recibirlo-al-expirar.md): el device recibe el aviso por la conexión o la cola; la expiración no lo crea (#146).
 
-FR-ANTITHEFT-030 y FR-ANTITHEFT-039 (documentación en `server/README.md`) no tienen comportamiento visible y no
+FR-ANTITHEFT-030 y FR-ANTITHEFT-051 (documentación en `server/README.md`) no tienen comportamiento visible y no
 pertenecen a ningún caso de uso.
 
 ## locator-anti-theft-tracking

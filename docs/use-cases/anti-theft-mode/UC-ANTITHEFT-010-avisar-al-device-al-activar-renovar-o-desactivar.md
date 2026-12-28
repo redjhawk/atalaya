@@ -1,4 +1,4 @@
-# UC-ANTITHEFT-008: Avisar al device al activar, renovar o desactivar
+# UC-ANTITHEFT-010: Avisar al device al activar, renovar o desactivar
 
 Especificación: `docs/specifications/anti-theft-mode/functional.md` (sección «Aviso al device», #146). Equivalente a
 UC-CALLPOLICY-002 para la política de llamadas.
@@ -17,29 +17,29 @@ Persona del panel, con su sesión.
 1. La persona del panel activa el modo antirrobo del device y el server crea la activación nueva con `201`
    (UC-ANTITHEFT-001).
 2. En la misma operación, el server crea para el device un comando `ANTI_THEFT_CHANGED` en `pending`, salvo que ya tenga
-   uno en `pending` (FR-ANTITHEFT-032).
+   uno en `pending` (FR-ANTITHEFT-044).
 3. La persona del panel renueva (`200`, UC-ANTITHEFT-002): el server crea otro `ANTI_THEFT_CHANGED` con la misma regla
-   (FR-ANTITHEFT-033).
+   (FR-ANTITHEFT-045).
 4. La persona del panel desactiva (`200`, UC-ANTITHEFT-003): el server crea otro `ANTI_THEFT_CHANGED` con la misma
-   regla (FR-ANTITHEFT-034).
+   regla (FR-ANTITHEFT-046).
 5. El comando no lleva el estado: tiene `id`, `type`, `status` y `created_at`, y el device lo consulta en
-   `GET /anti-theft-status/{device}` (UC-ANTITHEFT-006, FR-ANTITHEFT-036).
+   `GET /anti-theft-status/{device}` (UC-ANTITHEFT-006, FR-ANTITHEFT-048).
 
 ## Flujos alternativos
 
 - **A1. Ya hay uno `pending`**: no se crea otro; acciones simultáneas del mismo device dejan como mucho uno
-  (FR-ANTITHEFT-032, FR-ANTITHEFT-037).
-- **A2. Activar con una vigente** (`200`, FR-ANTITHEFT-002): no crea ningún comando (FR-ANTITHEFT-032).
+  (FR-ANTITHEFT-044, FR-ANTITHEFT-049).
+- **A2. Activar con una vigente** (`200`, FR-ANTITHEFT-002): no crea ningún comando (FR-ANTITHEFT-044).
 - **A3. Otros comandos**: un `REQUEST_LOCATION` o un `UPDATE_CALL_POLICY` pendiente no impide crear el aviso, y el aviso
-  no cuenta como pendiente para forzar actualización ni para el aviso de política de llamadas (FR-ANTITHEFT-038).
+  no cuenta como pendiente para forzar actualización ni para el aviso de política de llamadas (FR-ANTITHEFT-050).
 - **A4. Solo ese device**: el comando se crea únicamente para el device de la acción; la supresión del device lo borra
-  (FR-ANTITHEFT-038, UC-ANTITHEFT-007).
+  (FR-ANTITHEFT-050, UC-ANTITHEFT-007).
 
 ## Flujos de error
 
-- **E1. Petición rechazada** (`404`, `409`, `503`): no se crea ningún comando (FR-ANTITHEFT-035).
+- **E1. Petición rechazada** (`404`, `409`, `503`): no se crea ningún comando (FR-ANTITHEFT-047).
 - **E2. Fallo de la base de datos**: `503`; no queda el evento sin su comando ni un comando sin su evento
-  (FR-ANTITHEFT-037).
+  (FR-ANTITHEFT-049).
 
 ## Postcondiciones
 
@@ -47,4 +47,4 @@ Persona del panel, con su sesión.
 
 ## Requisitos cubiertos
 
-FR-ANTITHEFT-032, FR-ANTITHEFT-033, FR-ANTITHEFT-034, FR-ANTITHEFT-036, FR-ANTITHEFT-037, FR-ANTITHEFT-038.
+FR-ANTITHEFT-044, FR-ANTITHEFT-045, FR-ANTITHEFT-046, FR-ANTITHEFT-048, FR-ANTITHEFT-049, FR-ANTITHEFT-050.

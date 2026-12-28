@@ -3,7 +3,7 @@
 Origen: issue #146 (padre #122), con las respuestas del propietario del 2026-12-28. Se apoya en el ciclo del modo
 antirrobo del server (`docs/specifications/anti-theft-mode/functional.md`, `FR-ANTITHEFT`, #145), que da al device su
 estado en `GET /anti-theft-status/{device}` (FR-ANTITHEFT-017, FR-ANTITHEFT-018) y, desde este cambio, le avisa con el
-comando `ANTI_THEFT_CHANGED` (FR-ANTITHEFT-032 a FR-ANTITHEFT-038); en el rastreo continuo (`FR-TRACKING`), la alta
+comando `ANTI_THEFT_CHANGED` (FR-ANTITHEFT-044 a FR-ANTITHEFT-050); en el rastreo continuo (`FR-TRACKING`), la alta
 precisión en movimiento (`FR-HIACC`), el rastreo reducido (`FR-LOWBATT`), el estado del rastreo (`FR-TRKSTATUS`, que
 gana el valor `anti_theft`, FR-TRKSTATUS-022 a FR-TRKSTATUS-026) y la cola offline (`FR-OFFQUEUE`). Decisiones: ADR
 0005 y ADR 0006. Cambio sensible (modo antirrobo, adyacente al SOS): requiere revisión humana.

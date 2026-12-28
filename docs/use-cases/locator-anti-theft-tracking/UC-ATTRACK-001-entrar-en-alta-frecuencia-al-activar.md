@@ -1,7 +1,7 @@
 # UC-ATTRACK-001: Entrar en rastreo de alta frecuencia al activar el modo antirrobo
 
 Especificación: `docs/specifications/locator-anti-theft-tracking/functional.md` (issue #146, parte de #122). Aviso del
-server: UC-ANTITHEFT-008 y UC-ANTITHEFT-009.
+server: UC-ANTITHEFT-010 y UC-ANTITHEFT-011.
 
 ## Actor
 

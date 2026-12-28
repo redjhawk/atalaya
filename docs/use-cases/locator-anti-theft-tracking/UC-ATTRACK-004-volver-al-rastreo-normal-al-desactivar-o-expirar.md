@@ -30,7 +30,7 @@ Persona del panel (desactiva) o el paso del tiempo (fin). Locator.
 - **A2. Llega `ends_at` con 12 % sin cargar**: el modo de batería es rastreo reducido y la salida va a él, no a rastreo
   normal (FR-ATTRACK-007, FR-ATTRACK-024).
 - **A3. Estado `active` `true` con `ends_at` vencido**: sale (FR-ATTRACK-005).
-- **A4. El server expira la activación**: no crea ningún comando (FR-ANTITHEFT-035); el locator sale por A1 al llegar su
+- **A4. El server expira la activación**: no crea ningún comando (FR-ANTITHEFT-047); el locator sale por A1 al llegar su
   reloj a `ends_at`, o antes si consulta el estado por otro de los momentos de FR-ATTRACK-025.
 
 ## Flujos de error

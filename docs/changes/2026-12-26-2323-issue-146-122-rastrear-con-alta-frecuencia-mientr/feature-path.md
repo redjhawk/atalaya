@@ -9,7 +9,7 @@ al recibir el aviso, el primer punto en ≤ 60 s, la petición de alta precisió
 salida al llegar `ends_at` sin red, el estado guardado tras un reinicio, el 5 % de batería, el proveedor `gps` y la
 notificación sin cambios quedan para los tests de JVM de FR-ATTRACK-019 (puntos 1 a 17) y para la lista de
 comprobación manual de `apps/locator/README.md` (FR-ATTRACK-021). Que la expiración no crea ningún
-`ANTI_THEFT_CHANGED` (FR-ANTITHEFT-035) necesita que pase el tiempo: queda para los tests de integración del server, y
+`ANTI_THEFT_CHANGED` (FR-ANTITHEFT-047) necesita que pase el tiempo: queda para los tests de integración del server, y
 la línea «Rastreo: antirrobo» del mapa (FR-TRKSTATUS-025) para los tests del panel en el navegador. Este recorrido
 muestra lo que el server da al locator y que lo que envía el locator llega al panel.
 

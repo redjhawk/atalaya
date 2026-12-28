@@ -157,7 +157,7 @@ the lock code, an unrelated sensitive area).
 
 # Amendment of issue #146: the `ANTI_THEFT_CHANGED` notice
 
-Functional requirements: FR-ANTITHEFT-032 to FR-ANTITHEFT-039 (`functional.md`, "Aviso al device"). Origin: issue #146
+Functional requirements: FR-ANTITHEFT-044 to FR-ANTITHEFT-051 (`functional.md`, "Aviso al device"). Origin: issue #146
 (part of #122), owner's answer 1 of 2026-12-28 (which corrects the exclusion "commands to the device" of this file's
 first version, the Tiers row "Locator app: not affected" and TS-ANTITHEFT-009's silence on commands). Test cases:
 `docs/changes/2026-12-26-2323-issue-146-122-rastrear-con-alta-frecuencia-mientr/testcases.md`, server group TC-001 to
@@ -175,7 +175,7 @@ The change in this file is inside the `server` component.
 | Server HTTP, panel | `activate`, `renew` and `deactivate` also create the command, in their transaction, and push it after the commit. Responses, status codes and bodies unchanged. |
 | Server HTTP, device API | Not affected: the command travels by the existing `GET /commands/{device}`, `POST /commands/{device}/ack` and `/ws/{device}`; `GET /anti-theft-status/{device}` is unchanged. |
 | Server persistence | Not affected: a row of `commands` with `type = 'ANTI_THEFT_CHANGED'`. |
-| Server background | Not affected: the expiry pass and the start-up pass create no command (FR-ANTITHEFT-035). |
+| Server background | Not affected: the expiry pass and the start-up pass create no command (FR-ANTITHEFT-047). |
 | Locator app | Affected, in its own change (`../locator-anti-theft-tracking/technical.md`). |
 | Magisk agent | Not affected. |
 
@@ -183,12 +183,12 @@ The change in this file is inside the `server` component.
 
 | ID | FR | Requirement |
 | --- | --- | --- |
-| TS-ANTITHEFT-017 | 032, 036 | `commands.rs::CommandType` gains `AntiTheftChanged`, serialised and stored as `ANTI_THEFT_CHANGED`: `ALL` becomes `[Self; 6]`, `as_str` and `parse` follow (so `Command::from_row` and the command connection read the new rows). A `Command` of this type has exactly the four fields `id`, `type`, `status`, `created_at` (`reason` stays `None`, so it is not serialised). |
-| TS-ANTITHEFT-018 | 032 to 034, 037 | In `anti_theft.rs::change`, after the state change and the event insert and before `load`/`commit`, for `Activate` with a new activation (`201`), for `Renew` and for `Deactivate`: `notice(&mut tx, device, now)`. For `Activate` with an existing vigente one (`200`) nothing is called. `notice` runs `SELECT 1 FROM commands WHERE device_id = ? AND type = 'ANTI_THEFT_CHANGED' AND status = 'pending' LIMIT 1`; if there is one it returns `None`; else `INSERT INTO commands (device_id, type, status, created_at) VALUES (?, 'ANTI_THEFT_CHANGED', 'pending', ?) RETURNING id` with `created_at = now` (the panel's clock) and returns `Some(id)`. It runs in the same `BEGIN IMMEDIATE` transaction as the activation and the event, so both or neither commit (a database error is `503` with nothing written, FR-ANTITHEFT-037), and concurrent actions of one device serialise on the write lock: at most one `pending` exists. |
-| TS-ANTITHEFT-019 | 036 | `Outcome::Done` carries `(StatusCode, Activation, Option<i64>)`. In `act`, after `change` returned and the transaction committed, when the id is `Some`: `state.connections.deliver(&device, id).await` (as `commands::refresh` and `call_policy::change`; its result is ignored). With the connection open the command is sent over it in less than 1 s and becomes `sent`; without it, it stays `pending` and is delivered when the connection opens or in `GET /commands/{device}`. The body of the action is the activation view, unchanged (no command in it). |
-| TS-ANTITHEFT-020 | 035 | No other code path creates the command: `expire_rows`, `expire_due`, `tick`, the startup pass, `show`, `history`, `device_status` and every rejected outcome (`NoDevice`, `NoActive`, `Err`) do not call `notice`. Nothing is added to `view`. |
-| TS-ANTITHEFT-021 | 038 | The `pending` look-ups of the other commands are unchanged and filter by type (`commands.rs::request_location`, `call_policy.rs::has_pending_update`), so an `ANTI_THEFT_CHANGED` never blocks nor satisfies them, and `notice` ignores their rows. Deletion is unchanged: `device_deletion.rs` already deletes every `commands` row of the device (FR-ANTITHEFT-028, FR-DELETE). Rows are per `device_id`; the transaction touches only that device. |
-| TS-ANTITHEFT-022 | 039 | `server/README.md` documents `ANTI_THEFT_CHANGED`: created by activate (new activation, `201`), renew and deactivate; not by the `200` activate, a rejected request, a read, the device's query or the expiry (also the one at start); not created while one is `pending`; four fields; the device then reads `GET /anti-theft-status/{device}`; delivered by the connection, the handshake and `GET /commands/{device}`; acked like any command. The command table of the README lists the new type. |
+| TS-ANTITHEFT-023 | 044, 048 | `commands.rs::CommandType` gains `AntiTheftChanged`, serialised and stored as `ANTI_THEFT_CHANGED`: `ALL` becomes `[Self; 6]`, `as_str` and `parse` follow (so `Command::from_row` and the command connection read the new rows). A `Command` of this type has exactly the four fields `id`, `type`, `status`, `created_at` (`reason` stays `None`, so it is not serialised). |
+| TS-ANTITHEFT-024 | 044 to 046, 049 | In `anti_theft.rs::change`, after the state change and the event insert and before `load`/`commit`, for `Activate` with a new activation (`201`), for `Renew` and for `Deactivate`: `notice(&mut tx, device, now)`. For `Activate` with an existing vigente one (`200`) nothing is called. `notice` runs `SELECT 1 FROM commands WHERE device_id = ? AND type = 'ANTI_THEFT_CHANGED' AND status = 'pending' LIMIT 1`; if there is one it returns `None`; else `INSERT INTO commands (device_id, type, status, created_at) VALUES (?, 'ANTI_THEFT_CHANGED', 'pending', ?) RETURNING id` with `created_at = now` (the panel's clock) and returns `Some(id)`. It runs in the same `BEGIN IMMEDIATE` transaction as the activation and the event, so both or neither commit (a database error is `503` with nothing written, FR-ANTITHEFT-049), and concurrent actions of one device serialise on the write lock: at most one `pending` exists. |
+| TS-ANTITHEFT-025 | 048 | `Outcome::Done` carries `(StatusCode, Activation, Option<i64>)`. In `act`, after `change` returned and the transaction committed, when the id is `Some`: `state.connections.deliver(&device, id).await` (as `commands::refresh` and `call_policy::change`; its result is ignored). With the connection open the command is sent over it in less than 1 s and becomes `sent`; without it, it stays `pending` and is delivered when the connection opens or in `GET /commands/{device}`. The body of the action is the activation view, unchanged (no command in it). |
+| TS-ANTITHEFT-026 | 047 | No other code path creates the command: `expire_rows`, `expire_due`, `tick`, the startup pass, `show`, `history`, `device_status` and every rejected outcome (`NoDevice`, `NoActive`, `Err`) do not call `notice`. Nothing is added to `view`. |
+| TS-ANTITHEFT-027 | 050 | The `pending` look-ups of the other commands are unchanged and filter by type (`commands.rs::request_location`, `call_policy.rs::has_pending_update`), so an `ANTI_THEFT_CHANGED` never blocks nor satisfies them, and `notice` ignores their rows. Deletion is unchanged: `device_deletion.rs` already deletes every `commands` row of the device (FR-ANTITHEFT-028, FR-DELETE). Rows are per `device_id`; the transaction touches only that device. |
+| TS-ANTITHEFT-028 | 051 | `server/README.md` documents `ANTI_THEFT_CHANGED`: created by activate (new activation, `201`), renew and deactivate; not by the `200` activate, a rejected request, a read, the device's query or the expiry (also the one at start); not created while one is `pending`; four fields; the device then reads `GET /anti-theft-status/{device}`; delivered by the connection, the handshake and `GET /commands/{device}`; acked like any command. The command table of the README lists the new type. |
 
 ## Interfaces (amendment)
 
@@ -222,17 +222,17 @@ Paths from the repository root.
 
 | File | Change |
 | --- | --- |
-| `server/src/commands.rs` | `CommandType::AntiTheftChanged` (TS-ANTITHEFT-017). |
-| `server/src/anti_theft.rs` | `notice`, `Outcome::Done` with the command id, push in `act` (TS-ANTITHEFT-018, -019); module comment. |
-| `server/README.md` | TS-ANTITHEFT-022 (and `anti_theft` of `../tracking-status/technical.md`). |
+| `server/src/commands.rs` | `CommandType::AntiTheftChanged` (TS-ANTITHEFT-023). |
+| `server/src/anti_theft.rs` | `notice`, `Outcome::Done` with the command id, push in `act` (TS-ANTITHEFT-024, -025); module comment. |
+| `server/README.md` | TS-ANTITHEFT-028 (and `anti_theft` of `../tracking-status/technical.md`). |
 | `server/tests/anti_theft_notice.rs` (new) | TC-001 to TC-014 (routers in process, controlled `Clock`, temporary SQLite; TC-007 breaks the `commands` table with a trigger that raises on insert; TC-011 and TC-012 use the in-process WebSocket client of `ws_delivery.rs`; TC-006 runs 15 concurrent requests as `anti_theft.rs` does). |
 | `server/tests/anti_theft_notice_expiry.rs` (new) | TC-008 (rejections, reads), TC-009, TC-010 (controlled clock, restart over the same database). |
 | `server/tests/anti_theft_notice_readme.rs` (new) | TC-015 and TC-020, as `anti_theft_readme.rs`. |
 | `server/tests/anti_theft_notice_feature_path.rs` (new) | TC-023 to TC-026: the three parts of `feature-path.md` over both routers in process (activate, device lists, status, ack, batch with four fixes and a sample, panel reads; renew; deactivate). |
 
-Test mapping by TS: TS-ANTITHEFT-017 TC-001, TC-012; TS-ANTITHEFT-018 TC-001 to TC-007, TC-024 to TC-026;
-TS-ANTITHEFT-019 TC-011, TC-012; TS-ANTITHEFT-020 TC-008, TC-009, TC-010; TS-ANTITHEFT-021 TC-013, TC-014;
-TS-ANTITHEFT-022 TC-015.
+Test mapping by TS: TS-ANTITHEFT-023 TC-001, TC-012; TS-ANTITHEFT-024 TC-001 to TC-007, TC-024 to TC-026;
+TS-ANTITHEFT-025 TC-011, TC-012; TS-ANTITHEFT-026 TC-008, TC-009, TC-010; TS-ANTITHEFT-027 TC-013, TC-014;
+TS-ANTITHEFT-028 TC-015.
 
 Existing tests that assume "no commands after an anti-theft action" (`anti_theft.rs`, `anti_theft_feature_path.rs`,
 `anti_theft_deletion.rs`: the command table counts) must be updated by the tests stage; the table of `commands` in

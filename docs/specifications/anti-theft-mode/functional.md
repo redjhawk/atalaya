@@ -37,7 +37,7 @@ activación vigente y hasta cuándo.
   consulta de estado.
 - Avisos por SMS o llamada a los números de aviso, y la configuración de esos números.
 - Comandos al device: **corregida por #146** (decisión del propietario del 2026-12-28). Activar, renovar y desactivar
-  crean el comando de aviso `ANTI_THEFT_CHANGED` (FR-ANTITHEFT-032 a FR-ANTITHEFT-039); expirar no crea ningún comando.
+  crean el comando de aviso `ANTI_THEFT_CHANGED` (FR-ANTITHEFT-044 a FR-ANTITHEFT-051); expirar no crea ningún comando.
 - Activación desde el móvil.
 - Página del panel: este cambio solo da las rutas.
 - Permisos por cuenta e identidad de la persona del panel (#119).
@@ -183,30 +183,30 @@ El server avisa al device de que su estado del modo antirrobo cambió con el com
 `UPDATE_CALL_POLICY` en la política de llamadas (`FR-CALLPOLICY`). El comando no lleva el estado: el device lo consulta
 en `GET /anti-theft-status/{device}`. Lo que hace el locator al recibirlo está en `FR-ATTRACK`.
 
-- **FR-ANTITHEFT-032**: Una activación que crea una activación nueva (`201`, FR-ANTITHEFT-001, FR-ANTITHEFT-003) crea
+- **FR-ANTITHEFT-044**: Una activación que crea una activación nueva (`201`, FR-ANTITHEFT-001, FR-ANTITHEFT-003) crea
   para el device un comando `ANTI_THEFT_CHANGED` en estado `pending`, salvo que ya tenga uno `ANTI_THEFT_CHANGED` en
   `pending`; en ese caso no se crea otro. Una activación que responde `200` con la vigente (FR-ANTITHEFT-002) no crea
   ningún comando.
-- **FR-ANTITHEFT-033**: Una renovación aceptada (`200`, FR-ANTITHEFT-004) crea un `ANTI_THEFT_CHANGED` con la misma
-  regla de FR-ANTITHEFT-032.
-- **FR-ANTITHEFT-034**: Una desactivación aceptada (`200`, FR-ANTITHEFT-007) crea un `ANTI_THEFT_CHANGED` con la misma
-  regla de FR-ANTITHEFT-032.
-- **FR-ANTITHEFT-035**: No crean ningún comando: una petición rechazada (`404`, `409`, `503`), las consultas del panel,
+- **FR-ANTITHEFT-045**: Una renovación aceptada (`200`, FR-ANTITHEFT-004) crea un `ANTI_THEFT_CHANGED` con la misma
+  regla de FR-ANTITHEFT-044.
+- **FR-ANTITHEFT-046**: Una desactivación aceptada (`200`, FR-ANTITHEFT-007) crea un `ANTI_THEFT_CHANGED` con la misma
+  regla de FR-ANTITHEFT-044.
+- **FR-ANTITHEFT-047**: No crean ningún comando: una petición rechazada (`404`, `409`, `503`), las consultas del panel,
   la consulta del device ni la expiración (FR-ANTITHEFT-009 a FR-ANTITHEFT-011, FR-ANTITHEFT-031), también la
   registrada al arrancar el server.
-- **FR-ANTITHEFT-036**: El comando `ANTI_THEFT_CHANGED` sigue las reglas de cualquier comando: con la conexión de
+- **FR-ANTITHEFT-048**: El comando `ANTI_THEFT_CHANGED` sigue las reglas de cualquier comando: con la conexión de
   comandos abierta se envía por ella en menos de 1 segundo y pasa a `sent` (FR-WS-008); sin ella queda en `pending` y
   se entrega al abrir la conexión (FR-WS-007) o en `GET /commands/{device}` (FR-COMMAND-010); se confirma con un ack
   por la conexión o por HTTP (FR-COMMAND-015 a FR-COMMAND-019). Tiene los mismos cuatro campos que cualquier otro
   comando (`id`, `type`, `status`, `created_at`) y ninguno más.
-- **FR-ANTITHEFT-037**: La acción y su comando se guardan juntos: si la base de datos falla, la respuesta es `503`
+- **FR-ANTITHEFT-049**: La acción y su comando se guardan juntos: si la base de datos falla, la respuesta es `503`
   (FR-ANTITHEFT-024) y no queda ni el evento sin su comando ni un comando sin su evento. Acciones simultáneas para el
   mismo device dejan como mucho un `ANTI_THEFT_CHANGED` en `pending`.
-- **FR-ANTITHEFT-038**: Un `ANTI_THEFT_CHANGED` no cuenta como pendiente para forzar actualización (FR-COMMAND-004,
+- **FR-ANTITHEFT-050**: Un `ANTI_THEFT_CHANGED` no cuenta como pendiente para forzar actualización (FR-COMMAND-004,
   FR-COMMAND-005) ni para FR-CALLPOLICY-010, ni un `REQUEST_LOCATION` o `UPDATE_CALL_POLICY` cuenta para
-  FR-ANTITHEFT-032. Los comandos de un device solo se crean para ese device (FR-ANTITHEFT-022), y la supresión los
+  FR-ANTITHEFT-044. Los comandos de un device solo se crean para ese device (FR-ANTITHEFT-022), y la supresión los
   borra como los demás comandos (FR-DELETE).
-- **FR-ANTITHEFT-039**: `server/README.md` documenta el comando `ANTI_THEFT_CHANGED`: qué acciones lo crean, que la
+- **FR-ANTITHEFT-051**: `server/README.md` documenta el comando `ANTI_THEFT_CHANGED`: qué acciones lo crean, que la
   expiración no lo crea, que no se duplica mientras hay uno `pending` y que el device consulta después su estado.
 
 ## Devices y errores
@@ -282,5 +282,5 @@ Con el reloj del server controlado por la prueba donde interviene el paso del ti
 10. Los tests usan ids, huellas y horas de ejemplo evidentes; el repo no contiene huellas ni ubicaciones reales.
 11. (#146) Activar (`201`), renovar y desactivar dejan un `ANTI_THEFT_CHANGED` en `pending` para el device, uno solo
     aunque se encadenen sin que el device lo reciba; con el device conectado le llega en menos de 1 segundo; activar
-    con una vigente (`200`), las peticiones rechazadas y la expiración no crean ninguno (FR-ANTITHEFT-032 a
-    FR-ANTITHEFT-038).
+    con una vigente (`200`), las peticiones rechazadas y la expiración no crean ninguno (FR-ANTITHEFT-044 a
+    FR-ANTITHEFT-050).

@@ -10,21 +10,21 @@ Todos los valores (ids, huellas, coordenadas, horas) son ficticios (FR-ATTRACK-0
 
 | TC | Cubre | Nivel | Given / When / Then | Casos límite |
 |---|---|---|---|---|
-| TC-001 | FR-ANTITHEFT-032, FR-ANTITHEFT-036; UC-ANTITHEFT-008 | Integración | Given device sin activación ni comandos. When el panel activa (`201`). Then `GET /commands/{device}` con su huella devuelve un único comando de tipo `ANTI_THEFT_CHANGED` con exactamente `id`, `type`, `status` (`sent`), `created_at`. | Cuatro campos y ninguno más; el cuerpo del comando no lleva `active` ni `ends_at`. |
-| TC-002 | FR-ANTITHEFT-032; UC-ANTITHEFT-008 | Integración | Given activación vigente y su `ANTI_THEFT_CHANGED` ya confirmado. When el panel activa otra vez (`200`). Then la lista de comandos no gana ninguno (sigue 1). | Repetición; `200` no crea comando. |
-| TC-003 | FR-ANTITHEFT-033; UC-ANTITHEFT-008 | Integración | Given activación vigente y el aviso confirmado `ok`. When el panel renueva (`200`). Then aparece un `ANTI_THEFT_CHANGED` nuevo con otro `id` y el estado del device da el nuevo `ends_at`. | Varias renovaciones seguidas. |
-| TC-004 | FR-ANTITHEFT-034; UC-ANTITHEFT-008 | Integración | Given activación vigente y aviso confirmado. When el panel desactiva (`200`). Then aparece un `ANTI_THEFT_CHANGED` nuevo y `GET /anti-theft-status/{device}` da `{"active": false, "ends_at": null}`. | |
-| TC-005 | FR-ANTITHEFT-032, FR-ANTITHEFT-033, FR-ANTITHEFT-034, FR-ANTITHEFT-037; UC-ANTITHEFT-008 | Integración | Given device sin conexión que no consulta comandos. When el panel activa, renueva y desactiva encadenados. Then hay exactamente 1 `ANTI_THEFT_CHANGED` en `pending`. When el device lo confirma y el panel renueva otra vez. Then hay uno nuevo en `pending`. | No se duplica mientras hay uno `pending`; confirmado, sí se crea otro. |
-| TC-006 | FR-ANTITHEFT-037; UC-ANTITHEFT-008 | Integración | Given device. When 10 activaciones simultáneas + 5 renovaciones simultáneas (tareas concurrentes). Then como mucho 1 `ANTI_THEFT_CHANGED` en `pending`, una activación vigente y un `ACTIVATED`. | Concurrencia. |
-| TC-007 | FR-ANTITHEFT-037; UC-ANTITHEFT-008 | Integración | Given base de datos que falla al insertar el comando (tabla de comandos inutilizada en el test). When el panel activa. Then responde `503`, no existe activación ni evento `ACTIVATED` y no hay comando; igual al renovar y desactivar (ni evento sin comando ni comando sin evento). | Error de base de datos; atomicidad. |
-| TC-008 | FR-ANTITHEFT-035; UC-ANTITHEFT-008, UC-ANTITHEFT-009 | Integración | Given device sin activación. When el panel renueva (`409`), desactiva (`409`), activa un device inexistente (`404`) y consulta `GET /anti-theft/{device}` y `/history`. Then no hay ningún comando para el device. When la base falla y activa (`503`). Then tampoco. | Códigos `404`, `409`, `503`; consultas del panel. |
-| TC-009 | FR-ANTITHEFT-035; UC-ANTITHEFT-009 | Integración | Given activación vigente, aviso confirmado, reloj del server controlado. When el reloj pasa de `ends_at` y el barrido expira la activación (`EXPIRED`). Then no hay comando nuevo, y el device consulta `GET /anti-theft-status/{device}` sin crear ninguno. | Expiración sin comando; consulta del device sin comando. |
-| TC-010 | FR-ANTITHEFT-035; UC-ANTITHEFT-004, UC-ANTITHEFT-009 | Integración | Given activación vigente cuyo `ends_at` queda en el pasado y el server se reinicia (nuevo router sobre la misma base). When el arranque registra la expiración. Then no se crea ningún `ANTI_THEFT_CHANGED` nuevo. | Reinicio que cruza el fin. |
-| TC-011 | FR-ANTITHEFT-036; UC-ANTITHEFT-009 | Integración | Given el device con la conexión WebSocket de comandos abierta. When el panel activa. Then el device recibe por la conexión un mensaje con el comando `ANTI_THEFT_CHANGED` en menos de 1 s y el comando pasa a `sent`; un ack `ok` por la conexión lo deja en `ok`. | Entrega en < 1 s. |
-| TC-012 | FR-ANTITHEFT-036; UC-ANTITHEFT-009 | Integración | Given device sin conexión y un `ANTI_THEFT_CHANGED` `pending`. When abre la conexión WebSocket. Then lo recibe al abrir y pasa a `sent`. When en otro caso consulta `GET /commands/{device}`. Then lo ve en `sent`. Un ack `ok` por HTTP lo deja en `ok`; un ack `error` lo deja en `error`. | Entrega por conexión, por HTTP; acks `ok` y `error`. |
-| TC-013 | FR-ANTITHEFT-038; UC-ANTITHEFT-008 | Integración | Given `ANTI_THEFT_CHANGED` `pending` y sin `REQUEST_LOCATION`. When el panel pide «Actualizar ahora». Then se crea un `REQUEST_LOCATION` (no se considera ya pendiente). When hay un `REQUEST_LOCATION` o `UPDATE_CALL_POLICY` pendiente y el panel activa. Then se crea igualmente el `ANTI_THEFT_CHANGED`. Un `ANTI_THEFT_CHANGED` pendiente tampoco bloquea el comando de FR-CALLPOLICY-010. | Interacción entre tipos de comando. |
-| TC-014 | FR-ANTITHEFT-038; UC-ANTITHEFT-008 | Integración | Given dos devices A y B. When el panel activa en A. Then B no tiene ningún comando. When se suprime A (device sin contacto reciente). Then no quedan sus comandos `ANTI_THEFT_CHANGED`. | Aislamiento entre devices; supresión. |
-| TC-015 | FR-ANTITHEFT-039; UC-ANTITHEFT-008 | Unit (comprobación de documento) | Given `server/README.md`. When un test lee el fichero. Then menciona `ANTI_THEFT_CHANGED`, que lo crean activar, renovar y desactivar, que la expiración no lo crea, que no se duplica mientras hay uno `pending` y que el device consulta después su estado. | |
+| TC-001 | FR-ANTITHEFT-044, FR-ANTITHEFT-048; UC-ANTITHEFT-010 | Integración | Given device sin activación ni comandos. When el panel activa (`201`). Then `GET /commands/{device}` con su huella devuelve un único comando de tipo `ANTI_THEFT_CHANGED` con exactamente `id`, `type`, `status` (`sent`), `created_at`. | Cuatro campos y ninguno más; el cuerpo del comando no lleva `active` ni `ends_at`. |
+| TC-002 | FR-ANTITHEFT-044; UC-ANTITHEFT-010 | Integración | Given activación vigente y su `ANTI_THEFT_CHANGED` ya confirmado. When el panel activa otra vez (`200`). Then la lista de comandos no gana ninguno (sigue 1). | Repetición; `200` no crea comando. |
+| TC-003 | FR-ANTITHEFT-045; UC-ANTITHEFT-010 | Integración | Given activación vigente y el aviso confirmado `ok`. When el panel renueva (`200`). Then aparece un `ANTI_THEFT_CHANGED` nuevo con otro `id` y el estado del device da el nuevo `ends_at`. | Varias renovaciones seguidas. |
+| TC-004 | FR-ANTITHEFT-046; UC-ANTITHEFT-010 | Integración | Given activación vigente y aviso confirmado. When el panel desactiva (`200`). Then aparece un `ANTI_THEFT_CHANGED` nuevo y `GET /anti-theft-status/{device}` da `{"active": false, "ends_at": null}`. | |
+| TC-005 | FR-ANTITHEFT-044, FR-ANTITHEFT-045, FR-ANTITHEFT-046, FR-ANTITHEFT-049; UC-ANTITHEFT-010 | Integración | Given device sin conexión que no consulta comandos. When el panel activa, renueva y desactiva encadenados. Then hay exactamente 1 `ANTI_THEFT_CHANGED` en `pending`. When el device lo confirma y el panel renueva otra vez. Then hay uno nuevo en `pending`. | No se duplica mientras hay uno `pending`; confirmado, sí se crea otro. |
+| TC-006 | FR-ANTITHEFT-049; UC-ANTITHEFT-010 | Integración | Given device. When 10 activaciones simultáneas + 5 renovaciones simultáneas (tareas concurrentes). Then como mucho 1 `ANTI_THEFT_CHANGED` en `pending`, una activación vigente y un `ACTIVATED`. | Concurrencia. |
+| TC-007 | FR-ANTITHEFT-049; UC-ANTITHEFT-010 | Integración | Given base de datos que falla al insertar el comando (tabla de comandos inutilizada en el test). When el panel activa. Then responde `503`, no existe activación ni evento `ACTIVATED` y no hay comando; igual al renovar y desactivar (ni evento sin comando ni comando sin evento). | Error de base de datos; atomicidad. |
+| TC-008 | FR-ANTITHEFT-047; UC-ANTITHEFT-010, UC-ANTITHEFT-011 | Integración | Given device sin activación. When el panel renueva (`409`), desactiva (`409`), activa un device inexistente (`404`) y consulta `GET /anti-theft/{device}` y `/history`. Then no hay ningún comando para el device. When la base falla y activa (`503`). Then tampoco. | Códigos `404`, `409`, `503`; consultas del panel. |
+| TC-009 | FR-ANTITHEFT-047; UC-ANTITHEFT-011 | Integración | Given activación vigente, aviso confirmado, reloj del server controlado. When el reloj pasa de `ends_at` y el barrido expira la activación (`EXPIRED`). Then no hay comando nuevo, y el device consulta `GET /anti-theft-status/{device}` sin crear ninguno. | Expiración sin comando; consulta del device sin comando. |
+| TC-010 | FR-ANTITHEFT-047; UC-ANTITHEFT-004, UC-ANTITHEFT-011 | Integración | Given activación vigente cuyo `ends_at` queda en el pasado y el server se reinicia (nuevo router sobre la misma base). When el arranque registra la expiración. Then no se crea ningún `ANTI_THEFT_CHANGED` nuevo. | Reinicio que cruza el fin. |
+| TC-011 | FR-ANTITHEFT-048; UC-ANTITHEFT-011 | Integración | Given el device con la conexión WebSocket de comandos abierta. When el panel activa. Then el device recibe por la conexión un mensaje con el comando `ANTI_THEFT_CHANGED` en menos de 1 s y el comando pasa a `sent`; un ack `ok` por la conexión lo deja en `ok`. | Entrega en < 1 s. |
+| TC-012 | FR-ANTITHEFT-048; UC-ANTITHEFT-011 | Integración | Given device sin conexión y un `ANTI_THEFT_CHANGED` `pending`. When abre la conexión WebSocket. Then lo recibe al abrir y pasa a `sent`. When en otro caso consulta `GET /commands/{device}`. Then lo ve en `sent`. Un ack `ok` por HTTP lo deja en `ok`; un ack `error` lo deja en `error`. | Entrega por conexión, por HTTP; acks `ok` y `error`. |
+| TC-013 | FR-ANTITHEFT-050; UC-ANTITHEFT-010 | Integración | Given `ANTI_THEFT_CHANGED` `pending` y sin `REQUEST_LOCATION`. When el panel pide «Actualizar ahora». Then se crea un `REQUEST_LOCATION` (no se considera ya pendiente). When hay un `REQUEST_LOCATION` o `UPDATE_CALL_POLICY` pendiente y el panel activa. Then se crea igualmente el `ANTI_THEFT_CHANGED`. Un `ANTI_THEFT_CHANGED` pendiente tampoco bloquea el comando de FR-CALLPOLICY-010. | Interacción entre tipos de comando. |
+| TC-014 | FR-ANTITHEFT-050; UC-ANTITHEFT-010 | Integración | Given dos devices A y B. When el panel activa en A. Then B no tiene ningún comando. When se suprime A (device sin contacto reciente). Then no quedan sus comandos `ANTI_THEFT_CHANGED`. | Aislamiento entre devices; supresión. |
+| TC-015 | FR-ANTITHEFT-051; UC-ANTITHEFT-010 | Unit (comprobación de documento) | Given `server/README.md`. When un test lee el fichero. Then menciona `ANTI_THEFT_CHANGED`, que lo crean activar, renovar y desactivar, que la expiración no lo crea, que no se duplica mientras hay uno `pending` y que el device consulta después su estado. | |
 
 ## Server: estado `anti_theft` del rastreo
 
@@ -48,9 +48,9 @@ Todos los valores (ids, huellas, coordenadas, horas) son ficticios (FR-ATTRACK-0
 
 | TC | Cubre | Nivel | Given / When / Then | Casos límite |
 |---|---|---|---|---|
-| TC-024 | FR-ANTITHEFT-032, FR-ANTITHEFT-036, FR-ANTITHEFT-017, FR-TRKSTATUS-022, FR-TRKSTATUS-023, FR-ATTRACK-013, FR-ATTRACK-025, FR-ATTRACK-026; UC-ATTRACK-001, UC-ATTRACK-002, UC-TRKSTATUS-007 | Integración | Given device de prueba; el device vacía sus comandos (lista vacía). When el panel activa; el device consulta comandos; pide `GET /anti-theft-status/{device}`; envía ack `ok`; envía un lote con 4 fixes (`ts` +30 s) y 1 muestra `anti_theft`; el panel consulta fixes y estado. Then comandos: un `ANTI_THEFT_CHANGED` en `sent`; estado `active: true` con `ends_at` = `started_at` + 1 h (literal de la prueba); comando en `ok`; confirmación del lote con 5 IDs; 4 fixes en orden; última muestra `anti_theft`. | Cuatro fixes en el mismo sitio. |
-| TC-025 | FR-ANTITHEFT-033, FR-ANTITHEFT-018; UC-ATTRACK-003 | Integración | Given activación del TC-024. When el panel renueva. Then evento `RENEWED`, `ends_at` posterior (+1 h desde la renovación, literal), un `ANTI_THEFT_CHANGED` nuevo con otro `id`; el device ve el nuevo `ends_at` y confirma `ok`. | |
-| TC-026 | FR-ANTITHEFT-034, FR-ANTITHEFT-018, FR-TRKSTATUS-023; UC-ATTRACK-004 | Integración | Given activación del TC-025. When el panel desactiva. Then `end_reason` `DEACTIVATED`, nuevo `ANTI_THEFT_CHANGED`, estado `{"active": false, "ends_at": null}`; el device confirma `ok` y envía una muestra `moving`; el estado del panel da `moving`; los 4 fixes siguen en el mismo rango (nada se borra). | Desactivar no borra fixes. |
+| TC-024 | FR-ANTITHEFT-044, FR-ANTITHEFT-048, FR-ANTITHEFT-017, FR-TRKSTATUS-022, FR-TRKSTATUS-023, FR-ATTRACK-013, FR-ATTRACK-025, FR-ATTRACK-026; UC-ATTRACK-001, UC-ATTRACK-002, UC-TRKSTATUS-007 | Integración | Given device de prueba; el device vacía sus comandos (lista vacía). When el panel activa; el device consulta comandos; pide `GET /anti-theft-status/{device}`; envía ack `ok`; envía un lote con 4 fixes (`ts` +30 s) y 1 muestra `anti_theft`; el panel consulta fixes y estado. Then comandos: un `ANTI_THEFT_CHANGED` en `sent`; estado `active: true` con `ends_at` = `started_at` + 1 h (literal de la prueba); comando en `ok`; confirmación del lote con 5 IDs; 4 fixes en orden; última muestra `anti_theft`. | Cuatro fixes en el mismo sitio. |
+| TC-025 | FR-ANTITHEFT-045, FR-ANTITHEFT-018; UC-ATTRACK-003 | Integración | Given activación del TC-024. When el panel renueva. Then evento `RENEWED`, `ends_at` posterior (+1 h desde la renovación, literal), un `ANTI_THEFT_CHANGED` nuevo con otro `id`; el device ve el nuevo `ends_at` y confirma `ok`. | |
+| TC-026 | FR-ANTITHEFT-046, FR-ANTITHEFT-018, FR-TRKSTATUS-023; UC-ATTRACK-004 | Integración | Given activación del TC-025. When el panel desactiva. Then `end_reason` `DEACTIVATED`, nuevo `ANTI_THEFT_CHANGED`, estado `{"active": false, "ends_at": null}`; el device confirma `ok` y envía una muestra `moving`; el estado del panel da `moving`; los 4 fixes siguen en el mismo rango (nada se borra). | Desactivar no borra fixes. |
 
 ## Locator: entrar, consultar y avisar (JVM)
 
@@ -150,14 +150,14 @@ y MockWebServer como server (con WebSocket de comandos).
 
 | Requisito | Casos |
 |---|---|
-| FR-ANTITHEFT-032 | TC-001, TC-002, TC-005, TC-024 |
-| FR-ANTITHEFT-033 | TC-003, TC-005, TC-025 |
-| FR-ANTITHEFT-034 | TC-004, TC-005, TC-026 |
-| FR-ANTITHEFT-035 | TC-008, TC-009, TC-010 |
-| FR-ANTITHEFT-036 | TC-001, TC-011, TC-012, TC-024 |
-| FR-ANTITHEFT-037 | TC-005, TC-006, TC-007 |
-| FR-ANTITHEFT-038 | TC-013, TC-014 |
-| FR-ANTITHEFT-039 | TC-015 |
+| FR-ANTITHEFT-044 | TC-001, TC-002, TC-005, TC-024 |
+| FR-ANTITHEFT-045 | TC-003, TC-005, TC-025 |
+| FR-ANTITHEFT-046 | TC-004, TC-005, TC-026 |
+| FR-ANTITHEFT-047 | TC-008, TC-009, TC-010 |
+| FR-ANTITHEFT-048 | TC-001, TC-011, TC-012, TC-024 |
+| FR-ANTITHEFT-049 | TC-005, TC-006, TC-007 |
+| FR-ANTITHEFT-050 | TC-013, TC-014 |
+| FR-ANTITHEFT-051 | TC-015 |
 | FR-ATTRACK-001 | TC-027, TC-060 |
 | FR-ATTRACK-002 | TC-041 |
 | FR-ATTRACK-003 | TC-043 |
@@ -194,7 +194,7 @@ y MockWebServer como server (con WebSocket de comandos).
 | FR-TRKSTATUS-025 | TC-021 |
 | FR-TRKSTATUS-026 | TC-016, TC-017, TC-019, TC-020, TC-021 |
 
-Casos de uso: UC-ANTITHEFT-008 (TC-001 a TC-007, TC-013 a TC-015), UC-ANTITHEFT-009 (TC-008 a TC-012), UC-ATTRACK-001
+Casos de uso: UC-ANTITHEFT-010 (TC-001 a TC-007, TC-013 a TC-015), UC-ANTITHEFT-011 (TC-008 a TC-012), UC-ATTRACK-001
 (TC-024, TC-027 a TC-029, TC-032, TC-034, TC-060), UC-ATTRACK-002 (TC-022, TC-023, TC-035 a TC-040), UC-ATTRACK-003
 (TC-025, TC-044), UC-ATTRACK-004 (TC-026, TC-041 a TC-043, TC-046), UC-ATTRACK-005 (TC-030 a TC-033, TC-045),
 UC-ATTRACK-006 (TC-047 a TC-050, TC-063), UC-ATTRACK-007 (TC-051 a TC-056), UC-ATTRACK-008 (TC-057 a TC-059),
