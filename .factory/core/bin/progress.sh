@@ -11,7 +11,9 @@
 #   <one line per stage>
 # A stage: name, state (pending running passed failed stopped skipped), attempt, round, run, url, reason (why it
 # failed or is skipped), detail (the last lines of a failed gate's output), secs (the seconds of its finished
-# attempts in the section; null when one of them is unknown) and t0 (the epoch second its running attempt started).
+# attempts in the section; null when one of them is unknown), t0 (the epoch second its running attempt started) and
+# an optional note (what the stage did in the section besides its agent, such as files merged keeping both sides; it
+# stays through the stage's later attempts in the section).
 # The last section is the current one.
 # An optional `back` {stage, after} records a stop that moved the change back, for the run that resumes it.
 
@@ -74,6 +76,9 @@ def running($n; $a; $r):
         | .state = "running" | .attempt = $a | .round = $r | .run = $run | .url = $url | .reason = "" | .detail = ""
         | .t0 = clock
       else . end));
+def note($t):
+  lastsec(.stages |= map(if .state == "running"
+    then .note = (if (.note // "") == "" then $t else .note + "; " + $t end) else . end));
 def restart($n; $hold):
   lastsec(.stages |= map(if .name == $n and .state == "running"
     then .t0 = (if $hold then null else clock end) else . end));
@@ -114,7 +119,8 @@ def render:
       | "\n### \(.value.heading)\n\n"
       + ([.value.stages | to_entries[] | .key as $j | .value
           | (if .state == "running" and [$i, $j] != $running then "stopped" else .state end) as $shown
-          | mdline($shown) + "  \n" + block] | join(""))] | join(""));
+          | mdline($shown) + "  \n" + (if (.note // "") != "" then "  ↳ _\(.note)_  \n" else "" end) + block]
+          | join(""))] | join(""));
 def progress_of:
   [.[] | select(.body | type == "string")
     | select(.body | split("\n") | (((.[0] // "") | sub("\r$"; "")) == "<!-- agent-factory -->")
@@ -205,6 +211,8 @@ progress_restart() {
   progress_apply 'restart($n; $hold)' --arg n "$1" --argjson hold "$([ -n "${2:-}" ] && echo true || echo false)"
 }
 
+progress_note() { progress_apply 'note($t)' --arg t "$1"; } # progress_note <text>: a note on the running stage
+
 progress_stage_end() { progress_apply 'stage_end($n)' --arg n "$1"; } # progress_stage_end <stage>
 
 progress_after() { # progress_after <cause>: the end of a section's heading, ` after <cause>`
@@ -213,6 +221,7 @@ progress_after() { # progress_after <cause>: the end of a section's heading, ` a
     test-problem) printf ' after a test problem' ;;
     verify) printf ' after verify' ;;
     checks) printf " after the pull request's checks" ;;
+    merge-update) printf ' after the update from the base branch' ;;
   esac
 }
 

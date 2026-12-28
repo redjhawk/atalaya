@@ -21,6 +21,7 @@ source "$FACTORY_BIN/lib.sh"
 source "$FACTORY_BIN/progress.sh"
 source "$FACTORY_BIN/runsummary.sh"
 source "$FACTORY_BIN/gates.sh"
+source "$FACTORY_BIN/mergeboth.sh"
 
 usage() { sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
@@ -531,37 +532,68 @@ stage_tests() {
 }
 
 # resolve_conflicts any|no-tests: after a merge of the base branch that stopped on conflicts, a merge agent
-# resolves them, with Edit on exactly the conflicted files. Fails, leaving the merge to abort, when the merge
-# failed for another reason, when a conflicted test file must stay locked (no-tests: after the TDD red commit,
-# where the merge commit becomes the test reference), when a conflicted file is sensitive, or when conflict
-# markers remain. The resolved files are staged; the gates that follow check the result as usual.
+# resolves them, with Edit on exactly the conflicted files. In no-tests mode (after the TDD red commit, where the
+# merge commit becomes the test reference) the conflicted locked files are never given to the agent: each is
+# merged keeping both sides when both only added lines (mergeboth.sh), and the merge stops for the owner when a
+# side changed existing test lines (MERGE_STOP_FILES). Fails, leaving the merge to abort, when the merge failed
+# for another reason, when a conflicted file is sensitive, or when conflict markers remain. The resolved files are
+# staged; the gates that follow check the result as usual. Sets AGENT_FILES (the files given to the merge agent) and,
+# where it fails on a conflict the factory may not resolve, MERGE_STOP_KIND (sensitive, locked, markers) and
+# MERGE_STOP_NAMES (those files).
 resolve_conflicts() {
-  local files f
+  local files f locked="" others=""
+  MERGE_STOP_FILES="" BOTH_FILES="" AGENT_FILES="" MERGE_STOP_KIND="" MERGE_STOP_NAMES=""
   git rev-parse -q --verify MERGE_HEAD >/dev/null || return 1
-  files=$(git diff --name-only --diff-filter=U)
+  files=$(git diff --name-only --diff-filter=U | sort)
   [ -n "$files" ] || return 1
-  if [ "$1" = no-tests ] && grep -qE "$FACTORY_TEST_FILE_PATTERN" <<<"$files"; then
-    log "merge conflict in locked test files, left to the owner: $(grep -E "$FACTORY_TEST_FILE_PATTERN" <<<"$files" | tr '\n' ' ')"
-    return 1
-  fi
   for f in $files; do
-    if is_sensitive "$f"; then log "merge conflict in sensitive file $f, left to the owner"; return 1; fi
+    if is_sensitive "$f"; then
+      log "merge conflict in sensitive file $f, left to the owner"
+      MERGE_STOP_KIND=sensitive MERGE_STOP_NAMES=$f
+      return 1
+    fi
   done
-  MERGE_FILES=$(tr '\n' ' ' <<<"$files")
-  log "merge conflict in: $MERGE_FILES; the merge agent resolves it"
-  run_agent merge merge "- Merging origin/$FACTORY_BASE_BRANCH into $BRANCH stopped on conflicts in: $MERGE_FILES"
-  # shellcheck disable=SC2086
-  if git grep -n -E '^(<<<<<<<|=======$|>>>>>>>)' -- $files >&2; then
-    log "conflict markers remain after the merge agent"
-    return 1
+  if [ "$1" = no-tests ]; then
+    for f in $files; do
+      if is_locked_path "$f"; then locked+="$f"$'\n'; else others+="$f"$'\n'; fi
+    done
+    # shellcheck disable=SC2086
+    if [ -n "$locked" ] && ! keep_both_locked $locked; then
+      log "merge conflict in locked test files where a side changed existing test lines, left to the owner: $MERGE_STOP_FILES"
+      [ -n "$MERGE_STOP_FILES" ] || MERGE_STOP_FILES=$(tr '\n' ' ' <<<"${locked%$'\n'}")
+      MERGE_STOP_KIND=locked MERGE_STOP_NAMES=$MERGE_STOP_FILES
+      return 1
+    fi
+    files=${others%$'\n'}
   fi
-  # shellcheck disable=SC2086
-  git add -- $files
+  if [ -n "$files" ]; then
+    MERGE_FILES=$(tr '\n' ' ' <<<"$files")
+    AGENT_FILES=${MERGE_FILES% }
+    log "merge conflict in: $MERGE_FILES; the merge agent resolves it"
+    local record=""
+    [ "${MERGE_RECORD:-}" != 1 ] || record="
+- Write your account to $CHANGE_DIR/merge-resolution.md"
+    run_agent merge merge "- Merging origin/$FACTORY_BASE_BRANCH into $BRANCH stopped on conflicts in: $MERGE_FILES$record"
+    # shellcheck disable=SC2086
+    if git grep -n -E '^(<<<<<<<|=======$|>>>>>>>)' -- $files >&2; then
+      log "conflict markers remain after the merge agent"
+      # shellcheck disable=SC2086
+      MERGE_STOP_KIND=markers MERGE_STOP_NAMES=$(git grep -l -E '^(<<<<<<<|=======$|>>>>>>>)' -- $files | tr '\n' ' ')
+      MERGE_STOP_NAMES=${MERGE_STOP_NAMES% }
+      return 1
+    fi
+    # shellcheck disable=SC2086
+    git add -- $files
+  fi
+  [ -z "$BOTH_FILES" ] || progress_note "merged keeping both sides: $(backticked "$BOTH_FILES")"
 }
 
 merge_conflict_stop() { # merge_conflict_stop <when> <merge output>
+  local why="failed, and the merge agent could not resolve it:"
   git merge --abort >/dev/null 2>&1 || true
-  stop_for_user needs-human merge-conflict "Merging \`$FACTORY_BASE_BRANCH\` into \`$BRANCH\` $1 failed, and the merge agent could not resolve it:
+  [ -z "${MERGE_STOP_FILES:-}" ] ||
+    why="stopped on a conflict in the locked test files $(backticked "$MERGE_STOP_FILES"): a side changed existing test lines, so the owner decides."
+  stop_for_user needs-human merge-conflict "Merging \`$FACTORY_BASE_BRANCH\` into \`$BRANCH\` $1 $why
 \`\`\`
 $(tail -30 <<<"$2")
 \`\`\`
@@ -616,9 +648,15 @@ sync_base() {
   if ! out=$(git merge --no-ff --no-commit "origin/$FACTORY_BASE_BRANCH" 2>&1) && ! resolve_conflicts no-tests; then
     merge_conflict_stop "before the implementation" "$out"
   fi
+  commit_base_merge
+  log "implement stage: merged $FACTORY_BASE_BRANCH; test files now refer to $(git rev-parse --short HEAD)"
+}
+
+# commit_base_merge: commits a merge of the base branch after the TDD red commit, tests.lock computed again; its
+# subject makes it the test reference (test_ref in gates.sh).
+commit_base_merge() {
   if [ -s "$CHANGE_DIR/tests.lock" ]; then relock_tests; git add "$CHANGE_DIR/tests.lock"; fi
   git commit -q -m "chore(factory): merge $FACTORY_BASE_BRANCH into #$ISSUE (tests relocked)" -m "Refs: #$ISSUE"
-  log "implement stage: merged $FACTORY_BASE_BRANCH; test files now refer to $(git rev-parse --short HEAD)"
 }
 
 # base_suite: the whole suite on the base branch, in a separate worktree. It checks a developer's report
@@ -1141,13 +1179,27 @@ check_record() {
   job=$(grep -oE '/job/[0-9]+' <<<"$link" | grep -oE '[0-9]+' || true)
   if [ "$bucket" = fail ] && [ -n "$job" ]; then
     mkdir -p "$LOG_DIR/checks"; file="$LOG_DIR/checks/$job.log"
-    if gh api "repos/$REPO/actions/jobs/$job/logs" >"$file.raw" 2>/dev/null; then
-      sed -E 's/^[0-9T:.-]+Z //' "$file.raw" | gate_log | { grep -vE '^##\[(group|endgroup)\]' || true; } >"$file"
-    else
-      fetched=1
-    fi
+    retry_attempts fetch_check_log "$name" "$job" "$file" || fetched=1
   fi
   printf '%s\t%s\t%s\t%s\n' "$(classify_check "$bucket" "$file" "$fetched")" "$name" "$file" "$link"
+}
+
+# fetch_check_log <name> <job> <file>: one attempt at the log of a check's job, cleaned into <file>. A failed fetch or
+# a log without a non-blank line fails the attempt: its error, on one line, goes to ${file%.log}.err and the run's log.
+fetch_check_log() {
+  local name=$1 job=$2 file=$3 err=${3%.log}.err error
+  if gh api "repos/$REPO/actions/jobs/$job/logs" >"$file.raw" 2>"$err"; then
+    sed -E 's/^[0-9T:.-]+Z //' "$file.raw" | gate_log | { grep -vE '^##\[(group|endgroup)\]' || true; } >"$file"
+    if grep -q '[^[:space:]]' "$file"; then rm -f "$err"; return 0; fi
+    error='the log was empty'
+  else
+    error=$(cat "$err")
+    [ -n "$error" ] || error=$(cat "$file.raw")
+  fi
+  error=$(tr '\n' ' ' <<<"$error" | tr -s '[:space:]' ' ' | sed -E 's/^ +//; s/ +$//')
+  printf '%s\n' "$error" >"$err"
+  log "log of check $name: attempt $RETRY_ATTEMPT failed: $error"
+  return 1
 }
 
 # check_records <records> <kind>: the records of one kind.
@@ -1231,10 +1283,14 @@ ${resets:+The limit resets at $resets. }After the reset the run resumes at the m
 
 # checks_unreadable_stop <pr> <records>: failed checks whose log the factory cannot read; only the owner can tell.
 checks_unreadable_stop() {
-  local pr=$1 kind name file link lines="" runlink
+  local pr=$1 kind name file link lines="" runlink error
   while IFS=$'\t' read -r kind name file link; do
     [ "$kind" = unreadable ] || continue
-    if [ -n "$link" ]; then lines+="- \`$name\`: its log could not be read. Check: $link"$'\n'
+    if [ -n "$link" ] && [ "$file" = - ]; then lines+="- \`$name\`: its log could not be read. Check: $link"$'\n'
+    elif [ -n "$link" ]; then
+      error=$(cat "${file%.log}.err" 2>/dev/null || true)
+      [ -n "${error//[[:space:]]/}" ] || error='the log was empty'
+      lines+="- \`$name\`: its log could not be read ($error). Check: $link"$'\n'
     else lines+="- \`$name\`: its log could not be read, and it has no link."$'\n'; fi
   done <<<"$2"
   runlink=$(run_link)
@@ -1301,6 +1357,163 @@ Re-run them (or find what cancels them), then answer here; the next run reads th
 
 clear_limit_stops() { [ -z "$(state_get checks_limit_stops)" ] || state_set checks_limit_stops 0; }
 
+# ---- the update of a ready branch from the base branch, at the merge stage (#108) ----
+
+MERGE_RECORD_FILE=merge-resolution.md # in the change folder: the merge agent's account of its resolution
+
+# update_branch: when the branch is behind the base branch, merges the base branch into it, resolves the conflicts
+# under the rules of the merges after the TDD red commit, commits and pushes; BRANCH_UPDATED=1 then. A branch that is
+# not behind is left as it is (BRANCH_UPDATED=0). A third conflict, or one the factory may not resolve, stops the run
+# with nothing of the merge committed. state.json: conflict_resolutions counts the resolved conflicted updates;
+# update_suite_pending and update_review_pending keep the checks still due on an update across runs.
+update_branch() {
+  local out files count
+  BRANCH_UPDATED=0
+  git fetch -q origin "$FACTORY_BASE_BRANCH"
+  ! git merge-base --is-ancestor "origin/$FACTORY_BASE_BRANCH" HEAD || return 0
+  if out=$(git merge --no-ff --no-commit "origin/$FACTORY_BASE_BRANCH" 2>&1); then
+    commit_base_merge
+    state_set update_suite_pending 1
+    checkpoint "chore(factory): state after updating #$ISSUE from $FACTORY_BASE_BRANCH"
+    log "merge stage: updated from $FACTORY_BASE_BRANCH, without conflict"
+    BRANCH_UPDATED=1
+    return 0
+  fi
+  files=$(git diff --name-only --diff-filter=U | sort)
+  [ -n "$files" ] || merge_conflict_stop "at the merge stage" "$out"
+  # shellcheck disable=SC2086
+  CONFLICT_CAUSES=$(conflict_causes $files)
+  count=$(state_get conflict_resolutions)
+  if [ "${count:-0}" -ge 2 ]; then
+    git merge --abort
+    stop_for_user needs-human merge-conflict "Updating \`$BRANCH\` from \`$FACTORY_BASE_BRANCH\` at the merge stage stopped on a conflict, and the factory resolved 2 conflicts of this change already: the third is left to the owner. The conflicting files and the base commits that changed them:
+
+$(causes_list)
+
+Resolve it on the branch and run the factory again."
+  fi
+  MERGE_RECORD=1
+  rm -f "$CHANGE_DIR/$MERGE_RECORD_FILE"
+  if ! resolve_conflicts no-tests; then update_conflict_stop "$out"; fi
+  MERGE_RECORD=""
+  commit_base_merge
+  count=$(( ${count:-0} + 1 ))
+  state_set conflict_resolutions "$count"
+  state_set update_suite_pending 1
+  [ -z "$AGENT_FILES" ] || state_set update_review_pending 1
+  checkpoint "chore(factory): state after updating #$ISSUE from $FACTORY_BASE_BRANCH (conflict resolution $count)"
+  log "merge stage: updated from $FACTORY_BASE_BRANCH; conflict resolution $count of 2"
+  post_resolution_comment "$count"
+  BRANCH_UPDATED=1
+}
+
+# conflict_causes <file>...: one line per conflicted file, "<file><TAB><its causing base commits>", the base commits
+# not in the branch yet that changed it, each `<short hash> <subject>`. Read while HEAD is the branch's old head.
+conflict_causes() {
+  local f causes
+  for f in "$@"; do
+    causes=$(git log --format='%h %s' "HEAD..origin/$FACTORY_BASE_BRANCH" -- "$f" |
+      awk 'NR > 1 {printf ", "} {printf "`%s`", $0}')
+    printf '%s\t%s\n' "$f" "${causes:-no base commit found}"
+  done
+}
+
+causes_list() { # the conflicted files of CONFLICT_CAUSES, one list item each with its causing base commits
+  local f causes
+  while IFS=$'\t' read -r f causes; do printf -- '- `%s`: %s\n' "$f" "$causes"; done <<<"$CONFLICT_CAUSES"
+}
+
+# update_conflict_stop <merge output>: a conflict of the update that the factory may not resolve (resolve_conflicts
+# set its kind); nothing of the merge is kept.
+update_conflict_stop() {
+  local kind why
+  git merge --abort >/dev/null 2>&1 || true
+  restore_merge_record
+  case ${MERGE_STOP_KIND:-} in
+    locked) kind="locked test" why="a side changed existing lines of this locked test file, or the conflict is not a three-way text conflict (deleted, added on both sides, renamed or binary)" ;;
+    sensitive) kind="sensitive file" why="the factory never resolves a conflict in a sensitive file" ;;
+    markers) kind="markers left" why="conflict markers remain after the merge agent" ;;
+    *) merge_conflict_stop "at the merge stage" "$1" ;;
+  esac
+  stop_for_user needs-human merge-conflict "Updating \`$BRANCH\` from \`$FACTORY_BASE_BRANCH\` at the merge stage stopped on a conflict that the factory may not resolve: $kind $(backticked "$MERGE_STOP_NAMES") ($why). Nothing of that merge is committed.
+\`\`\`
+$(tail -30 <<<"$1")
+\`\`\`
+Resolve it on the branch and run the factory again."
+}
+
+# restore_merge_record: the merge agent's account as the branch has it, after an aborted update.
+restore_merge_record() {
+  local f="$CHANGE_DIR/$MERGE_RECORD_FILE"
+  MERGE_RECORD=""
+  git checkout -q HEAD -- "$f" 2>/dev/null || rm -f -- "$f"
+}
+
+# post_resolution_comment <n>: after conflict resolution n, one comment on the issue and one on the pull request:
+# each conflicted file, its causing base commits, how it was resolved, and each block where the merge agent kept the
+# base branch's side. A failed comment is logged; the run goes on.
+post_resolution_comment() {
+  local body f causes section resolution pr
+  body="Agent factory: updated \`$BRANCH\` from \`$FACTORY_BASE_BRANCH\` at the merge stage; conflict resolution $1 of 2."
+  while IFS=$'\t' read -r f causes; do
+    body+=$'\n\n'"### \`$f\`"$'\n'"Caused by: $causes"$'\n'
+    if [[ " $BOTH_FILES " == *" $f "* ]]; then
+      body+="Resolved: kept both sides (the change's lines, then the base's)."
+      continue
+    fi
+    section=$(awk -v h="## $f" '$0 == h {p = 1; next} /^## / {p = 0} p' "$CHANGE_DIR/$MERGE_RECORD_FILE" 2>/dev/null || true)
+    resolution=$(sed -n 's/^Resolution:[[:space:]]*//p' <<<"$section" | head -1)
+    body+="Resolved: ${resolution:-the merge agent wrote no account}"
+    while IFS= read -r f; do
+      [ -z "$f" ] || body+=$'\n'"⚠️ Base side kept, please review: $f"
+    done < <(sed -n 's/^Base side kept:[[:space:]]*//p' <<<"$section")
+  done <<<"$CONFLICT_CAUSES"
+  issue_comment <<<"$body" || log "could not comment the conflict resolution on #$ISSUE"
+  pr=$(state_get pr)
+  gh pr comment "$pr" --body-file - <<<"$body" >/dev/null 2>&1 || log "could not comment the conflict resolution on PR #$pr"
+}
+
+# suite_failed_after_update <suite output>: back to implementation with the end of the output as blocking findings.
+suite_failed_after_update() {
+  printf '# Suite failure after updating from %s\n\n```\n%s\n```\n' "$FACTORY_BASE_BRANCH" "$(gate_log <<<"$1" | tail -60)" |
+    sed 's/[[:space:]]*$//' >"$CHANGE_DIR/blocking.md"
+  state_set update_suite_pending 0
+  # The review round after implement covers the changes since reviewed_head, merge commit included (FR-019).
+  state_set update_review_pending 0
+  goto_stage implement "chore(factory): the suite fails after updating from $FACTORY_BASE_BRANCH, back to implementation" merge-update
+}
+
+# review_after_update: one review round on the update whose conflicts the merge agent resolved, counted in the current
+# series of rounds; with none left, the run stops for the owner without merging.
+review_after_update() {
+  local round series_start series files
+  round=$(state_get round); series_start=$(state_get series_start)
+  series=$(( ${round:-0} - ${series_start:-0} ))
+  state_set update_review_pending 0
+  if [ "$series" -ge "$MAX_ROUNDS" ]; then
+    files=${AGENT_FILES:+ in $(backticked "$AGENT_FILES")}
+    state_set series_start "${round:-0}"
+    stop_back review max-rounds
+    stop_for_user needs-input max-rounds "The factory updated \`$BRANCH\` from \`$FACTORY_BASE_BRANCH\` and the merge agent resolved a conflict$files. That resolution needs a review round, and the $MAX_ROUNDS review rounds of this series are used. The update is pushed; PR #$(state_get pr) is not merged.
+
+Answer in a comment to resume: the next run starts that review round with a new series of rounds."
+  fi
+  goto_stage review "chore(factory): review of the update from $FACTORY_BASE_BRANCH (#$ISSUE)" merge-update
+}
+
+# wait_pr_head <pr>: waits until the pull request's head is the pushed commit, so the checks read next are those of the
+# updated head. An empty answer, an error or FACTORY_CHECKS_GRACE seconds go on.
+wait_pr_head() {
+  local started head
+  started=$(date +%s)
+  while :; do
+    head=$(gh pr view "$1" --json headRefOid -q .headRefOid 2>/dev/null || true)
+    { [ -n "$head" ] && [ "$head" != "$(git rev-parse HEAD)" ]; } || return 0
+    [ $(( $(date +%s) - started )) -lt "${FACTORY_CHECKS_GRACE:-60}" ] || return 0
+    sleep "${FACTORY_CHECKS_POLL:-30}"
+  done
+}
+
 stage_merge() {
   local pr sensitive oneway
   pr=$(state_get pr)
@@ -1317,6 +1530,25 @@ $PROGRESS_DETAIL
   fi
   [ "${FACTORY_PUSH:-1}" = 1 ] || { log "--no-push: not merging"; exit 0; }
   checkpoint "chore(factory): ready to merge #$pr"
+  # A branch behind the base branch is updated first; the main loop then runs this stage again on the new head, so
+  # the suite, the review round and the checks below see the updated branch.
+  update_branch
+  [ "$BRANCH_UPDATED" = 0 ] || return 0
+  local updated=0 suite
+  if [ "$(state_get update_suite_pending)" = 1 ]; then
+    if ! suite=$(run_all_tests 2>&1); then
+      suite_failed_after_update "$suite"
+      return 0
+    fi
+    state_set update_suite_pending 0
+    checkpoint "chore(factory): the suite passes after updating from $FACTORY_BASE_BRANCH (#$ISSUE)"
+    updated=1
+  fi
+  if [ "$(state_get update_review_pending)" = 1 ]; then
+    review_after_update
+    return 0
+  fi
+  [ "$updated" = 0 ] || wait_pr_head "$pr"
   checks_gate "$pr" || return 0
   sensitive=$(sensitive_files)
   if [ -n "$sensitive" ]; then
@@ -1337,12 +1569,15 @@ Review these changes and how to undo them (for a migration, its rollback), then 
   if [ "$(gh pr view "$pr" --json state -q .state)" != MERGED ]; then
     local out
     if ! out=$(gh pr merge "$pr" --squash --match-head-commit "$(git rev-parse HEAD)" 2>&1); then
-      # stage stays `merge`: the next run retries. Typical causes: branch protection, conflict with the base.
+      # The base moved meanwhile: update the branch, and the main loop runs this stage again.
+      update_branch
+      [ "$BRANCH_UPDATED" = 0 ] || return 0
+      # stage stays `merge`: the next run retries. Typical cause: branch protection.
       stop_for_user needs-human merge-failed "Merging PR #$pr failed:
 \`\`\`
 $out
 \`\`\`
-Fix the cause (for example update the branch from \`$FACTORY_BASE_BRANCH\`) and run the factory again, or merge it by hand."
+Fix the cause (branch protection, a required review or check) and run the factory again, or merge it by hand."
     fi
   fi
   # Merged: the branch is kept only until done is recorded on it, then removed.
