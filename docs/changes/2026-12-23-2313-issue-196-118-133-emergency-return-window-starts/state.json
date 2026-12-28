@@ -1,9 +1,9 @@
 {
   "issue": 196,
-  "stage": "pr",
+  "stage": "review",
   "round": 0,
   "series_start": 0,
-  "pr": "",
+  "pr": 237,
   "components": [
     "locator"
   ],
