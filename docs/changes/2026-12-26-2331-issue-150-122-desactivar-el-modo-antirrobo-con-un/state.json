@@ -1,0 +1,12 @@
+{
+  "issue": 150,
+  "stage": "split",
+  "round": 0,
+  "series_start": 0,
+  "pr": 231,
+  "components": [
+    "server",
+    "locator"
+  ],
+  "contract": "docs/specifications/locator-anti-theft-button/contract.md"
+}

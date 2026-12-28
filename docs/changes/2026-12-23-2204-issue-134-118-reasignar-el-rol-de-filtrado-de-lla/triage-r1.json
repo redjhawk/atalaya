@@ -1,0 +1,6 @@
+[
+  {"id": "R1-01", "blocking": true, "fix": "code", "reason": "agent/README.md:146 step 7 only checks that the role persists after reboot. FR-AGENTROLE-010 asks to reboot without the role and check that it is assigned in the first cycle, so the requirement is not met.", "followup": "none"},
+  {"id": "R1-02", "blocking": false, "reason": "The prose greps are coupled to wording, but they pass now and the FR asks for the README to be documented. A rewrite would break the test with no bug as a result.", "followup": "note", "todo": "TC-015 in `agent/tests/run.sh` (~line 498) greps the README prose ('every cycle', 'quiet cycle'). Keep only the checks on the fixed log strings."},
+  {"id": "R1-03", "blocking": false, "reason": "The accumulated counters still prove TC-012. This is only about readability.", "followup": "note", "todo": "In `agent/tests/run.sh` (~line 289), assert the other_role_calls/other_role_lines checks inside each block instead of at the end."},
+  {"id": "R1-04", "blocking": false, "reason": "A style nit. The inline marker handling is correct.", "followup": "note", "todo": "In `agent/module/lib/agent.sh` (~line 176), move the ROLE_FAILED_FILE marker handling into a helper pair and drop the redundant `return 0`."}
+]

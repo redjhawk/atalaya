@@ -3,8 +3,10 @@
 #
 # What it does, and only this (agent/README.md, "Contract with the locator"):
 #   - grants the locator its permissions, and grants them again if they are revoked;
+#   - gives the locator the call-screening role, and gives it back if it is lost (#134);
 #   - keeps the locator's location service running;
-#   - keeps a local copy of the locator's APK and reinstalls it if it is removed (#94).
+#   - keeps a local copy of the locator's APK and reinstalls it if it is removed (#94);
+#   - hardens the locator's clock kiosk while its kiosk state is LOCKED (lib/kiosk.sh, #129).
 # It never talks to the server, never holds the device key (ADR 0003) and never captures or reads private content
 # (SCOPE.md). POSIX sh: on the device it runs under /system/bin/sh (mksh), as root.
 
@@ -18,11 +20,18 @@ LOCATOR_STASH_DIR=${LOCATOR_STASH_DIR:-$ATALAYA_DIR/apk}
 # Defaults; agent.conf may override them.
 LOCATOR_PACKAGE=com.jorge.locator
 WATCH_INTERVAL=300
+# Kiosk hardening (lib/kiosk.sh): extra packages never suspended, and the screen classes allowed in front.
+KIOSK_KEEP=""
+KIOSK_ALLOWED_SCREENS="InCallActivity AlarmAlert AlarmActivity EmergencyDialer EmergencyDialerActivity"
 
 LOCATOR_SERVICE=.LocationService
 LOCATOR_BOOT_ACTION=com.jorge.locator.action.BOOT
 LOCATOR_PERMISSIONS="android.permission.ACCESS_FINE_LOCATION android.permission.ACCESS_COARSE_LOCATION android.permission.ACCESS_BACKGROUND_LOCATION android.permission.POST_NOTIFICATIONS android.permission.ACTIVITY_RECOGNITION"
 LOG_LIMIT=65536
+# The only role the agent touches (fixed, not configurable).
+CALL_SCREENING_ROLE=android.app.role.CALL_SCREENING
+# The APK path for which the last role assignment failure was logged.
+ROLE_FAILED_FILE=${ROLE_FAILED_FILE:-$ATALAYA_DIR/role-failed}
 
 # Appends a line to the log, keeping one previous file when it grows past LOG_LIMIT bytes.
 log() {
@@ -33,7 +42,22 @@ log() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$ATALAYA_LOG"
 }
 
+# True when $1 is space-separated package names (validated like LOCATOR_PACKAGE).
+valid_packages() {
+    for _cword in $1; do
+        case "$_cword" in *[!a-zA-Z0-9._]* | .*) return 1 ;; esac
+    done
+}
+
+# True when $1 is space-separated class names (last segment, no dots).
+valid_classes() {
+    for _cword in $1; do
+        case "$_cword" in *[!a-zA-Z0-9_]*) return 1 ;; esac
+    done
+}
+
 # Reads agent.conf: KEY=value lines; only the known keys, with validated values. It is parsed, never sourced.
+# shellcheck disable=SC2034  # KIOSK_KEEP and KIOSK_ALLOWED_SCREENS are read by lib/kiosk.sh
 load_config() {
     [ -f "$ATALAYA_CONF" ] || return 0
     while IFS='=' read -r key value || [ -n "$key" ]; do
@@ -48,6 +72,10 @@ load_config() {
                     '' | *[!0-9]*) log "config: ignored WATCH_INTERVAL" ;;
                     *) if [ "$value" -ge 30 ]; then WATCH_INTERVAL=$value; else log "config: WATCH_INTERVAL below 30"; fi ;;
                 esac ;;
+            KIOSK_KEEP)
+                if valid_packages "$value"; then KIOSK_KEEP=$value; else log "config: ignored KIOSK_KEEP"; fi ;;
+            KIOSK_ALLOWED_SCREENS)
+                if valid_classes "$value"; then KIOSK_ALLOWED_SCREENS=$value; else log "config: ignored KIOSK_ALLOWED_SCREENS"; fi ;;
             '' | \#*) ;;
             *) log "config: unknown key" ;;
         esac
@@ -157,6 +185,26 @@ start_locator() {
     fi
 }
 
+# True when the locator holds the call-screening role. An unreadable state or empty output counts as not held.
+role_held() {
+    cmd role get-role-holders --user 0 "$CALL_SCREENING_ROLE" 2>/dev/null | grep -qx "$LOCATOR_PACKAGE"
+}
+
+# Gives the locator the call-screening role when it does not hold it. A failure is retried every cycle but logged
+# once per APK path ($1), kept in a file because check_once runs in a subshell. Never fails the cycle.
+ensure_role() {
+    role_held && return 0
+    if cmd role add-role-holder --user 0 "$CALL_SCREENING_ROLE" "$LOCATOR_PACKAGE" >/dev/null 2>&1; then
+        rm -f "$ROLE_FAILED_FILE"
+        log "call screening role assigned"
+    elif [ "$(cat "$ROLE_FAILED_FILE" 2>/dev/null)" != "$1" ]; then
+        mkdir -p "$(dirname "$ROLE_FAILED_FILE")" 2>/dev/null
+        printf '%s\n' "$1" > "$ROLE_FAILED_FILE"
+        log "call screening role failed"
+    fi
+    return 0
+}
+
 # One watchdog cycle. $1 is the APK path the permissions were last applied for; prints the current one.
 check_once() {
     applied=$1
@@ -181,6 +229,7 @@ check_once() {
     if [ "$apk" != "$applied" ] || permissions_missing "$state" "$wanted"; then
         apply_permissions "$wanted"
     fi
+    ensure_role "$apk"
     locator_running || start_locator
     echo "$apk"
 }
@@ -190,6 +239,7 @@ run_agent() {
     load_config
     wait_for_boot
     log "agent started (locator $LOCATOR_PACKAGE, every ${WATCH_INTERVAL}s)"
+    kiosk_start
     applied=""
     while true; do
         applied=$(check_once "$applied")

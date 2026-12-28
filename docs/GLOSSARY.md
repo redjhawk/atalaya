@@ -216,8 +216,29 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   o renovación. Evitar *modo pánico*, *modo espía*.
 - **ráfaga**: una captura puntual del modo antirrobo: foto frontal, foto trasera y 30 s de audio. Se
   repite cada intervalo configurado del device (por defecto 5 min).
+- **ID de la ráfaga** (*burst ID*, campo `id`): identificador que el device genera para cada ráfaga; con él la
+  registra y le sube los archivos, y repetir una petición no duplica nada. Evitar *ID de captura*.
+- **archivo de la ráfaga** (*burst file*): cada uno de los tres de una ráfaga, `front_photo` (foto frontal),
+  `back_photo` (foto trasera) y `audio`; llegan después del registro de la ráfaga, cada uno en su petición. Evitar
+  *adjunto*, *media*.
 - **renovación**: acción explícita que da al modo antirrobo otra hora desde ese momento; sin límite
   de renovaciones, cada una registrada y avisada.
+- **activación del modo antirrobo** (*anti-theft activation*): periodo del modo antirrobo de un device, desde que se
+  activa hasta que se cierra por desactivación o expiración; siempre tiene fin. No es la **activación** del SOS (el
+  patrón del botón). Evitar *sesión*, *alarma*.
+- **fin** (de una activación del modo antirrobo, *end*, campo `ends_at`): instante en que expira si no se renueva, 1
+  hora después de la activación o de la última renovación. Evitar *caducidad*, *timeout*, *TTL*.
+- **vigente** (*active*): activación del modo antirrobo no cerrada cuyo fin aún no ha llegado; como mucho una por
+  device. Evitar *abierta*, *en curso*.
+- **desactivación** (*deactivation*): cierre de una activación vigente pedido desde el panel (`DEACTIVATED`); el
+  device no desactiva hasta #140. No es la expiración. Evitar *cancelar*, *parar*.
+- **botón del modo antirrobo** (*anti-theft button*): botón de la pantalla de estado del locator que activa el modo
+  antirrobo del device (#150); sus eventos son de `device`. No desactiva. Evitar *botón de pánico* (eso es el SOS),
+  *interruptor*.
+- **expiración** (*expiry*): cierre automático por el server de una activación al llegar su fin sin renovar
+  (`EXPIRED`). Evitar *caducidad*, *timeout*, *desactivación automática* en el código.
+- **evento del modo** (*anti-theft event*): paso registrado de una activación (`ACTIVATED`, `RENEWED`, `DEACTIVATED`,
+  `EXPIRED`) con quién (`panel`, `device` solo en `ACTIVATED` desde #150, o `server`) y cuándo. Evitar *log*, *auditoría*.
 - **números de aviso**: teléfonos configurados por device en el panel que reciben un SMS con la
   ubicación y una llamada en cada activación, renovación y desactivación del modo antirrobo.
 - **historial del modo**: registro en el panel de cada activación (quién, cuándo, cuánto duró y qué
@@ -261,6 +282,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **ventana de devolución de emergencia** (*emergency return window*): las 2 horas desde que se marca una llamada
   saliente a un número de emergencia, en las que el locator no rechaza ninguna entrante; otra llamada de emergencia la
   reinicia y se conserva tras reiniciar guardando solo su hora de fin. Evitar *periodo de gracia*, *callback window*.
+- **rol de filtrado de llamadas** (*call-screening role*): el rol de Android `android.app.role.CALL_SCREENING` del
+  usuario `0`, que una sola app tiene a la vez; sin él el locator no corta ni rechaza llamadas, y el agente se lo
+  vuelve a asignar. Evitar *permiso de llamadas*, *rol de llamadas* a secas.
 - **`UPDATE_CALL_POLICY`**: comando que avisa al device de que su política de llamadas cambió; no lleva la
   política, el device la consulta. Evitar *push de política*.
 - **estado de aplicación** (de la política de llamadas, campo `state`): según el `UPDATE_CALL_POLICY` más reciente del

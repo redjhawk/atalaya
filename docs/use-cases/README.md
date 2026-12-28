@@ -14,6 +14,18 @@ Un fichero por caso de uso, agrupados por subject. Cada caso cita los requisitos
 - [UC-TELEMETRY-001 Enviar un fix](telemetry-intake/UC-TELEMETRY-001-enviar-un-fix.md)
 - [UC-TELEMETRY-002 Enviar un fix al panel](telemetry-intake/UC-TELEMETRY-002-enviar-un-fix-al-panel.md)
 
+## burst-intake
+
+Recepción de ráfagas de captura (`docs/specifications/burst-intake/functional.md`, `FR-BURST`, #155, parte de #141).
+
+- [UC-BURST-001](burst-intake/UC-BURST-001-registrar-una-rafaga.md): el device registra una ráfaga con su fecha y hora y su fix.
+- [UC-BURST-002](burst-intake/UC-BURST-002-subir-un-archivo-de-la-rafaga.md): el device sube un archivo de la ráfaga; repeticiones, `404`, `415`, `400`, `413` y `503`.
+- [UC-BURST-003](burst-intake/UC-BURST-003-rechazar-una-identidad-no-valida.md): rechazar con `401` una identidad no válida.
+- [UC-BURST-004](burst-intake/UC-BURST-004-rechazar-las-rutas-de-rafaga-en-el-panel.md): las rutas de ráfaga dan `404` en el panel.
+- [UC-BURST-005](burst-intake/UC-BURST-005-suprimir-un-device-con-rafagas.md): la supresión de un device borra sus ráfagas y archivos.
+
+FR-BURST-021 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso de uso.
+
 ## telemetry-batch
 
 Especificación: [telemetry-batch](../specifications/telemetry-batch/functional.md).
@@ -321,6 +333,34 @@ Estado del rastreo en el panel (`docs/specifications/tracking-status/functional.
 - [UC-TRKSTATUS-005](tracking-status/UC-TRKSTATUS-005-informar-sin-permiso-de-ubicacion.md): el one-shot sin permiso de ubicación informa `no_permission`.
 - [UC-TRKSTATUS-006](tracking-status/UC-TRKSTATUS-006-verificar-el-estado-del-rastreo.md): verificar con tests del server y de JVM, READMEs y la lista manual.
 
+## anti-theft-mode
+
+Ciclo del modo antirrobo (`docs/specifications/anti-theft-mode/functional.md`, `FR-ANTITHEFT`, #145, parte de #122). Cambio sensible (adyacente al SOS): requiere revisión humana.
+
+- [UC-ANTITHEFT-001](anti-theft-mode/UC-ANTITHEFT-001-activar-el-modo-antirrobo.md): activar el modo antirrobo de un device, con fin a +1 h.
+- [UC-ANTITHEFT-002](anti-theft-mode/UC-ANTITHEFT-002-renovar-el-modo-antirrobo.md): renovar la activación vigente, sin límite.
+- [UC-ANTITHEFT-003](anti-theft-mode/UC-ANTITHEFT-003-desactivar-el-modo-antirrobo.md): desactivar la activación vigente.
+- [UC-ANTITHEFT-004](anti-theft-mode/UC-ANTITHEFT-004-expirar-la-activacion-al-llegar-el-fin.md): el server expira la activación al llegar el fin, también tras un reinicio.
+- [UC-ANTITHEFT-005](anti-theft-mode/UC-ANTITHEFT-005-consultar-la-activacion-y-el-historial-en-el-panel.md): consultar la activación vigente y el historial en el panel.
+- [UC-ANTITHEFT-006](anti-theft-mode/UC-ANTITHEFT-006-consultar-el-estado-del-modo-antirrobo-desde-el-device.md): el device consulta su estado por el device API.
+- [UC-ANTITHEFT-007](anti-theft-mode/UC-ANTITHEFT-007-suprimir-un-device-con-activaciones.md): la supresión de un device borra sus activaciones y eventos.
+
+Desde #150 (activar desde el device):
+
+- [UC-ANTITHEFT-008](anti-theft-mode/UC-ANTITHEFT-008-activar-el-modo-antirrobo-desde-el-device.md): el device activa el modo por el device API, registrado con `by` `device`.
+- [UC-ANTITHEFT-009](anti-theft-mode/UC-ANTITHEFT-009-el-device-no-desactiva-ni-renueva.md): el device no desactiva ni renueva (`404`); desactivar desde el móvil llega con #140.
+
+FR-ANTITHEFT-030 y FR-ANTITHEFT-042 (documentación en `server/README.md`) no tienen comportamiento visible y no
+pertenecen a ningún caso de uso.
+
+## locator-anti-theft-button
+
+Botón del modo antirrobo en la pantalla del locator (`docs/specifications/locator-anti-theft-button/functional.md`, `FR-LOCANTITHEFT`, #150, parte de #122). Cambio sensible (adyacente al SOS): requiere revisión humana.
+
+- [UC-LOCANTITHEFT-001](locator-anti-theft-button/UC-LOCANTITHEFT-001-ver-el-estado-del-modo-antirrobo.md): ver el estado del modo antirrobo; activo sin botón, inactivo, consulta fallida.
+- [UC-LOCANTITHEFT-002](locator-anti-theft-button/UC-LOCANTITHEFT-002-activar-el-modo-antirrobo-con-un-toque.md): activar con un toque, sin confirmación; fallo sin nada pendiente.
+- [UC-LOCANTITHEFT-003](locator-anti-theft-button/UC-LOCANTITHEFT-003-verificar-el-boton-del-modo-antirrobo.md): verificar con tests de JVM y la lista manual.
+
 ## retention
 
 - [UC-RETENTION-001 Purga periódica](retention/UC-RETENTION-001-purga-periodica.md)
@@ -331,6 +371,15 @@ Estado del rastreo en el panel (`docs/specifications/tracking-status/functional.
 ## agent-permissions
 
 - [UC-AGENTPERM-001 Permisos del locator sin tocar el móvil](agent-permissions/UC-AGENTPERM-001-permisos-del-locator-sin-tocar-el-movil.md)
+
+## agent-call-screening-role
+
+Rol de filtrado de llamadas asignado por el agente (`docs/specifications/agent-call-screening-role/functional.md`, `FR-AGENTROLE`, #134). Cambio privilegiado del módulo Magisk: requiere revisión humana.
+
+- [UC-AGENTROLE-001](agent-call-screening-role/UC-AGENTROLE-001-recuperar-el-rol-perdido.md): recuperar el rol perdido en el ciclo siguiente.
+- [UC-AGENTROLE-002](agent-call-screening-role/UC-AGENTROLE-002-asignar-el-rol-tras-reiniciar-o-actualizar.md): asignar el rol tras reiniciar o actualizar el módulo o el locator.
+- [UC-AGENTROLE-003](agent-call-screening-role/UC-AGENTROLE-003-fallo-al-asignar-el-rol.md): fallo al asignar el rol, una línea de log por versión.
+- [UC-AGENTROLE-004](agent-call-screening-role/UC-AGENTROLE-004-verificar-el-rol-en-el-device-de-referencia.md): verificar con la lista manual del device de referencia.
 
 ## agent-kiosk-hardening
 
@@ -343,6 +392,14 @@ Especificación: [agent-kiosk-hardening](../specifications/agent-kiosk-hardening
 - [UC-AGENTKIOSK-005 Reaplicar el refuerzo al arrancar el device](agent-kiosk-hardening/UC-AGENTKIOSK-005-reaplicar-el-refuerzo-al-arrancar.md)
 - [UC-AGENTKIOSK-006 Fallos al aplicar el refuerzo](agent-kiosk-hardening/UC-AGENTKIOSK-006-fallos-al-aplicar-el-refuerzo.md)
 - [UC-AGENTKIOSK-007 Verificar el refuerzo](agent-kiosk-hardening/UC-AGENTKIOSK-007-verificar-el-refuerzo.md)
+
+## agent-test-suite
+
+Especificación: [agent-test-suite](../specifications/agent-test-suite/functional.md) (#215, parte de #214).
+
+- [UC-AGENTTEST-001 Ejecutar la suite con `sh` y con `busybox sh`](agent-test-suite/UC-AGENTTEST-001-ejecutar-la-suite-con-sh-y-con-busybox.md)
+- [UC-AGENTTEST-002 Detectar un comando de red o de captura en el módulo](agent-test-suite/UC-AGENTTEST-002-detectar-red-o-captura-en-el-modulo.md)
+- [UC-AGENTTEST-003 Leer cómo correr la suite en el README](agent-test-suite/UC-AGENTTEST-003-leer-como-correr-la-suite-en-el-readme.md)
 
 ## fdn-hardening
 

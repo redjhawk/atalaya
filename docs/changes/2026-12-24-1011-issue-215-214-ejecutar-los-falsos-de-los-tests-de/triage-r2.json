@@ -1,0 +1,12 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": false,
+    "reason": "Confirmed: docs/specifications/agent-test-suite/technical.md:72 still names agent/tests/support.inc after the rename to support.sh. Documentation-only drift, no behaviour impact.",
+    "followup": "issue",
+    "consequence": "The technical specification points to a file that does not exist, misleading the next agent or maintainer who reads it to change the test helpers.",
+    "kind": "documentation",
+    "title": "Update the test helper path in the agent test suite technical spec",
+    "todo": "**Problem:** `docs/specifications/agent-test-suite/technical.md:72` names `agent/tests/support.inc`, but the file is now `agent/tests/support.sh`.\n\n**Work:** replace the path with `agent/tests/support.sh`."
+  }
+]

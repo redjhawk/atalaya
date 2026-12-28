@@ -1,0 +1,10 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "tests",
+    "reason": "The `restoring` branch in kiosk_tick (agent/module/lib/kiosk.sh:224-228), which fixes blocking finding R1-01, is not exercised: TC-034 in agent/tests/run.sh only retries NORMAL after a failed unsuspend and never returns to LOCKED after a partial restore, so the re-suspension of candidates is unproven.",
+    "followup": "none",
+    "todo": "Add a test in agent/tests/run.sh: LOCKED ticks, then NORMAL with a failing restore step (e.g. home/bar undo or unsuspend), then LOCKED again; assert via calls that `pm suspend --user 0 <candidate>` runs again and the device ends hardened. Assert on calls/device state, not on the `restoring` marker."
+  }
+]

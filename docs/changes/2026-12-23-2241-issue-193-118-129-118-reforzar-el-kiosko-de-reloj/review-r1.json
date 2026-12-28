@@ -1,0 +1,42 @@
+[
+  {
+    "file": "agent/module/lib/kiosk.sh",
+    "line": 222,
+    "category": "bug",
+    "body": "FR-AGENTKIOSK-005 (with LOCKED, every icon app outside the minimum list is suspended) and TC-050 ('every suspended package is either suspended (LOCKED) or restored, never left half done'). Here is the problem. Say a restore only partly succeeds: the home or bar undo fails, so `applied` and a `done.*` marker stay, while `pm unsuspend` succeeds and `suspended` is emptied. If the state then goes back to LOCKED, `kiosk_tick` takes the 'applied' branch. That branch only runs `kiosk_steps` and the foreground check, and the apps that were unsuspended stay openable until the next `kiosk_maintain`, up to WATCH_INTERVAL (300 s) later. That breaks the 10 s limit of FR-AGENTKIOSK-001. The same gap appears when `kiosk_restore` deletes `done.home` and `done.bar` but some unsuspend fails. In that case the next LOCKED tick re-runs the steps, but nothing re-suspends what was already unsuspended. Suggested fix: make a restore in progress visible (for example, a `restoring` marker written at the start of `kiosk_restore`). On a LOCKED tick that finds it, run `kiosk_suspend_candidates` (or a full `kiosk_apply` that keeps the recorded `launcher`) before `kiosk_steps`.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "agent/module/lib/kiosk.sh",
+    "line": 82,
+    "category": "readability",
+    "body": "`a || b || c && continue` mixes || and && on one line. It works because sh evaluates them left to right, but readers tend to misparse it. Use `if kiosk_listed ... || kiosk_listed ... || kiosk_listed ...; then continue; fi`.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "agent/module/lib/kiosk.sh",
+    "line": 84,
+    "category": "simplify",
+    "body": "The suspended/skipped/refused lists are each tested in three separate calls, and the same `_kdir/<name>` file-name strings recur across kiosk_suspend_candidates, kiosk_restore and kiosk_boot (primitive obsession on file names). Consider one helper, e.g. `kiosk_seen PKG`, so the list names live in one place.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "agent/module/lib/kiosk.sh",
+    "line": 166,
+    "category": "readability",
+    "body": "`kiosk_maintain` does `kiosk_applied || return 0`, but kiosk_tick only calls it when applied, as its own comment says. The check is redundant, and `[ ... ] && kiosk_maintain` in kiosk_tick (line ~205) is a one-line conditional that is hard to read. Drop the guard and use an `if`.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "agent/module/lib/kiosk.sh",
+    "line": 191,
+    "category": "nit",
+    "body": "The `kiosk_role EMERGENCY` command runs on every foreground check (every tick) just to compare one package, whereas kiosk_minimum already resolves it. Cache it or fold it into the allowed list. It also repeats `cmd role` per tick.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]

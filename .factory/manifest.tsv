@@ -1,8 +1,8 @@
 # agent factory manifest: the files and blocks the installer manages (kind, path, sha256 as installed)
-# version 1.3.4
-# source https://github.com/redjhawk/customfactory@v1.3.4
+# version 1.4.0
+# source https://github.com/redjhawk/customfactory@v1.4.0
 # repo https://github.com/redjhawk/customfactory
-file	.factory/core/VERSION	e0a72941ba72e471c37b0bce5e8c292659befc51dbf1c7ceea354b26642c39c3
+file	.factory/core/VERSION	78b591400c56b7b67b8cb3b2b8a8e65e9093897f02ce0878e6b5405c68620fa7
 file	.factory/core/bin/doctor.sh	0559fc8a9bc22c2e4b75b65a9498327423dcedc5aa14335072684ded617ee8e3
 file	.factory/core/bin/factory	729979300fa97afe37bbbdf39ae3f49079e7cf39097e6621e0d2759f560c7e58
 file	.factory/core/bin/factory.sh	8e13f50de18cfd3c7206757f9657c3b704c305af2441d846151964283efc0f97
@@ -13,11 +13,11 @@ file	.factory/core/bin/priority-migration.sh	6a8c72f755b6a9cc8bb65944543486ca4b8
 file	.factory/core/bin/progress.sh	349bb6ec793d0e8d04c1f99b0ac662ee8d6b19cd38af8431a75ab0307722b1c8
 file	.factory/core/bin/repair.sh	3a9f0f2bc837c244c790110b35bd64ac1669072a1db92b0978f9250f4208e779
 file	.factory/core/bin/runsummary.sh	8013828258d24f6fec08dd089f2a1d144d8de9ee4e82ecea62c50e5ebafa270b
-file	.factory/core/bin/supervisor.mjs	a4039149951c64dd3e9afd511976dd9f0a49a95f232ca65c89bf49c2a0eea5f7
+file	.factory/core/bin/supervisor.mjs	1742b6d6253f6683f581b292a18fbc8b8a0029c7943de1f803769c4254785d34
 file	.factory/core/bin/tickets.sh	107d12503d672bd6d0eba8f47261dc6284a331908e1382b5938f7a680b90a6c5
 file	.factory/core/bin/update.sh	bbd4b1a1eb01b5b6ec06d6be7b2162b4ca7abb80b6f75599109b94c6a128ea5d
 file	.factory/core/docs/UPDATING.md	58060a9033f34bfb4552460053b92c5bdd2509cf17bcb92e01763c7ec1ea0a89
-file	.factory/core/docs/WORKFLOW.md	013c8c02ad12cd5ed6c7b09e377fd8599bfff20a91b2f032dfa9476a6fd958ad
+file	.factory/core/docs/WORKFLOW.md	1118c0c65390b18bf9edf0bd3807ce60909d51c30e0a77fbba405460bbdb5d34
 file	.factory/core/limits.tsv	d7d97702d1d8e8411971d8fca84f55046b64bd1a173a9151c991d3babcaf741e
 file	.factory/core/prompts/common.md	6b1f0d99c4861d79382fd0e6975d46f21ab2a02dfeb248ad92274cc7a56fb637
 file	.factory/core/prompts/implement.md	0468eee41ac7124a687b0662ca47a36a55cf85896400f2f8f9c0963eb413d6a2

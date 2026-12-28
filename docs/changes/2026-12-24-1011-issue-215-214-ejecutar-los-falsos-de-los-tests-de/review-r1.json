@@ -1,0 +1,42 @@
+[
+  {
+    "file": "agent/tests/support.inc",
+    "line": 17,
+    "category": "test",
+    "body": "Decision rule 2 (\"un error de la herramienta nunca da el check por bueno\") and rule 1 are now enforced by logic in agent/tests/support.inc (scan, network_hits, capture_hits, use_fakes_as_functions). That file does not match the locked test-file regex `^agent/tests/.*\\.sh$`, so after the tests stage it can be changed freely: a later implementation round could weaken scan() (e.g. treat exit 2 as clean) while run.sh stays locked and green, since TC-017/018/019 only exercise these helpers. Suggested fix: rename it to agent/tests/support.sh (or inline the helpers in run.sh) so the scope-check logic is locked with the tests.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "agent/tests/run.sh",
+    "line": 402,
+    "category": "test",
+    "body": "factory-testing-rules: TC-017 runs as root in CI and replaces grep with a stub returning 2, so it no longer exercises an unreadable file. It verifies the stub, and it couples the test to the fact that scan calls `grep`. Suggest dropping the root branch, or skipping the case when uid is 0, and keeping the real-error path covered by an explicit TC-018-style case.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "agent/tests/run.sh",
+    "line": 413,
+    "category": "test",
+    "body": "TC-018/TC-019 redefine the shell function `grep` to drive network_hits/capture_hits. That ties the tests to the implementation detail that the helpers call grep by name. Prefer a fixture the real grep fails on or passes, or accept the coupling and say so in a comment.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "agent/tests/run.sh",
+    "line": 323,
+    "category": "simplify",
+    "body": "Duplicated code: the scope section repeats the copy_module / plant / check / drop_copy sequence about 15 times. A helper such as `expect_hit <check> <file> <line> <label>` would shorten it and make a missing drop_copy impossible.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "agent/tests/support.inc",
+    "line": 17,
+    "category": "readability",
+    "body": "scan leaks flags, pattern, dir, list and file as globals into run.sh, whose names (`file`, `list`, `dir`) can clash. POSIX sh has no `local`, so prefix them (scan_flags, scan_list...) or run the body in a subshell `( ... )`. The same applies to `fake` and `cmd` in use_fakes_as_functions. The `<find tests...>` usage line is also cryptic.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]
