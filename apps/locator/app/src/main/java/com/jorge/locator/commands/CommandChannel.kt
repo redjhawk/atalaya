@@ -41,6 +41,11 @@ interface CallPolicyCommandHandler {
     suspend fun updatePolicy(): Boolean
 }
 
+/** Runs `RELOAD_ANTI_THEFT`; `true` when the query was answered `200`. */
+interface AntiTheftCommandHandler {
+    suspend fun reload(): Boolean
+}
+
 fun interface Cancellable {
     fun cancel()
 }
@@ -91,6 +96,9 @@ class CommandChannel(
 
     @Volatile
     var calls: CallPolicyCommandHandler? = null
+
+    @Volatile
+    var antiTheft: AntiTheftCommandHandler? = null
 
     private var running = false
     private var socket: WebSocket? = null
@@ -254,6 +262,7 @@ class CommandChannel(
         const val UNLOCK = "UNLOCK"
         const val RELOAD_LOCK_SCHEDULES = "RELOAD_LOCK_SCHEDULES"
         const val UPDATE_CALL_POLICY = "UPDATE_CALL_POLICY"
+        const val RELOAD_ANTI_THEFT = "RELOAD_ANTI_THEFT"
         const val OK = "ok"
         const val ERROR = "error"
         private const val NORMAL_CLOSURE = 1000

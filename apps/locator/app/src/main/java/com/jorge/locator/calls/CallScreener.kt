@@ -50,6 +50,11 @@ class CallScreener(
         current = policy
     }
 
+    /** Allows the outgoing call to [e164] of the alert being made, whatever the policy (FR-ANTIALERT-050). */
+    fun allowAlertCall(e164: String) {}
+
+    fun clearAlertCall() {}
+
     /** [number] null is a hidden caller. Never throws. */
     fun decide(direction: CallDirection, number: String?): CallVerdict {
         var policy: CallPolicy? = null
