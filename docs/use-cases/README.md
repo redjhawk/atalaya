@@ -347,6 +347,31 @@ Ciclo del modo antirrobo (`docs/specifications/anti-theft-mode/functional.md`, `
 FR-ANTITHEFT-030 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso
 de uso.
 
+## anti-theft-alerts
+
+Avisos del modo antirrobo por SMS y llamada (`docs/specifications/anti-theft-alerts/functional.md`, `FR-ANTIALERT`, #151, parte de #122). Decisión del canal: ADR 0008. Cambio sensible (SMS, llamadas, permisos): requiere revisión humana.
+
+- [UC-ANTIALERT-001](anti-theft-alerts/UC-ANTIALERT-001-configurar-los-numeros-de-aviso.md): configurar los números de aviso de un device en el panel.
+- [UC-ANTIALERT-002](anti-theft-alerts/UC-ANTIALERT-002-rechazar-una-lista-de-numeros-invalida.md): rechazar una lista inválida sin cambiar nada.
+- [UC-ANTIALERT-003](anti-theft-alerts/UC-ANTIALERT-003-registrar-el-aviso-de-un-evento.md): registrar el aviso de cada evento, con o sin destinatarios.
+- [UC-ANTIALERT-004](anti-theft-alerts/UC-ANTIALERT-004-consultar-los-avisos-desde-el-device.md): el device consulta sus avisos.
+- [UC-ANTIALERT-005](anti-theft-alerts/UC-ANTIALERT-005-enviar-los-resultados-de-un-aviso.md): el device envía los resultados de un aviso.
+- [UC-ANTIALERT-006](anti-theft-alerts/UC-ANTIALERT-006-rutas-solo-en-su-listener.md): las rutas existen solo en su listener.
+- [UC-ANTIALERT-007](anti-theft-alerts/UC-ANTIALERT-007-suprimir-un-device-con-numeros-y-avisos.md): la supresión borra números y resultados; la purga no.
+- [UC-ANTIALERT-008](anti-theft-alerts/UC-ANTIALERT-008-abrir-la-pagina-del-modo-antirrobo.md): abrir la página del modo antirrobo desde el listado o el mapa.
+- [UC-ANTIALERT-009](anti-theft-alerts/UC-ANTIALERT-009-activar-renovar-y-desactivar-desde-la-pagina.md): activar, renovar y desactivar desde la página.
+- [UC-ANTIALERT-010](anti-theft-alerts/UC-ANTIALERT-010-editar-y-guardar-los-numeros-en-la-pagina.md): editar y guardar los números en la página.
+- [UC-ANTIALERT-011](anti-theft-alerts/UC-ANTIALERT-011-ver-el-resultado-de-los-avisos-en-el-panel.md): ver el resultado de los avisos por evento y por número.
+- [UC-ANTIALERT-012](anti-theft-alerts/UC-ANTIALERT-012-consultar-y-guardar-los-avisos-en-el-locator.md): el locator consulta y guarda sus avisos.
+- [UC-ANTIALERT-013](anti-theft-alerts/UC-ANTIALERT-013-avisar-un-evento-con-sms-y-llamadas.md): el locator avisa un evento con SMS y llamadas.
+- [UC-ANTIALERT-014](anti-theft-alerts/UC-ANTIALERT-014-avisar-solo-el-ultimo-evento-tras-estar-sin-datos.md): avisar solo el último evento tras estar sin datos.
+- [UC-ANTIALERT-015](anti-theft-alerts/UC-ANTIALERT-015-avisar-el-fin-sin-datos.md): avisar el fin de la activación sin datos.
+- [UC-ANTIALERT-016](anti-theft-alerts/UC-ANTIALERT-016-avisar-sin-permisos-y-sin-dejar-rastro.md): fallos por permisos y logs sin datos personales.
+- [UC-ANTIALERT-017](anti-theft-alerts/UC-ANTIALERT-017-conceder-los-permisos-de-aviso-al-desplegar.md): el agente concede `SEND_SMS`, `CALL_PHONE` y `ANSWER_PHONE_CALLS`.
+
+FR-ANTIALERT-010 (datos de ejemplo) y FR-ANTIALERT-069 (documentación en los README) no tienen comportamiento visible y no
+pertenecen a ningún caso de uso.
+
 ## retention
 
 - [UC-RETENTION-001 Purga periódica](retention/UC-RETENTION-001-purga-periodica.md)
