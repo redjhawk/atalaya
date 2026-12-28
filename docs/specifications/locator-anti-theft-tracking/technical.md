@@ -198,7 +198,9 @@ guard), so nothing is queried then.
 ### `commands/CommandChannel.kt`
 
 `AntiTheftCommandHandler`, `antiTheft` property, `ANTI_THEFT_CHANGED` constant and branch (TS-ATTRACK-006), and in
-`Listener.onOpen` after `acks.pending(base, id)?.forEach { execute(...) }`: `antiTheft?.refresh()` (TS-ATTRACK-005).
+`Listener.onOpen`, after `acks.flush` and before the pending list: `antiTheft?.statusChanged()` (TS-ATTRACK-005). The
+pending commands of the list then run in list order, each carried out and acked before the next one
+(`carryOutAndAck`), so a command after a held `ANTI_THEFT_CHANGED` is acked by HTTP once the connection dropped.
 
 ### `service/AndroidTrackingLocation.kt`
 
