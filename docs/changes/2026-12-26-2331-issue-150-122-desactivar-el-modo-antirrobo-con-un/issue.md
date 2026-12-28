@@ -34,3 +34,8 @@ Respuesta del propietario (2026-12-27): c). El cuerpo de esta issue ha cambiado;
 - De lo ya especificado se mantiene: la petición sale al momento, sin diálogo de confirmación; sin conexión, el botón falla, lo dice y no deja nada pendiente; el device no puede renovar; el botón está en la pantalla de estado del locator.
 
 
+### redjhawk at 2026-12-28T07:48:31Z
+
+Conflicto del PR #231 resuelto (4c672e9): `main` está integrado en la rama y el PR vuelve a poder fusionarse, con los checks en verde. #224 y #150 usaban los mismos identificadores; los de #150 son ahora `FR-ANTITHEFT-043` (antes 032) y `TS-ANTITHEFT-022` (antes 017). Continúa desde `split`.
+
+
