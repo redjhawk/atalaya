@@ -432,8 +432,20 @@ passive listener, delivered readings) and a fake activity recognition. No test u
 4. Grant or revoke a permission in Android settings, return to the app: the row shows the new state.
 5. "Último fix" shows "sin datos" and, before enrolment, "Conexión de comandos" shows "sin alta". "Último envío al server" shows "sin datos" while the
    locator has sent nothing. "Elementos en cola" grows by 2 after a one-shot with fix (1 without fix).
-6. There are no buttons and no permission dialog appears.
+6. There is ningún botón salvo el del modo antirrobo, and no permission dialog appears.
 7. With the device language set to something other than Spanish, the screen is still in Spanish.
+
+Anti-theft section (real enrolment, network available):
+
+- Open the screen with no current activation: the section «Modo antirrobo» shows «Modo antirrobo: inactivo» and the
+  button «Activar modo antirrobo».
+- Tap it once: the section shows «activando…» and then «Modo antirrobo: activo hasta HH:MM», one hour later, with no
+  button. The panel shows the activation and its history has one event `ACTIVATED` with `by` `device`.
+- Activate from the panel, return to the screen: it shows «activo hasta» the panel's end time, with no button.
+- With airplane mode on, open the screen: «Modo antirrobo: no se pudo consultar» and «Reintentar». Turn airplane mode
+  off and tap «Reintentar»: the real state appears.
+- With the section inactive, turn airplane mode on and tap «Activar modo antirrobo»: «Modo antirrobo: inactivo» and
+  «No se pudo activar el modo antirrobo»; nothing is sent later on its own.
 
 One-shot fix (permissions granted as in "Permissions (deployment)"):
 

@@ -11,6 +11,9 @@ import com.jorge.locator.alerts.AndroidSmsSender
 import com.jorge.locator.alerts.ClockPause
 import com.jorge.locator.alerts.HttpAlertsApi
 import com.jorge.locator.alerts.LastFix
+import com.jorge.locator.antitheft.AntiTheftHttp
+import com.jorge.locator.antitheft.AntiTheftNetwork
+import com.jorge.locator.antitheft.AntiTheftReply
 import com.jorge.locator.calls.AndroidCallRole
 import com.jorge.locator.calls.AndroidContactBook
 import com.jorge.locator.calls.AndroidEmergencyNumbers
@@ -74,6 +77,8 @@ class LocatorApplication : Application() {
     lateinit var callPolicies: CallPolicies
         private set
     lateinit var contactSync: ContactSync
+        private set
+    lateinit var antiTheftNetwork: AntiTheftNetwork
         private set
     lateinit var alerts: AlertEngine
         private set
@@ -172,7 +177,21 @@ class LocatorApplication : Application() {
             WallClock,
             ReturnWindowStore(filesDir),
         )
-        alerts = AlertEngine(
+        val antiTheftHttp = AntiTheftHttp(http)
+        antiTheftNetwork = object : AntiTheftNetwork {
+            override suspend fun status(): AntiTheftReply = withContext(Dispatchers.IO) {
+                val api = enrolment.sendingApi()
+                val id = deviceId()
+                if (api == null || id == null) AntiTheftReply.Failed else antiTheftHttp.status(api, id)
+            }
+
+            override suspend fun activate(): AntiTheftReply = withContext(Dispatchers.IO) {
+                val api = enrolment.sendingApi()
+                val id = deviceId()
+                if (api == null || id == null) AntiTheftReply.Failed else antiTheftHttp.activate(api, id)
+            }
+        }
+        alerts =AlertEngine(
             clock = WallClock,
             zone = SystemZone,
             lastFix = LastFix { lastFix },

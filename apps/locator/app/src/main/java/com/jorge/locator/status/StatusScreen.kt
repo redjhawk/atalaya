@@ -11,6 +11,7 @@ class StatusScreen(
     private val queue: QueueStatus,
     private val enrolment: () -> EnrolmentInfo? = { null },
     private val channel: () -> ChannelState? = { null },
+    private val antiTheft: () -> AntiTheftView = { AntiTheftView.Consulting },
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
     var content: StatusContent? = null
@@ -21,6 +22,8 @@ class StatusScreen(
     fun returnedToForeground() = refresh()
 
     private fun refresh() {
-        content = presentStatus(app, permissions, queue, zone(), enrolment(), channel())
+        val zone = zone()
+        content = presentStatus(app, permissions, queue, zone, enrolment(), channel())
+            .copy(antiTheft = presentAntiTheft(antiTheft(), zone))
     }
 }

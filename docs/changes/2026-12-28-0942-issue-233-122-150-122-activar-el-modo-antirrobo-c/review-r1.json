@@ -1,0 +1,34 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/StatusActivity.kt",
+    "line": 79,
+    "category": "simplify",
+    "body": "Duplicated path: StatusScreen already computes StatusContent.antiTheft via presentAntiTheft, but render() ignores it and calls presentAntiTheft(antiTheft.view, ZoneId.systemDefault()) again (also bypassing the screen's injectable zone). Use screen.content.antiTheft, or drop the new StatusContent field and StatusScreen parameter. The comment says the section changes between snapshots, but then the StatusScreen wiring is dead.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/StatusActivity.kt",
+    "line": 92,
+    "category": "nit",
+    "body": "`isEnabled = true` is the default for Button; remove.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/antitheft/AntiTheft.kt",
+    "line": 50,
+    "category": "nit",
+    "body": "`withContext(Dispatchers.Main)` inside scope.launch is redundant when the scope is already on Main (StatusActivity builds it with Dispatchers.Main); it also hardcodes the dispatcher, which makes the injected scope less testable. Drop it.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/LocatorApplication.kt",
+    "line": 155,
+    "category": "readability",
+    "body": "The anonymous AntiTheftNetwork repeats the same api/id lookup and Failed fallback in status() and activate(). Extract a small helper taking the call as a lambda, or move the object into the antitheft package.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]
