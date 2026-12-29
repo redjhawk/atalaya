@@ -581,6 +581,7 @@ headers of the panel routes are never read.
 | `GET /anti-theft/{device}` | panel, 8081 | `{"activation": {...}}` with the vigente activation, or `{"activation": null}`. |
 | `GET /anti-theft/{device}/history` | panel, 8081 | `{"activations": [...]}`, newest `started_at` first. |
 | `GET /anti-theft-status/{device}` | device API, 8080 | `{"active": bool, "ends_at": int or null}`, with the identity check of telemetry. |
+| `POST /anti-theft-status/{device}/activate` | device API, 8080 | The device activates its own mode (#150); see below. |
 
 An activation (times in Unix ms of the server clock):
 
@@ -593,7 +594,7 @@ An activation (times in Unix ms of the server clock):
   `ended_at` is `null` and the server clock is before `ends_at`; at `ends_at` exactly it is no longer vigente.
 - `end_reason`: `DEACTIVATED` (closed from the panel, `ended_at` is that time, `ends_at` unchanged) or `EXPIRED`
   (reached its end, `ended_at` = `ends_at`); `null` while open.
-- `events`: `ACTIVATED`, `RENEWED`, `DEACTIVATED` (`by` `panel`) and `EXPIRED` (`by` `server`, `at` = `ends_at`), in
+- `events`: `ACTIVATED` (`by` `panel` or `device`), `RENEWED`, `DEACTIVATED` (`by` `panel`) and `EXPIRED` (`by` `server`, `at` = `ends_at`), in
   the order they happened. An activation has at most one closing event.
 - Expiry: the server checks every 30 seconds without any request, and once at start-up, so an end reached while the
   server was stopped is recorded at its end after a restart. A failed check is written to stderr and retried; every
@@ -610,6 +611,21 @@ An activation (times in Unix ms of the server clock):
 | `404` | Panel route for a device that does not exist. Body `device not found`. |
 | `409` | Renew or deactivate without a vigente activation. Body `no hay activación vigente`. |
 | `503` | The database fails; nothing is half written. Body `database unavailable`. |
+
+### Device activation: POST /anti-theft-status/{device}/activate
+
+Device API only (port 8080, #150); the panel listener answers `404`. Identity is the client certificate fingerprint
+header, checked as on telemetry; the body is never read. The answer is `{"active": true, "ends_at": int}`.
+
+- `201`: no vigente activation; one is created for one hour with one event `ACTIVATED` `by` `device`.
+- `200`: one is already vigente (from the panel or the device); nothing is created, extended or logged, and `ends_at`
+  is the current one. Simultaneous activations create exactly one.
+- `401`: identity failure, same body as telemetry (`unauthorized`); nothing is created.
+- `503`: the database fails; nothing is half written. Body `database unavailable`.
+
+The device cannot renew or deactivate: `POST /anti-theft-status/{device}/renew` and
+`POST /anti-theft-status/{device}/deactivate` answer `404`; deactivation from the device arrives with #140. Only the
+panel renews or deactivates, also a device activation. Activating does not change the last contact.
 
 ## Lock page: GET /lock/{device}
 
