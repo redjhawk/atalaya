@@ -351,14 +351,22 @@ Ciclo del modo antirrobo (`docs/specifications/anti-theft-mode/functional.md`, `
 Desde #150 (activar desde el device):
 
 - [UC-ANTITHEFT-008](anti-theft-mode/UC-ANTITHEFT-008-activar-el-modo-antirrobo-desde-el-device.md): el device activa el modo por el device API, registrado con `by` `device`.
-- [UC-ANTITHEFT-009](anti-theft-mode/UC-ANTITHEFT-009-el-device-no-desactiva-ni-renueva.md): el device no desactiva ni renueva (`404`); desactivar desde el móvil llega con #140.
+- [UC-ANTITHEFT-009](anti-theft-mode/UC-ANTITHEFT-009-el-device-no-desactiva-ni-renueva.md): el device no renueva (`404`); desde #228 sí informa de las desactivaciones del móvil.
 
 Desde #146 (aviso al device):
 
 - [UC-ANTITHEFT-010](anti-theft-mode/UC-ANTITHEFT-010-avisar-al-device-al-activar-renovar-o-desactivar.md): el server crea `ANTI_THEFT_CHANGED` al activar, renovar y desactivar (#146).
 - [UC-ANTITHEFT-011](anti-theft-mode/UC-ANTITHEFT-011-recibir-el-aviso-y-no-recibirlo-al-expirar.md): el device recibe el aviso por la conexión o la cola; la expiración no lo crea (#146).
 
-FR-ANTITHEFT-030, FR-ANTITHEFT-042 y FR-ANTITHEFT-051 (documentación en `server/README.md`) no tienen comportamiento visible y no
+Desde #228 (desactivaciones e intentos informados por el device, parte de #140):
+
+- [UC-ANTITHEFT-012](anti-theft-mode/UC-ANTITHEFT-012-informar-una-desactivacion-hecha-en-el-movil.md): el device informa de una desactivación hecha en el móvil; cuenta la hora del móvil.
+- [UC-ANTITHEFT-013](anti-theft-mode/UC-ANTITHEFT-013-resolver-choques-de-una-desactivacion-del-movil.md): choques con renovaciones, el panel, la expiración y otra activación.
+- [UC-ANTITHEFT-014](anti-theft-mode/UC-ANTITHEFT-014-informar-un-intento-no-superado.md): intento no superado: queda en el historial y el modo sigue activo.
+- [UC-ANTITHEFT-015](anti-theft-mode/UC-ANTITHEFT-015-rechazar-un-informe-no-valido.md): `401`, `400`, `404` y `503`; las rutas dan `404` en el panel.
+- [UC-ANTITHEFT-016](anti-theft-mode/UC-ANTITHEFT-016-avisar-lo-desactivado-en-el-movil-y-conservarlo.md): avisos de la desactivación aplicada, supresión y purga.
+
+FR-ANTITHEFT-030, FR-ANTITHEFT-042, FR-ANTITHEFT-051 y FR-ANTITHEFT-071 (documentación en `server/README.md`) no tienen comportamiento visible y no
 pertenecen a ningún caso de uso.
 
 ## locator-anti-theft-button
