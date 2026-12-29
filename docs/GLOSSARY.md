@@ -241,15 +241,26 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   hora después de la activación o de la última renovación. Evitar *caducidad*, *timeout*, *TTL*.
 - **vigente** (*active*): activación del modo antirrobo no cerrada cuyo fin aún no ha llegado; como mucho una por
   device. Evitar *abierta*, *en curso*.
-- **desactivación** (*deactivation*): cierre de una activación vigente pedido desde el panel (`DEACTIVATED`); el
-  device no desactiva hasta #140. No es la expiración. Evitar *cancelar*, *parar*.
+- **desactivación** (*deactivation*): cierre de una activación pedido desde el panel o, desde #228, hecho en el móvil
+  tras superar la credencial de Android e informado por el device con su hora (`DEACTIVATED`). No es la expiración.
+  Evitar *cancelar*, *parar*.
+- **cierre** (de una activación del modo antirrobo, *closure*): el `DEACTIVATED` o `EXPIRED` que ocurrió antes y fija
+  `ended_at`, `end_reason` y `ended_by`; uno que llega tarde con hora anterior lo sustituye, y el anterior sigue en el
+  historial. Evitar *fin* (eso es `ends_at`).
+- **intento de desactivación no superado** (*failed deactivation attempt*, `DEACTIVATION_FAILED`): intento en el móvil
+  de desactivar el modo sin superar la credencial; el device lo informa, queda en el historial y no cambia el modo ni
+  avisa. Evitar *intento fallido*, *error de desactivación*.
+- **hora del informe** / **hora ajustada** (*report time* / *clamped time*): la hora del device en que ocurrió lo que
+  informa; la ajustada la lleva a `started_at` si es anterior y a la hora de recepción si es posterior. Evitar *hora
+  del server* para esto.
 - **botón del modo antirrobo** (*anti-theft button*): botón de la pantalla de estado del locator que activa el modo
   antirrobo del device (#150); sus eventos son de `device`. No desactiva. Evitar *botón de pánico* (eso es el SOS),
   *interruptor*.
 - **expiración** (*expiry*): cierre automático por el server de una activación al llegar su fin sin renovar
   (`EXPIRED`). Evitar *caducidad*, *timeout*, *desactivación automática* en el código.
 - **evento del modo** (*anti-theft event*): paso registrado de una activación (`ACTIVATED`, `RENEWED`, `DEACTIVATED`,
-  `EXPIRED`) con quién (`panel`, `device` solo en `ACTIVATED` desde #150, o `server`) y cuándo. Evitar *log*, *auditoría*.
+  `EXPIRED` y, desde #228, `DEACTIVATION_FAILED`) con quién (`panel`; `device` en `ACTIVATED` desde #150 y en
+  `DEACTIVATED` y `DEACTIVATION_FAILED` desde #228; o `server`) y cuándo. Evitar *log*, *auditoría*.
 - **números de aviso** (*alert numbers*): hasta 5 teléfonos españoles o franceses por device, cada uno con nombre,
   guardados en E.164 y en orden, que la persona del panel configura en la página del modo antirrobo; reciben un SMS con
   la ubicación y una llamada en cada evento del modo. El locator guarda una copia para avisar sin datos. Evitar

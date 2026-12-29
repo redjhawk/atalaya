@@ -4,7 +4,9 @@ Origen: issue #145 (padre #122); #224 fija una sola regla de vigente (FR-ANTITHE
 issue #150 (el botón del locator está en `locator-anti-theft-button`). Depende de `device-enrolment` (`FR-ENROL`), `telemetry-intake` (identificación por
 huella) y `device-deletion` (`FR-DELETE`). Decisión de identidad: `docs/adr/0003-device-mtls-behind-cloudflare.md`.
 Cambio sensible (adyacente al SOS): requiere revisión humana. Issue #146 añade el comando de aviso `ANTI_THEFT_CHANGED`
-(sección «Aviso al device»).
+(sección «Aviso al device»). Issue #228 (padre #140) añade los informes del device: desactivaciones hechas en el móvil e
+intentos no superados (sección «Informes del device»); el server nunca recibe la credencial, que comprueba Android en
+el móvil.
 
 ## Propósito
 
@@ -22,14 +24,16 @@ activación vigente y hasta cuándo.
 - **Server**: con su reloj, cierra por expiración las activaciones cuyo fin llega sin renovar.
 - **Device** (a través del locator): consulta su estado del modo antirrobo, identificado por la huella que reenvía el
   edge. Desde #150 también lo activa (el botón del locator); esa activación se registra como hecha por el device
-  (`by` `device`). El device no lo desactiva ni lo renueva: desactivar desde el móvil llega con #140.
+  (`by` `device`). Desde #228 informa de las desactivaciones hechas en el móvil y de los intentos de desactivación no
+  superados, con la hora del device en que ocurrieron. El device no lo renueva.
 
 ## Alcance
 
 - En el panel: `POST /anti-theft/{device}/activate`, `POST /anti-theft/{device}/renew`,
   `POST /anti-theft/{device}/deactivate`, `GET /anti-theft/{device}` (activación vigente) y
   `GET /anti-theft/{device}/history` (todas las activaciones con sus eventos).
-- En el device API: `GET /anti-theft-status/{device}` y, desde #150, `POST /anti-theft-status/{device}/activate`.
+- En el device API: `GET /anti-theft-status/{device}` y, desde #150, `POST /anti-theft-status/{device}/activate`;
+  desde #228, `POST /anti-theft-status/{device}/deactivate` y `POST /anti-theft-status/{device}/failed-deactivation`.
 - Expiración automática con el reloj del server, también tras un reinicio.
 - Documentación en `server/README.md`.
 
@@ -43,8 +47,10 @@ activación vigente y hasta cuándo.
   > **Cambio (2026-12-28, #151):** cada evento, también la expiración, crea además un `RELOAD_ANTI_THEFT` para los avisos
   > (FR-ANTIALERT-022); el objeto activación sigue con sus seis campos.
 - Renovar desde el móvil: el device solo activa (#150).
-- Desactivar desde el móvil: llega con #140, con la credencial de Android. Hasta entonces solo el panel desactiva, y
-  el device API no tiene ninguna ruta de desactivar.
+- Desactivar desde el móvil: **corregida por #228**. El server registra las desactivaciones y los intentos no
+  superados que informa el device (FR-ANTITHEFT-052 a FR-ANTITHEFT-071). Pedir y comprobar la credencial en el móvil
+  es del locator (siguiente use case de #140); el server nunca la recibe.
+- Página del historial (#153), SMS y llamadas (#151): #228 no los cambia salvo lo que dice FR-ANTITHEFT-064.
 - Página del panel: este cambio solo da las rutas.
 - Permisos por cuenta e identidad de la persona del panel (#119).
 - Duración configurable: el fin es siempre 1 hora después de la activación o la última renovación.
@@ -60,10 +66,19 @@ activación vigente y hasta cuándo.
 - **Vigente**: una activación no cerrada cuyo fin es posterior al instante de la consulta. En el instante exacto del
   fin ya no es vigente. Un device tiene como mucho una activación vigente.
 - **Cerrada**: una activación desactivada o expirada. Una activación cerrada no se vuelve a abrir.
-- **Evento**: cada paso registrado de una activación: `ACTIVATED`, `RENEWED`, `DEACTIVATED` o `EXPIRED`, con quién
-  (`by`) y cuándo (`at`).
+- **Evento**: cada paso registrado de una activación: `ACTIVATED`, `RENEWED`, `DEACTIVATED`, `EXPIRED` o, desde #228,
+  `DEACTIVATION_FAILED`, con quién (`by`) y cuándo (`at`).
+- **Cierre** (#228): el evento `DEACTIVATED` o `EXPIRED` que fija `ended_at`, `end_reason` y `ended_by`. Es el que
+  ocurrió antes (menor `at`). Un cierre que llega más tarde con una hora anterior sustituye al cierre anterior, que
+  sigue en `events` sin contar como cierre.
+- **Intento de desactivación no superado** (#228): intento en el móvil de desactivar el modo que no superó la
+  comprobación de la credencial. Se registra como evento `DEACTIVATION_FAILED` de `device` y no cambia la activación.
+- **Hora del informe** (#228): el `at` que envía el device, la hora del device en que ocurrió la desactivación o el
+  intento, aunque el informe llegue más tarde. **Hora ajustada**: la hora del informe llevada a `started_at` si es
+  anterior, y a la hora en que el server recibe el informe si es posterior a ella; si no, la misma.
 
-Todas las horas son enteros en milisegundos desde la época Unix, reloj del server.
+Todas las horas son enteros en milisegundos desde la época Unix. Son del reloj del server, salvo el `at` de los eventos
+que informa el device (#228), que es su hora ajustada.
 
 ## Objetos
 
@@ -76,6 +91,7 @@ Todas las horas son enteros en milisegundos desde la época Unix, reloj del serv
   "ends_at": 1700003900000,
   "ended_at": null,
   "end_reason": null,
+  "ended_by": null,
   "events": [
     { "type": "ACTIVATED", "by": "panel", "at": 1700000000000 },
     { "type": "RENEWED", "by": "panel", "at": 1700000300000 }
@@ -87,14 +103,17 @@ Todas las horas son enteros en milisegundos desde la época Unix, reloj del serv
 - `started_at`: hora de la activación.
 - `ends_at`: fin, la hora de la activación o de la última renovación más 3 600 000 ms (1 hora). Nunca es `null`.
 - `ended_at`: `null` mientras es vigente; si está cerrada, la hora de la desactivación o, si expiró, su `ends_at`.
-- `end_reason`: `null` mientras es vigente; `DEACTIVATED` (desactivación desde el panel) o `EXPIRED` (llegó el fin sin
-  renovar) si está cerrada.
-- `events`: los eventos de la activación en orden de `at` (y, a igualdad, en el orden en que ocurrieron). Cada evento
-  tiene exactamente `type`, `by` y `at`. `by` es `panel` en `ACTIVATED`, `RENEWED` y `DEACTIVATED` pedidos desde el
-  panel, `device` en `ACTIVATED` pedido por el device (#150), y `server` en `EXPIRED`. `RENEWED` y `DEACTIVATED`
-  nunca son de `device`.
+- `end_reason`: `null` mientras es vigente; `DEACTIVATED` (desactivación desde el panel o, desde #228, desde el móvil)
+  o `EXPIRED` (llegó el fin sin renovar) si está cerrada. Es el `type` del cierre.
+- `ended_by` (#228): `null` mientras es vigente; si está cerrada, el `by` del cierre: `panel` o `device` con
+  `DEACTIVATED`, `server` con `EXPIRED`.
+- `events`: los eventos de la activación en orden de `at` (y, a igualdad, en el orden en que se registraron). Cada
+  evento tiene exactamente `type`, `by` y `at`. `by` es `panel` en `ACTIVATED`, `RENEWED` y `DEACTIVATED` pedidos
+  desde el panel, `device` en `ACTIVATED` pedido por el device (#150) y en `DEACTIVATED` y `DEACTIVATION_FAILED`
+  informados por el device (#228), y `server` en `EXPIRED`. `RENEWED` nunca es de `device`; `DEACTIVATION_FAILED`
+  siempre lo es.
 
-Cada activación tiene exactamente estos seis campos.
+Cada activación tiene exactamente estos siete campos (seis hasta #228, que añade `ended_by`).
 
 **Estado para el device**:
 
@@ -134,15 +153,16 @@ con o sin ella, la respuesta es la misma. Vale para un device dado de alta, con 
 `POST /anti-theft/{device}/deactivate`. Cuerpo y cabecera de huella como en activar.
 
 - **FR-ANTITHEFT-007**: Con una activación vigente, la cierra: `ended_at` la hora de la petición, `end_reason`
-  `DEACTIVATED`, un evento `DEACTIVATED` de `panel` con esa hora; `ends_at` no cambia. Responde `200 OK` con la
-  activación cerrada.
+  `DEACTIVATED`, `ended_by` `panel` (#228), un evento `DEACTIVATED` de `panel` con esa hora; `ends_at` no cambia.
+  Responde `200 OK` con la activación cerrada.
 - **FR-ANTITHEFT-008**: Sin activación vigente, responde `409 Conflict` con un texto que dice que no hay activación
   vigente, y no crea ni cambia nada.
 
 ## Expiración
 
 - **FR-ANTITHEFT-009**: Una activación cuyo `ends_at` llega sin desactivarse queda cerrada con `ended_at` igual a su
-  `ends_at`, `end_reason` `EXPIRED` y un evento `EXPIRED` de `server` con `at` igual a su `ends_at`. Desde ese instante
+  `ends_at`, `end_reason` `EXPIRED`, `ended_by` `server` (#228) y un evento `EXPIRED` de `server` con `at` igual a su
+  `ends_at`. Desde ese instante
   ninguna respuesta la muestra como vigente.
 - **FR-ANTITHEFT-010**: El server registra la expiración por sí solo como mucho 1 minuto después de `ends_at`, sin
   ninguna petición al server.
@@ -150,8 +170,11 @@ con o sin ella, la respuesta es la misma. Vale para un device dado de alta, con 
   `ended_at` y el `at` de su `EXPIRED` igual a su `ends_at`, no a la hora del arranque.
 - **FR-ANTITHEFT-012**: Una renovación aceptada antes del fin evita la expiración en el fin anterior: la activación
   sigue vigente hasta el nuevo `ends_at`.
-- **FR-ANTITHEFT-013**: Una activación tiene como mucho un evento de cierre (`DEACTIVATED` o `EXPIRED`), y ningún
-  evento después de él.
+- **FR-ANTITHEFT-013**: Una activación tiene como mucho un cierre, y se cierra como mucho una vez desde que el server
+  lo sabe: tras registrarse su cierre, solo un informe del device con una hora anterior le añade eventos
+  (FR-ANTITHEFT-058, FR-ANTITHEFT-062). **Cambio (#228):** los eventos registrados por el server antes de conocer una
+  desactivación del móvil anterior a ellos (`RENEWED`, `DEACTIVATED` de `panel`, `EXPIRED`, `DEACTIVATION_FAILED`)
+  siguen en `events`, después del cierre por `at`; solo el cierre cuenta para `ended_at`, `end_reason` y `ended_by`.
 - **FR-ANTITHEFT-031**: Si falla el registro de una expiración, el server escribe en su salida de errores que falló y
   por qué, sigue atendiendo peticiones, lo vuelve a intentar como mucho 1 minuto después hasta registrarla, y mientras
   tanto la activación no se muestra como vigente.
@@ -200,10 +223,7 @@ objeto que el estado para el device (`active`, `ends_at`).
 - **FR-ANTITHEFT-033**: Con la identidad correcta y una activación vigente (la haya activado el panel o el device),
   `activate` no crea otra ni la cambia ni registra ningún evento: responde `200 OK` con `{"active": true, "ends_at":
   <fin de la vigente>}`.
-- **FR-ANTITHEFT-034**: El device no tiene forma de desactivar: no existe ninguna ruta del device API que cierre una
-  activación. `POST /anti-theft-status/{device}/deactivate` recibe `404 Not Found` en el device API, con o sin
-  cabecera de huella, y no cierra ni cambia nada; ningún evento `DEACTIVATED` tiene `by` `device`. Desactivar desde el
-  móvil llega con #140.
+- **FR-ANTITHEFT-034**: Retirado por #228 (el device API no tenía ruta de desactivar; la sustituye FR-ANTITHEFT-052).
 - **FR-ANTITHEFT-035**: Retirado por #150 (desactivar sin vigente desde el device; ya no hay desactivación del device).
 - **FR-ANTITHEFT-036**: Tras una activación aceptada del device, el panel la ve: `GET /anti-theft/{device}` y `history`
   muestran la activación con su `ACTIVATED` de `device`, y `GET /anti-theft-status/{device}` devuelve lo mismo que
@@ -219,6 +239,106 @@ objeto que el estado para el device (`active`, `ends_at`).
   activación creada por el device expira y se suprime igual que las del panel.
 - **FR-ANTITHEFT-040**: El device no tiene forma de renovar: no existe ninguna ruta del device API que añada un
   `RENEWED`, y ningún evento `RENEWED` tiene `by` `device`.
+
+## Informes del device (#228)
+
+El device informa al server de lo que pasó en el móvil: una desactivación (la persona superó la credencial de Android)
+o un intento de desactivación no superado. El server no recibe ni comprueba ninguna credencial. Cuenta la hora del
+device en que ocurrió, aunque el informe llegue más tarde (p. ej. tras estar sin datos).
+
+`POST /anti-theft-status/{device}/deactivate` y `POST /anti-theft-status/{device}/failed-deactivation`, en el device
+API, con el cuerpo:
+
+```json
+{ "activation_id": 7, "at": 1700000600000 }
+```
+
+- **FR-ANTITHEFT-052**: `deactivate` informa de una desactivación hecha en el móvil y `failed-deactivation` de un
+  intento no superado. `activation_id` es el `id` de la activación a la que se refiere el informe (el device lo ve como
+  `activation_id` en `GET /anti-theft-alerts/{device}`, FR-ANTIALERT-029) y `at` es la hora del informe. Los demás
+  campos del cuerpo se ignoran.
+- **FR-ANTITHEFT-053**: Un informe aceptado responde `200 OK` con el estado para el device tras aplicarlo (`active`,
+  `ends_at`, lo mismo que `GET /anti-theft-status/{device}` en ese instante), haya cambiado algo o no.
+- **FR-ANTITHEFT-054**: Las dos rutas rechazan con `401 Unauthorized`, sin crear ni cambiar nada, los cinco casos de
+  FR-ANTITHEFT-019, con una respuesta idéntica a la de `POST /telemetry/{device}`.
+- **FR-ANTITHEFT-055**: Con la identidad correcta, un cuerpo que no es un objeto JSON, o sin `activation_id` o sin
+  `at`, o con un `activation_id` que no es un entero positivo, o un `at` que no es un entero mayor o igual que `0`,
+  recibe `400 Bad Request` con un texto en español que nombra el campo, y no cambia nada.
+- **FR-ANTITHEFT-056**: Con la identidad correcta, un `activation_id` que no existe o que es de otro device recibe
+  `404 Not Found`, con la misma respuesta en los dos casos, y no cambia nada. Un device con su propia huella nunca
+  desactiva ni añade eventos a la activación de otro.
+
+### Hora ajustada
+
+- **FR-ANTITHEFT-057**: El server registra cada informe con su hora ajustada: la hora del informe si está entre
+  `started_at` y la hora en que el server lo recibe; `started_at` si es anterior; la hora de recepción si es posterior.
+  Ningún informe deja un `ended_at` anterior a `started_at`, posterior a `ends_at` ni posterior a la hora de recepción.
+
+### Desactivación desde el móvil
+
+El **límite** de una activación es su `ended_at` si está cerrada y su `ends_at` si no.
+
+- **FR-ANTITHEFT-058**: Una desactivación con la hora ajustada anterior al límite de la activación se aplica: añade un
+  evento `DEACTIVATED` de `device` con esa hora y pasa a ser el cierre: `ended_at` esa hora, `end_reason`
+  `DEACTIVATED`, `ended_by` `device`. `ends_at` no cambia y ningún evento anterior se quita. Desde esa hora la
+  activación no es vigente, y el server ya no la expira.
+  - Activa desde las 9:30, informada a las 10:00 con hora de las 10:00 → cerrada a las 10:00, `ended_by` `device`.
+  - Desactivada en el móvil a las 10:00, renovada en el panel a las 10:20, informada a las 10:30 → cerrada a las
+    10:00; el `RENEWED` de las 10:20 sigue en `events`, después del `DEACTIVATED`; `ends_at` queda el de la renovación.
+  - Expirada a las 10:30, a las 11:00 llega una desactivación de las 10:00 → `ended_at` 10:00, `end_reason`
+    `DEACTIVATED`, `ended_by` `device`; el `EXPIRED` de las 10:30 sigue en `events` sin ser el cierre.
+  - Desactivada en el panel a las 10:20, llega una desactivación de las 10:00 → cerrada a las 10:00 por `device`; el
+    `DEACTIVATED` de `panel` sigue en `events` sin ser el cierre.
+- **FR-ANTITHEFT-059**: Una desactivación con la hora ajustada igual o posterior al límite no cambia nada: no añade
+  evento ni crea comando.
+  - Desactivada en el panel a las 9:50, llega una del móvil de las 10:00 → sigue cerrada a las 9:50 por `panel`.
+  - Fin a las 10:30 sin renovar, llega una del móvil de las 10:35 → sigue expirada a las 10:30.
+- **FR-ANTITHEFT-060**: Un informe se aplica solo a la activación de su `activation_id`, nunca a otra del mismo device.
+  Desactivada en el móvil a las 10:00 y activada otra vez en el panel a las 10:10, el informe llega a las 10:30 → la
+  primera queda cerrada a las 10:00 y la nueva sigue vigente, con su `ends_at` y sus eventos sin cambios; la
+  respuesta dice `active` `true` con el fin de la nueva.
+- **FR-ANTITHEFT-061**: Repetir un informe de desactivación no duplica nada: el segundo tiene la hora del cierre y no
+  cambia nada (FR-ANTITHEFT-059). Si llega otra desactivación de la misma activación con una hora anterior, se aplica
+  y pasa a ser el cierre (vale la que ocurrió antes).
+
+### Intento no superado
+
+- **FR-ANTITHEFT-062**: Un intento con la hora ajustada anterior al límite de la activación se registra: añade un
+  evento `DEACTIVATION_FAILED` de `device` con esa hora. No cambia `started_at`, `ends_at`, `ended_at`, `end_reason`
+  ni `ended_by`: una activación vigente sigue vigente y el device sigue viendo `active` `true` con el mismo fin.
+- **FR-ANTITHEFT-063**: No se registra, y no cambia nada, un intento con la hora ajustada igual o posterior al límite
+  ni uno cuya activación ya tiene un `DEACTIVATION_FAILED` con la misma hora: repetir un informe de intento no lo
+  duplica. Dos intentos con horas distintas son dos eventos.
+
+### Comandos y avisos
+
+- **FR-ANTITHEFT-064**: Una desactivación aplicada (FR-ANTITHEFT-058) es un evento `DEACTIVATED` como el del panel
+  para los avisos: el server le fija sus destinatarios y crea un `RELOAD_ANTI_THEFT` (FR-ANTIALERT-021,
+  FR-ANTIALERT-022), y aparece en `GET /anti-theft/{device}/alerts` y en `pending` del device. Si la activación era
+  vigente al recibir el informe, crea además un `ANTI_THEFT_CHANGED` con la regla de FR-ANTITHEFT-044; si ya estaba
+  cerrada, no. Un intento (registrado o no) y una desactivación que no se aplica no crean ningún comando, no tienen
+  destinatarios ni aviso, y un `DEACTIVATION_FAILED` no aparece en `GET /anti-theft/{device}/alerts` ni en `pending`.
+
+### Panel y reglas comunes
+
+- **FR-ANTITHEFT-065**: El panel ve lo informado: tras un informe que cambia algo, `history` y, si sigue vigente,
+  `GET /anti-theft/{device}` muestran la activación con el evento nuevo y, si se aplicó una desactivación, con su
+  nuevo cierre; desde entonces renovar y desactivar desde el panel responden `409` si el device no tiene otra vigente.
+- **FR-ANTITHEFT-066**: Las dos rutas no cambian el último contacto del device.
+- **FR-ANTITHEFT-067**: Informes y acciones del panel simultáneos para el mismo device dejan el estado que resulta de
+  aplicarlos uno tras otro: nunca dos eventos de `device` del mismo tipo y la misma hora en una activación, ni un
+  cierre que no sea el de menor hora.
+- **FR-ANTITHEFT-068**: Si la base de datos falla, las dos rutas responden `503 Service Unavailable` y no queda nada a
+  medias: ni un `DEACTIVATED` sin su cierre, ni un cierre sin su evento, ni un evento sin sus comandos o al revés.
+- **FR-ANTITHEFT-069**: Las dos rutas solo existen en el device API: en el panel reciben `404 Not Found`, con o sin
+  cabecera de huella, y no cambian nada.
+- **FR-ANTITHEFT-070**: Los eventos informados por el device son datos del device para la supresión (FR-ANTITHEFT-028)
+  y la purga de la retención no los borra (FR-ANTITHEFT-029).
+- **FR-ANTITHEFT-071**: `server/README.md` documenta las dos rutas: listener, identidad, cuerpo, que el server nunca
+  recibe la credencial, que cuenta la hora del móvil y cómo se ajusta una hora imposible, cómo se resuelven los choques
+  (la desactivación que ocurrió antes es el cierre, los eventos anteriores siguen en el historial, solo la activación
+  de su `activation_id`), que repetir no duplica, que el intento no cambia el modo ni avisa, el campo `ended_by`, el
+  evento `DEACTIVATION_FAILED`, y los códigos `200`, `400`, `401`, `404` y `503` con su causa.
 
 ## Aviso al device (#146)
 
@@ -236,7 +356,7 @@ en `GET /anti-theft-status/{device}`. Lo que hace el locator al recibirlo está 
   regla de FR-ANTITHEFT-044.
 - **FR-ANTITHEFT-047**: No crean ningún comando: una petición rechazada (`404`, `409`, `503`), las consultas del panel,
   la consulta del device ni la expiración (FR-ANTITHEFT-009 a FR-ANTITHEFT-011, FR-ANTITHEFT-031), también la
-  registrada al arrancar el server.
+  registrada al arrancar el server. Los informes del device crean comandos solo según FR-ANTITHEFT-064.
 - **FR-ANTITHEFT-048**: El comando `ANTI_THEFT_CHANGED` sigue las reglas de cualquier comando: con la conexión de
   comandos abierta se envía por ella en menos de 1 segundo y pasa a `sent` (FR-WS-008); sin ella queda en `pending` y
   se entrega al abrir la conexión (FR-WS-007) o en `GET /commands/{device}` (FR-COMMAND-010); se confirma con un ack
@@ -290,8 +410,8 @@ en `GET /anti-theft-status/{device}`. Lo que hace el locator al recibirlo está 
   el estado para el device, la duración de 1 hora desde la activación o la renovación, la expiración automática (y tras
   un reinicio), los eventos con `by`, y cada código de respuesta con su causa, con valores de ejemplo evidentes.
 - **FR-ANTITHEFT-042**: `server/README.md` documenta también la ruta de activar del device de #150: listener,
-  identidad, respuestas `201`/`200` con su objeto, el `by` `device` de su `ACTIVATED`, que el device no renueva ni
-  desactiva (desactivar desde el móvil llega con #140), y los códigos `401` y `503` con su causa.
+  identidad, respuestas `201`/`200` con su objeto, el `by` `device` de su `ACTIVATED`, que el device no renueva
+  (desactivar desde el móvil: FR-ANTITHEFT-071), y los códigos `401` y `503` con su causa.
 
 ## Flujos
 
@@ -303,6 +423,10 @@ en `GET /anti-theft-status/{device}`. Lo que hace el locator al recibirlo está 
 - **Desde el device** (#150): el device activa (`201`, `active` `true`, un `ACTIVATED` de `device`); activa otra vez
   (`200`, mismo fin, sin evento); el panel ve la activación y puede renovarla y desactivarla; tras la desactivación del
   panel el device ve `active` `false`.
+- **Desde el móvil** (#228): el panel activa; el device informa de un intento no superado (`200`, `active` `true`, un
+  `DEACTIVATION_FAILED` de `device` en el historial); informa de una desactivación (`200`, `active` `false`, la
+  activación cerrada con `DEACTIVATED` de `device` y `ended_by` `device`); repite el informe (`200`, nada cambia);
+  renovar desde el panel responde `409`.
 - **Expirar**: sin renovar, al llegar el fin la activación queda `EXPIRED` por `server` con la hora del fin; el device
   ve `active` `false`; renovar responde `409`.
 
@@ -336,11 +460,21 @@ Con el reloj del server controlado por la prueba donde interviene el paso del ti
 12. (#150) Con la huella del device, `POST /anti-theft-status/{device}/activate` sin vigente responde `201` con
     `active` `true` y fin a +1 h, y el historial del panel muestra un `ACTIVATED` de `device`; con vigente responde
     `200` con su fin, sin evento.
-13. (#150) `POST /anti-theft-status/{device}/deactivate` recibe `404` en el device API y no cierra la vigente; ningún
-    `DEACTIVATED` ni `RENEWED` es de `device`.
+13. (#150, corregido por #228) Ningún `RENEWED` es de `device`; los `DEACTIVATED` de `device` solo los crean los
+    informes de FR-ANTITHEFT-058.
 14. (#150) La ruta de activar responde `401` idéntico al de telemetría en los cinco casos de identidad, `404` en el
     panel, y no cambia el último contacto.
 15. (#146) Activar (`201`, desde el panel o desde el device), renovar y desactivar dejan un `ANTI_THEFT_CHANGED` en `pending` para el device, uno solo
     aunque se encadenen sin que el device lo reciba; con el device conectado le llega en menos de 1 segundo; activar
     con una vigente (`200`), las peticiones rechazadas y la expiración no crean ninguno (FR-ANTITHEFT-044 a
     FR-ANTITHEFT-050).
+16. (#228) Con el reloj del server controlado y un device simulado, los cinco ejemplos de FR-ANTITHEFT-058 a
+    FR-ANTITHEFT-060 dan el cierre indicado (`ended_at`, `end_reason`, `ended_by`) y dejan en `events` los eventos
+    anteriores.
+17. (#228) Un intento no superado aparece como `DEACTIVATION_FAILED` de `device` con su hora, el device sigue viendo
+    `active` `true` con el mismo fin y no se crea ningún comando ni aviso.
+18. (#228) Repetir un informe de desactivación o de intento no añade eventos ni comandos.
+19. (#228) Una hora anterior a `started_at` o posterior a la recepción se registra ajustada; ningún `ended_at` queda
+    fuera de `started_at`…`ends_at`.
+20. (#228) Sin identidad, `401` idéntico al de telemetría; activación inexistente o de otro device, `404`; cuerpo
+    inválido, `400`; en ningún caso cambia nada. Las dos rutas reciben `404` en el panel.

@@ -110,6 +110,11 @@ El objeto **número de aviso** tiene exactamente `name` y `number` (E.164):
   el panel o el device (`ACTIVATED` de `device`, FR-ANTITHEFT-043). La
   expiración cuenta igual que la desactivación desde el panel. Activar con una activación ya vigente (`200`,
   FR-ANTITHEFT-002) no registra evento y no produce aviso.
+  > **Cambio (#228):** el `DEACTIVATED` de `device` (desactivación desde el móvil, FR-ANTITHEFT-058) produce su aviso
+  > como cualquier otro, también cuando corrige un cierre ya avisado. `DEACTIVATION_FAILED` (intento no superado) no es
+  > un evento con aviso: no tiene destinatarios, no crea `RELOAD_ANTI_THEFT` y no aparece en
+  > `GET /anti-theft/{device}/alerts` (FR-ANTIALERT-023) ni en `pending` (FR-ANTIALERT-030). El objeto activación
+  > tiene desde #228 siete campos (`ended_by`).
 - **FR-ANTIALERT-008**: Ni en el panel ni en el device hay forma de desactivar o saltarse los avisos de un device que
   tiene números de aviso.
 - **FR-ANTIALERT-009**: La lista vacía de números de aviso no cambia el ciclo del modo antirrobo. Activar, renovar,
