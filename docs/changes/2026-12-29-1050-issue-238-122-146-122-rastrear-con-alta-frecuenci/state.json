@@ -1,7 +1,7 @@
 {
   "issue": 238,
-  "stage": "review",
-  "round": 0,
+  "stage": "triage",
+  "round": 1,
   "series_start": 0,
   "pr": 251,
   "components": [
@@ -10,5 +10,6 @@
   "split_parent": 146,
   "contract": "docs/specifications/locator-anti-theft-tracking/contract.md",
   "parent_change": "docs/changes/2026-12-26-2323-issue-146-122-rastrear-con-alta-frecuencia-mientr",
-  "test_problem_returns": 1
+  "test_problem_returns": 1,
+  "reviewed_head": "4c14dee9bc24981653dd170f0c6e6725680bf77b"
 }
