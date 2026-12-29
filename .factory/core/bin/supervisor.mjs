@@ -12,7 +12,8 @@
 // retried stops above once their retries are spent. A repair is a comment that starts repair.yml
 // (.factory/core/bin/repair.sh): an agent fixes the cause on the base branch (local prompts, code, tests),
 // the fix must pass the whole suite, and repair.sh merges it and relaunches the issue. At most 2 repairs per
-// stage and round, then the supervisor gives up.
+// stage and round, then the supervisor gives up. A fix that touches a one-way path or content is not merged: repair.sh
+// leaves its pull request to the owner (a one-way comment), and the supervisor relaunches the issue once it is merged.
 //
 // Every other stop (functional questions, sensitive files, review rounds...) waits for the owner.
 //
@@ -119,7 +120,8 @@ export function classify(comment, trusted) {
  * snapshot: { now, labels[], comments[{author, body, createdAt}], runs[{status, conclusion, createdAt, updatedAt,
  *   jobMinutes?, jobLimitMinutes?}] (factory runs of this issue whose job ran; a cancelled run carries how long its job
  *   ran and the job time limit, both in minutes, when they are known), runsSince (oldest run fetched, ISO, or null
- *   when all were), trusted[], blockers {issue number: 'OPEN'|'CLOSED'}, config }
+ *   when all were), trusted[], blockers {issue number: 'OPEN'|'CLOSED'}, pulls {pull request number: 'OPEN'|'CLOSED'|
+ *   'MERGED'} (only the pull request of a pending one-way repair; absent when unreadable), config }
  * Returns { action: 'none'|'relaunch'|'repair'|'give-up', why, busy, reason?, progress?, attempt?, counted?, limitUntil? }.
  * busy: the factory goes on with the issue without the owner, so it takes one of the maxActive places.
  */
@@ -158,6 +160,15 @@ export function decide(s) {
   // repair.sh ends with a relaunch or a give-up comment; until then the repair runs.
   if (lastSup?.marker.action === 'repair' && lastSup.at > lastRunAt && now - lastSup.at < cfg.repairMinutes * MINUTE) {
     return none('a repair is running', true);
+  }
+  // A repair touching a one-way path or content left its pull request to the owner: the issue resumes once it is
+  // merged. A later relaunch comment (this one, or an owner comment's) ends the wait, so it relaunches once.
+  if (lastSup?.marker.action === 'one-way' && lastSup.at > lastRunAt && !(owner && owner.at > lastSup.at)) {
+    const pr = lastSup.marker.pr;
+    const state = s.pulls?.[pr];
+    if (state === 'MERGED') return { ...relaunch('repaired', lastSup.marker.progress, false, `#${pr} is merged`), pr };
+    if (state === 'OPEN') return none(`waiting for the owner to merge PR #${pr}`, false);
+    return none(`PR #${pr} of the repair is ${state ? state.toLowerCase() : 'unreadable'}, waiting for the owner`, false);
   }
 
   // The stop to act on: the factory's last stop marker, or a crash when the last run failed without reporting one.
@@ -819,10 +830,11 @@ export function rank(candidates, model) {
 const runLink = () => (process.env.GITHUB_RUN_ID
   ? `\nSupervisor run: ${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : '');
 
-function relaunchText(d) {
+export function relaunchText(d) {
   switch (d.reason) {
     case 'owner-comment': return 'Your last comment started no factory run: the supervisor starts one now.';
     case 'usage-limit': return 'The Claude usage limit has reset: the supervisor resumes the factory.';
+    case 'repaired': return `The supervisor repaired the cause of the stop in #${d.pr} and resumes the factory.`;
     case 'base-bug': return `${d.why}: the supervisor resumes the factory, which merges the base branch before implementing.`;
     case 'waiting-issue': return `${d.why}: the supervisor resumes the factory, which merges the base branch, with that change, before the stage runs again.`;
     case 'not-started': return `No factory run started on this issue: the supervisor starts one (attempt ${d.attempt} of ${DEFAULTS.maxRetries}).`;
@@ -1106,6 +1118,19 @@ function closeInfraIssue(repo) {
   if (n) gh(['issue', 'close', String(n), '-R', repo, '--comment', `The supervisor's probe passes again: factory runs are relaunched.${runLink()}`]);
 }
 
+// The state of the pull request a one-way repair left to the owner, when it is the issue's last supervisor comment.
+// A failed read leaves it out: decide() then waits.
+function oneWayPulls(repo, all, trusted) {
+  const last = all.map((c) => classify(c, trusted)).filter((e) => e.kind === 'supervisor').sort((a, b) => a.at - b.at).at(-1);
+  const pr = last?.marker.action === 'one-way' ? last.marker.pr : undefined;
+  if (!Number.isInteger(pr)) return {};
+  try {
+    return { [pr]: ghJson(['pr', 'view', String(pr), '-R', repo, '--json', 'state']).state };
+  } catch {
+    return {};
+  }
+}
+
 function main() {
   const dryRun = process.argv.includes('--dry-run');
   const repo = process.env.GITHUB_REPOSITORY || ghJson(['repo', 'view', '--json', 'nameWithOwner']).nameWithOwner;
@@ -1125,7 +1150,8 @@ function main() {
       const waitingOn = lastStop?.marker.waiting_on;
       if (waitingOn) blockers[waitingOn] = ghJson(['issue', 'view', String(waitingOn), '-R', repo, '--json', 'state']).state;
       const runs = relevantRuns(repo, byIssue.get(number) ?? [], timeLimit);
-      return { issue: number, labels, ...decide({ now, labels, comments: all, runs, runsSince: since, trusted, blockers }) };
+      const pulls = oneWayPulls(repo, all, trusted);
+      return { issue: number, labels, ...decide({ now, labels, comments: all, runs, runsSince: since, trusted, blockers, pulls }) };
     } catch (e) {
       return { issue: number, labels, action: 'none', busy: true, why: `state unreadable: ${firstLine(e)}` };
     }

@@ -8,9 +8,15 @@
 # retries): a failed gate, a blocked environment, an error that relaunches did not cure. A repair agent
 # reads the stop, the factory's agent logs and the run log, and fixes the cause on a branch from the base
 # branch: this project's factory extensions (.factory/local/), code, tests or documentation. The fix must
-# pass the whole suite (run_all_tests); then this script merges it and relaunches the issue with a
-# supervisor comment, which starts the factory workflow at the stage where it stopped. When the agent finds
-# no fix, or the fix fails, the supervisor gives up on the issue (one comment and factory:needs-human).
+# pass the suite (run_suites); then this script merges it and relaunches the issue with a supervisor
+# comment, which starts the factory workflow at the stage where it stopped. When the agent finds no fix, or
+# the fix fails, the supervisor gives up on the issue (one comment and factory:needs-human).
+#
+# In a monorepo the repair works with the component recorded for the issue on its work branch: its code
+# paths, commands and suite. Without one (the issue stopped before its technical specification) it edits
+# only the shared paths and runs every component's suite. A fix touching a one-way path or content
+# (one_way_changes) is not merged: its pull request waits for the owner, and the supervisor relaunches the
+# issue once it is merged.
 #
 # Never changed by a repair: CI, dependencies, the factory core (.factory/core/, managed by the installer: a
 # bug there is reported for the factory's own repository), the project's skills and agent instructions
@@ -111,13 +117,51 @@ gather_context() {
   fi
 }
 
+# issue_component: the one declared component that the issue's state.json on its work branch records, or nothing
+# (no work branch, no state, no record, several components, or a name FACTORY_COMPONENTS no longer declares).
+issue_component() {
+  local branch="origin/ai-dev/issue-$ISSUE" file name
+  git rev-parse -q --verify "$branch" >/dev/null || return 0
+  file=$(git ls-tree -r --name-only "$branch" -- "$CHANGES_DIR" | grep -E "issue-$ISSUE-[^/]*/state\.json$" | head -1 || true)
+  [ -n "$file" ] || return 0
+  name=$(git show "$branch:$file" 2>/dev/null | jq -r '.components // [] | if length == 1 then .[0] else empty end' 2>/dev/null || true)
+  if [ -n "$name" ] && component_root "$name" >/dev/null; then printf '%s\n' "$name"; fi
+}
+
+# bind_component: the settings, edit paths and commands of the repair. Flat: the configuration's. Monorepo: those of
+# the issue's component, or no code path and no command when none is bound.
+bind_component() {
+  REPAIR_COMPONENT="" REPAIR_CODE_PATHS=() REPAIR_CODE_COMMANDS=()
+  if components_declared; then
+    REPAIR_COMPONENT=$(issue_component)
+    [ -n "$REPAIR_COMPONENT" ] || return 0
+    activate_component "$REPAIR_COMPONENT"
+  fi
+  REPAIR_CODE_PATHS=(${FACTORY_CODE_PATHS[@]+"${FACTORY_CODE_PATHS[@]}"})
+  REPAIR_CODE_COMMANDS=(${FACTORY_CODE_COMMANDS[@]+"${FACTORY_CODE_COMMANDS[@]}"})
+}
+
+unbound() { components_declared && [ -z "$REPAIR_COMPONENT" ]; }
+
+# component_context <tools>: the run context lines about the component, stack and tests.
+component_context() {
+  if ! unbound; then
+    [ -z "$REPAIR_COMPONENT" ] || printf -- '- Component: %s (root %s)\n' "$REPAIR_COMPONENT" "$(component_root "$REPAIR_COMPONENT")"
+    printf -- '- Stack: %s; tests: %s\n' "$FACTORY_STACK" "$FACTORY_TEST_HINT"
+    return 0
+  fi
+  printf -- '- Component: none is bound to this issue (it stopped before its technical specification named one). You may edit only: %s. You have no command to run a component'"'"'s tests. When the fix needs a change in component code, answer `Result: cannot-fix` and say in the summary that the fix is in component code, naming the files when you know them.\n' \
+    "$(tr ',' '\n' <<<"$1" | sed -n 's/^Edit(\(.*\))$/`\1`/p' | paste -sd, - | sed 's/,/, /g')"
+  printf -- '- Components of the project, for information:\n%s\n' "$(components_summary)"
+}
+
 run_repair_agent() { # run_repair_agent <attempt> <feedback>
   local tools prompt rc=0
   # shellcheck disable=SC2034 # read by apply_deletions in lib.sh
   CHANGE_DIR=$CTX # deletions listed by the repair agent go through apply_deletions like any stage's
-  tools="Read,Glob,Grep$(edit_rules "$CTX/**" ".factory/local/**" "$FACTORY_DOCS/**" "${FACTORY_CODE_PATHS[@]}")"
+  tools="Read,Glob,Grep$(edit_rules "$CTX/**" ".factory/local/**" "$FACTORY_DOCS/**" ${REPAIR_CODE_PATHS[@]+"${REPAIR_CODE_PATHS[@]}"})"
   [ -z "$FACTORY_API_CONTRACT" ] || tools+=$(edit_rules "$FACTORY_API_CONTRACT")
-  [ "${#FACTORY_CODE_COMMANDS[@]}" -eq 0 ] || tools+=$(join_rules "${FACTORY_CODE_COMMANDS[@]}")
+  [ "${#REPAIR_CODE_COMMANDS[@]}" -eq 0 ] || tools+=$(join_rules "${REPAIR_CODE_COMMANDS[@]}")
   tools+=",Bash(bash -n:*),Bash(git diff:*),Bash(git status:*),Bash(git log:*),Bash(git show:*),Bash(date -u:*)"
   prompt="$(cat "$FACTORY_BIN/../prompts/repair.md")
 $( [ ! -s "$FACTORY_HOME/local/prompts/repair.md" ] || printf '\n## Project rules for repairs\n\n%s\n' "$(cat "$FACTORY_HOME/local/prompts/repair.md")")
@@ -128,7 +172,7 @@ $( [ ! -s "$FACTORY_HOME/local/prompts/repair.md" ] || printf '\n## Project rule
 - Work branch of the issue: ai-dev/issue-$ISSUE (read it with \`git show origin/ai-dev/issue-$ISSUE:<path>\`)
 - Base branch, checked out here: $FACTORY_BASE_BRANCH
 - Factory core (read-only for you): .factory/core/ (workflow reference: .factory/core/docs/WORKFLOW.md)
-- Stack: $FACTORY_STACK; tests: $FACTORY_TEST_HINT
+$(component_context "$tools")
 - Write your summary to $CTX/summary.md
 $(bash_rules "$tools")
 - Attempt $1 of $ATTEMPTS
@@ -154,16 +198,37 @@ changed() { git status --porcelain --untracked-files=all | cut -c4- | sed 's/.* 
 
 # check_fix: prints why the fix cannot be merged, and fails; succeeds when it passes everything.
 check_fix() {
-  local files bad out
+  local files bad out rc
   files=$(changed)
   [ -n "$files" ] || { echo "the agent changed no file"; return 1; }
   bad=$(forbidden <<<"$files")
   [ -z "$bad" ] || { echo "a repair may not change these files: $bad"; return 1; }
   for f in $(grep -E '\.sh$' <<<"$files" || true); do [ ! -f "$f" ] || bash -n "$f" || { echo "$f has a syntax error"; return 1; }; done
-  if ! out=$(run_all_tests 2>&1); then
-    printf 'the whole suite fails with the fix:\n%s\n' "$(gate_log <<<"$out" | tail -60)"
+  # Outside any `if`/`||`, so run_suites gets errexit for the components' suites.
+  set +e
+  out=$(set -e; run_suites 2>&1)
+  rc=$?
+  set -e
+  if [ "$rc" -ne 0 ]; then
+    printf 'the suite fails with the fix:\n%s\n' "$(gate_log <<<"$out" | tail -60)"
     return 1
   fi
+}
+
+# run_suites: the bound suite (flat, or the issue's component), with the exit status of project_tests as before; with
+# no component bound, every component's suite in declaration order, each with its own settings and errexit on (the
+# pattern of setup_project), naming the first one that fails. Called with errexit on and outside any `if`/`||`.
+run_suites() {
+  unbound || { set +e; run_all_tests; return; }
+  local c rc
+  for c in $(component_names); do
+    echo "==> suite: $c"
+    set +e
+    ( set -e; activate_component "$c"; run_all_tests )
+    rc=$?
+    set -e
+    [ "$rc" -eq 0 ] || { echo "the suite of component $c fails (status $rc)"; return 1; }
+  done
 }
 
 summary() { if [ -s "$CTX/summary.md" ]; then cat "$CTX/summary.md"; else tail -40 "$LOG_DIR/repair.log"; fi; }
@@ -174,6 +239,7 @@ git fetch -q origin "$FACTORY_BASE_BRANCH"
 BRANCH="factory-repair/issue-$ISSUE-$(date -u +%Y%m%d-%H%M)"
 git switch -q -C "$BRANCH" "origin/$FACTORY_BASE_BRANCH"
 gather_context
+bind_component
 
 feedback="" fixed=""
 for attempt in $(seq 1 "$ATTEMPTS"); do
@@ -181,7 +247,12 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   if grep -qiE '^Result:[[:space:]]*cannot-fix' "$CTX/summary.md" 2>/dev/null; then
     break
   fi
-  if why=$(check_fix); then fixed=1; break; fi
+  # Outside any `if`/`||`: an `if` would turn errexit off in run_suites (check_fix).
+  set +e
+  why=$(check_fix)
+  rc=$?
+  set -e
+  if [ "$rc" -eq 0 ]; then fixed=1; break; fi
   log "attempt $attempt: $(tail -1 <<<"$why")"
   feedback="- The previous attempt cannot be merged; keep what is right and fix this:
 \`\`\`
@@ -198,16 +269,38 @@ SUMMARY=$(summary)
 rm -rf "$CTX"
 git add -A
 git commit -q -m "fix(factory): repair the stop of #$ISSUE ($REASON at $PROGRESS)" -m "$SUMMARY" -m "Refs: #$ISSUE"
+# One-way changes (same rule as a factory pull request), listed "- `path` (by path|content)".
+ONEWAY=$(one_way_changes | sed -E 's/^(.*) \((path|content)\)$/- `\1` (by \2)/')
 git push -q -u origin "$BRANCH"
+if [ -n "$ONEWAY" ]; then
+  NOTE="The repair passed the suite. This pull request changes something the project reserves for a human (FACTORY_ONE_WAY_PATHS / FACTORY_ONE_WAY_PATTERN):
+$ONEWAY
+
+Review it and merge it yourself; the factory does not merge it. Merging it resumes #$ISSUE."
+else
+  NOTE="The repair passed the suite. Merged by the factory's repair (\`.factory/core/bin/repair.sh\`)."
+fi
 PR_URL=$(gh pr create --base "$FACTORY_BASE_BRANCH" --head "$BRANCH" --title "fix(factory): repair the stop of #$ISSUE ($REASON at $PROGRESS)" \
   --body "$SUMMARY
 
-The repair passed the whole suite. Merged by the factory's repair (\`.factory/core/bin/repair.sh\`).
+$NOTE
 
 Refs: #$ISSUE
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)")
 PR=${PR_URL##*/}
+[[ "$PR" =~ ^[0-9]+$ ]] || die "gh pr create returned no pull request URL: $PR_URL"
+
+if [ -n "$ONEWAY" ]; then
+  # Left to the owner: the supervisor relaunches the issue once this pull request is merged (supervisor.mjs).
+  meta=$(jq -cn --arg p "$PROGRESS" --argjson pr "$PR" '{action: "one-way", reason: "repair-one-way", progress: $p, pr: $pr}')
+  printf 'The repair fixed the cause of the stop in %s, but the fix changes something the project reserves for a human:\n%s\n\nReview and merge it yourself. Merging it resumes the factory at stage `%s`.\n\n%s\n' \
+    "$PR_URL" "$ONEWAY" "${PROGRESS%%/*}" "$SUMMARY" | supervisor_comment "$meta" 1
+  set_stage_label needs-human
+  log "repair PR #$PR left to the owner (one-way changes)"
+  exit 0
+fi
+
 out=$(gh pr merge "$PR" --merge --delete-branch --match-head-commit "$(git rev-parse HEAD)" 2>&1) ||
   die "the repair PR #$PR passed the suite but could not be merged: $out"
 log "repair PR #$PR merged"
