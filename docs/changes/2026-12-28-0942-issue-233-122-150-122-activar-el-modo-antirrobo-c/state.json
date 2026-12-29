@@ -1,7 +1,7 @@
 {
   "issue": 233,
-  "stage": "review",
-  "round": 1,
+  "stage": "triage",
+  "round": 2,
   "series_start": 0,
   "pr": 245,
   "components": [
@@ -10,7 +10,7 @@
   "split_parent": 150,
   "contract": "docs/specifications/locator-anti-theft-button/contract.md",
   "parent_change": "docs/changes/2026-12-26-2331-issue-150-122-desactivar-el-modo-antirrobo-con-un",
-  "reviewed_head": "5a02a9edb846d954245480ecfed5260ec817226b",
+  "reviewed_head": "bcd43006492cc995069b9cfc7ab9b67c86970fbf",
   "conflict_resolutions": 1,
   "update_suite_pending": 0,
   "update_review_pending": 0
