@@ -119,6 +119,10 @@ fn device_routes(state: DeviceState) -> Router {
             "/anti-theft-status/{device}",
             get(anti_theft::device_status),
         )
+        .route(
+            "/anti-theft-status/{device}/activate",
+            post(anti_theft::device_activate),
+        )
         .route("/bursts/{device}", post(bursts::register))
         .route("/bursts/{device}/{burst}/{file}", put(bursts::upload))
         .with_state(state)

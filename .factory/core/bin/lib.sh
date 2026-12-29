@@ -446,18 +446,34 @@ classify_check() {
   echo unreadable
 }
 
-# retry_attempts <fn> [args...]: calls `fn args...` until it succeeds, up to FACTORY_LOG_ATTEMPTS times, with a growing
-# pause between the attempts: FACTORY_LOG_PAUSE seconds (default 10), doubling after each one (FR-CHECKS-015, -016).
-# Sets RETRY_ATTEMPT (1, 2, ...) before each call. Returns 0 at the first success, 1 after the last failure.
+# retry_setting <value> <pattern> <default>: the value as a base-10 number when it matches the pattern, else the
+# default; more than 9 digits are clamped to 999999999 so the arithmetic cannot overflow (FR-CHECKS-023, -024).
+retry_setting() {
+  local value=$1
+  [[ $value =~ $2 ]] || { echo "$3"; return; }
+  [ "${#value}" -le 9 ] || { echo 999999999; return; }
+  echo $((10#$value))
+}
+
+# retry_attempts <fn> [args...]: calls `fn args...` until it succeeds, up to FACTORY_LOG_ATTEMPTS times (a positive
+# integer, default 4), with a growing pause between the attempts: FACTORY_LOG_PAUSE seconds (an integer, default 10),
+# doubling after each one (FR-CHECKS-015, -016). An invalid setting falls back to its default. The pauses of one call
+# never pass 300 s: the pause that reaches the budget is shortened to what is left, the attempt after it is the last
+# (FR-CHECKS-025, -027). Sets RETRY_ATTEMPT (1, 2, ...) before each call. Returns 0 at the first success, 1 after the
+# last failure.
 retry_attempts() {
-  local attempts=${FACTORY_LOG_ATTEMPTS:-4} pause=${FACTORY_LOG_PAUSE:-10}
+  local budget=300 spent=0 attempts pause nap
+  attempts=$(retry_setting "${FACTORY_LOG_ATTEMPTS:-}" '^[1-9][0-9]*$' 4)
+  pause=$(retry_setting "${FACTORY_LOG_PAUSE:-}" '^[0-9]+$' 10)
   RETRY_ATTEMPT=0
   while [ "$RETRY_ATTEMPT" -lt "$attempts" ]; do
     RETRY_ATTEMPT=$((RETRY_ATTEMPT + 1))
     "$@" && return 0
-    [ "$RETRY_ATTEMPT" -lt "$attempts" ] || break
-    sleep "$pause"
-    pause=$((pause * 2))
+    [ "$RETRY_ATTEMPT" -lt "$attempts" ] && [ "$spent" -lt "$budget" ] || break
+    nap=$((pause < budget - spent ? pause : budget - spent))
+    sleep "$nap"
+    spent=$((spent + nap))
+    pause=$((pause * 2 < budget ? pause * 2 : budget))
   done
   return 1
 }

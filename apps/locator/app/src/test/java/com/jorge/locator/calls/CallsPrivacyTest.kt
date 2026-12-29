@@ -158,12 +158,12 @@ class CallsPrivacyTest {
             .first { it.isFile }
 
     @Test
-    fun `TC-069 the manifest declares no new permission, READ_CONTACTS being the only one for calls`() {
+    fun `TC-069 the manifest declares READ_CONTACTS and, for the anti-theft alerts only, the SMS and call permissions`() {
         val declared = Regex("<uses-permission\\s+android:name=\"([^\"]+)\"").findAll(manifest.readText())
-            .map { it.groupValues[1] }.toList()
+            .map { it.groupValues[1] }.toSet()
 
         assertEquals(
-            listOf(
+            setOf(
                 "android.permission.ACCESS_FINE_LOCATION",
                 "android.permission.ACCESS_COARSE_LOCATION",
                 "android.permission.ACCESS_BACKGROUND_LOCATION",
@@ -177,6 +177,9 @@ class CallsPrivacyTest {
                 "android.permission.SCHEDULE_EXACT_ALARM",
                 "android.permission.SYSTEM_ALERT_WINDOW",
                 "android.permission.READ_CONTACTS",
+                "android.permission.SEND_SMS",
+                "android.permission.CALL_PHONE",
+                "android.permission.ANSWER_PHONE_CALLS",
             ),
             declared,
         )

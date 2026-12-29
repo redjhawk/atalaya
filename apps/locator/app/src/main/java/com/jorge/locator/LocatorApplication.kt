@@ -1,6 +1,16 @@
 package com.jorge.locator
 
 import android.app.Application
+import com.jorge.locator.alerts.AlertCallGuard
+import com.jorge.locator.alerts.AlertEngine
+import com.jorge.locator.alerts.AlertStore
+import com.jorge.locator.alerts.AlertsHttp
+import com.jorge.locator.alerts.AndroidDialer
+import com.jorge.locator.alerts.AndroidEndAlarm
+import com.jorge.locator.alerts.AndroidSmsSender
+import com.jorge.locator.alerts.ClockPause
+import com.jorge.locator.alerts.HttpAlertsApi
+import com.jorge.locator.alerts.LastFix
 import com.jorge.locator.antitheft.AntiTheftHttp
 import com.jorge.locator.antitheft.AntiTheftNetwork
 import com.jorge.locator.antitheft.AntiTheftReply
@@ -31,6 +41,7 @@ import com.jorge.locator.kiosk.KioskController
 import com.jorge.locator.kiosk.LockSchedulesHttp
 import com.jorge.locator.kiosk.kioskController
 import com.jorge.locator.kiosk.SystemZone
+import com.jorge.locator.location.Fix
 import com.jorge.locator.location.WallClock
 import com.jorge.locator.queue.DeviceIdStore
 import com.jorge.locator.queue.OfflineQueue
@@ -42,6 +53,7 @@ import com.jorge.locator.status.AndroidPermissionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -68,7 +80,21 @@ class LocatorApplication : Application() {
         private set
     lateinit var antiTheftNetwork: AntiTheftNetwork
         private set
+    lateinit var alerts: AlertEngine
+        private set
     private lateinit var deviceIds: DeviceIdStore
+
+    /** The newest fix of the process (tracking point or one-shot), for the alert SMS; never persisted. */
+    @Volatile
+    private var lastFix: Fix? = null
+
+    /** Keeps [fix] when it is newer than the one held. */
+    fun noteFix(fix: Fix?) {
+        if (fix == null) return
+        synchronized(this) {
+            if (lastFix.let { it == null || it.ts <= fix.ts }) lastFix = fix
+        }
+    }
 
     /** The device id, or null when it cannot be read or created. */
     fun deviceId(): String? = try {
@@ -165,6 +191,24 @@ class LocatorApplication : Application() {
                 if (api == null || id == null) AntiTheftReply.Failed else antiTheftHttp.activate(api, id)
             }
         }
+        alerts =AlertEngine(
+            clock = WallClock,
+            zone = SystemZone,
+            lastFix = LastFix { lastFix },
+            sms = AndroidSmsSender(this, WallClock),
+            dialer = AndroidDialer(this, WallClock),
+            pause = ClockPause,
+            api = HttpAlertsApi(AlertsHttp(http), enrolment::sendingApi, ::deviceId),
+            store = AlertStore(filesDir),
+            scope = scope,
+            endAlarm = AndroidEndAlarm(this),
+            guard = object : AlertCallGuard {
+                override fun allow(number: String) = callScreener.allowAlertCall(number)
+
+                override fun clear() = callScreener.clearAlertCall()
+            },
+        )
+        connectivity.onAvailable { scope.launch { alerts.networkAvailable() } }
         val callPolicy = CallPolicyHttp(http)
         callPolicies = CallPolicies(callScreener) {
             withContext(Dispatchers.IO) {
