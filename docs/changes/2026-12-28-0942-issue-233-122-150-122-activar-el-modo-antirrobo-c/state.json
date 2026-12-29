@@ -10,5 +10,8 @@
   "split_parent": 150,
   "contract": "docs/specifications/locator-anti-theft-button/contract.md",
   "parent_change": "docs/changes/2026-12-26-2331-issue-150-122-desactivar-el-modo-antirrobo-con-un",
-  "reviewed_head": "5a02a9edb846d954245480ecfed5260ec817226b"
+  "reviewed_head": "5a02a9edb846d954245480ecfed5260ec817226b",
+  "conflict_resolutions": 1,
+  "update_suite_pending": 1,
+  "update_review_pending": 1
 }
