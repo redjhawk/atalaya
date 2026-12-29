@@ -1,0 +1,26 @@
+[
+  {
+    "file": "server/src/anti_theft.rs",
+    "line": 342,
+    "category": "readability",
+    "body": "`changed` infers 'did the activation change' from the HTTP status (`code == StatusCode::CREATED`) of the match above. Coupling domain logic to a response code is fragile; set a `changed` bool in the match arms where the activation is created, renewed or ended, and use it here.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/anti_theft.rs",
+    "line": 269,
+    "category": "simplify",
+    "body": "The 'if let Some(id) = notice { state.connections.deliver(..).await }' block is duplicated in `act` and `device_activate` (line 517). Extract a small helper such as `push_notice(&state, &device, notice)`.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/anti_theft.rs",
+    "line": 350,
+    "category": "nit",
+    "body": "The local `notice` in `change` has the same name as the `notice()` function it is assigned from, and the `Outcome::Done` tuple now carries three positional values (code, activation, Option<i64>). A name like `notice_id` or `create_notice_if_none_pending`, and a small struct for `Done`, would make it clearer.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

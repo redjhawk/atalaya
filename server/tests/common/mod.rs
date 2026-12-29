@@ -10,6 +10,7 @@
 pub mod anti_theft;
 pub mod bursts;
 pub mod lock;
+pub mod notice;
 pub mod ws;
 
 use std::collections::BTreeMap;

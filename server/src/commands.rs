@@ -34,15 +34,17 @@ pub(crate) enum CommandType {
     Unlock,
     ReloadLockSchedules,
     UpdateCallPolicy,
+    AntiTheftChanged,
 }
 
 impl CommandType {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::RequestLocation,
         Self::Lock,
         Self::Unlock,
         Self::ReloadLockSchedules,
         Self::UpdateCallPolicy,
+        Self::AntiTheftChanged,
     ];
 
     pub(crate) fn as_str(self) -> &'static str {
@@ -52,6 +54,7 @@ impl CommandType {
             Self::Unlock => "UNLOCK",
             Self::ReloadLockSchedules => "RELOAD_LOCK_SCHEDULES",
             Self::UpdateCallPolicy => "UPDATE_CALL_POLICY",
+            Self::AntiTheftChanged => "ANTI_THEFT_CHANGED",
         }
     }
 
