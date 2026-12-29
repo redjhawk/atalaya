@@ -35,7 +35,7 @@ A quiet cycle (installed, everything granted, role held and running) runs `pm pa
 | | |
 | --- | --- |
 | Package | `com.jorge.locator` (`LOCATOR_PACKAGE` in `agent.conf`) |
-| Permissions it grants | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `POST_NOTIFICATIONS`, `ACTIVITY_RECOGNITION` (#82): only those the installed locator declares |
+| Permissions it grants | `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `POST_NOTIFICATIONS`, `ACTIVITY_RECOGNITION` (#82), `SEND_SMS`, `CALL_PHONE`, `ANSWER_PHONE_CALLS` (#151, anti-theft alerts; the agent only grants them, it never sends or calls): eight in all, only those the installed locator declares |
 | How it starts the service | `am start-foreground-service -n com.jorge.locator/.LocationService -a com.jorge.locator.action.BOOT`: idle, with no fix (ADR 0005) |
 | Call-screening role | Every cycle, including a quiet cycle, it reads the holder with `cmd role get-role-holders --user 0 android.app.role.CALL_SCREENING`; if the locator is not the holder, `cmd role add-role-holder` gives it the role and logs `call screening role assigned`. A failure logs `call screening role failed` once per APK path and is retried every cycle (#134). No other role or package is touched. `READ_CONTACTS` is still granted by hand |
 | How it reinstalls it | `pm install`/`pm install-multiple -r` from the local copy, when the locator is gone (#94) |
@@ -54,7 +54,7 @@ A quiet cycle (installed, everything granted, role held and running) runs `pm pa
 
 **Only declared permissions count.** A locator that does not declare one of them yet (before #83, activity recognition)
 gets the others. The missing one is neither granted nor counted as revoked, so a quiet cycle still writes nothing. If
-the permission state cannot be read, the agent grants all five. Specification: `docs/specifications/agent-permissions/`.
+the permission state cannot be read, the agent grants all eight. Specification: `docs/specifications/agent-permissions/`.
 
 **The permissions cannot be fixed by policy.** On the reference device, `pm set-permission-flags` refuses
 `policy-fixed`; only a device owner (`DevicePolicyManager`) can set it. Instead, the agent grants a revoked permission
