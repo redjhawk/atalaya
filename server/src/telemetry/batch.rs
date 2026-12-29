@@ -53,7 +53,6 @@ pub enum Tracking {
     Still { since: i64 },
     Reduced,
     NoPermission,
-    AntiTheft,
 }
 
 impl Tracking {
@@ -63,7 +62,6 @@ impl Tracking {
             Self::Still { .. } => "still",
             Self::Reduced => "reduced",
             Self::NoPermission => "no_permission",
-            Self::AntiTheft => "anti_theft",
         }
     }
 
@@ -249,7 +247,7 @@ fn read_tracking(sample: &Fields<'_>) -> Result<Option<Tracking>, Invalid> {
     }
     let tracking = sample.object("tracking")?;
     let state = tracking.get("state", STATE_RULE, |v| match v.as_str()? {
-        s @ ("moving" | "still" | "reduced" | "no_permission" | "anti_theft") => Some(s),
+        s @ ("moving" | "still" | "reduced" | "no_permission") => Some(s),
         _ => None,
     })?;
     let has_since = tracking.fields.contains_key("since");
@@ -262,12 +260,11 @@ fn read_tracking(sample: &Fields<'_>) -> Result<Option<Tracking>, Invalid> {
         }
         "moving" => Tracking::Moving,
         "reduced" => Tracking::Reduced,
-        "anti_theft" => Tracking::AntiTheft,
         _ => Tracking::NoPermission,
     }))
 }
 
-const STATE_RULE: &str = "must be one of moving, still, reduced, no_permission, anti_theft";
+const STATE_RULE: &str = "must be one of moving, still, reduced, no_permission";
 
 pub(crate) const ID_RULE: &str = "must be 1 to 64 characters A-Z, a-z, 0-9, - or _";
 pub(crate) const TS_RULE: &str = "must be an integer greater than 0";

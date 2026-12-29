@@ -460,7 +460,6 @@
     moving: 'en movimiento',
     reduced: 'reducido (batería baja)',
     no_permission: 'sin permiso de ubicación',
-    anti_theft: 'antirrobo',
   };
   const MINUTE = 60000;
   const HOUR = 60 * MINUTE;

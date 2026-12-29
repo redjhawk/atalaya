@@ -370,13 +370,15 @@ async fn tc_012_a_pending_notice_arrives_when_the_connection_opens() {
 
     let mut client = env.connect(DEV_A, FP_A).await;
     let arrived = client.recv_command(SECOND).await;
+    // The server commits `sent` after writing the message; wait for that commit.
+    let sent = eventually(|| async { notices_in(&env, DEV_A, "sent").await.len() == 1 }).await;
 
     assert_eq!(
         (
             arrived.map(|command| (command["id"].clone(), command["type"].clone())),
-            notices_in(&env, DEV_A, "sent").await.len()
+            sent
         ),
-        (Some((json!(id), json!("ANTI_THEFT_CHANGED"))), 1)
+        (Some((json!(id), json!("ANTI_THEFT_CHANGED"))), true)
     );
 }
 
