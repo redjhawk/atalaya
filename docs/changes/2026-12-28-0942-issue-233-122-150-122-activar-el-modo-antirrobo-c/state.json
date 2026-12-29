@@ -1,6 +1,6 @@
 {
   "issue": 233,
-  "stage": "merge",
+  "stage": "review",
   "round": 1,
   "series_start": 0,
   "pr": 245,
@@ -13,5 +13,5 @@
   "reviewed_head": "5a02a9edb846d954245480ecfed5260ec817226b",
   "conflict_resolutions": 1,
   "update_suite_pending": 0,
-  "update_review_pending": 1
+  "update_review_pending": 0
 }
