@@ -16,9 +16,9 @@ import com.jorge.locator.FakeNotificationSurface
 import com.jorge.locator.FakePermissionState
 import com.jorge.locator.FakeTrackingLocation
 import com.jorge.locator.TrackingEvent
-import com.jorge.locator.antitheft.AntiTheft
 import com.jorge.locator.antitheft.AntiTheftHttp
 import com.jorge.locator.antitheft.AntiTheftStore
+import com.jorge.locator.antitheft.AntiTheftTracking
 import com.jorge.locator.antitheft.NoAntiTheft
 import com.jorge.locator.foreground.BOOT
 import com.jorge.locator.foreground.DISMISSAL
@@ -152,7 +152,7 @@ class TrackingHarness(
      * The real anti-theft state of this process (#146) when built with `withAntiTheft`: saved in [dir], asked to the
      * test server with a real OkHttp client; without network the query fails as an unreachable server does.
      */
-    lateinit var antiTheft: AntiTheft
+    lateinit var antiTheft: AntiTheftTracking
         private set
 
     /** The result of every notice and connection open this harness ran, in order. */
@@ -169,7 +169,7 @@ class TrackingHarness(
         scope = CoroutineScope(test.backgroundScope.coroutineContext + process)
         queue = OfflineQueue(dir, clock)
         val statusHttp = AntiTheftHttp(OkHttpClient())
-        antiTheft = AntiTheft(
+        antiTheft = AntiTheftTracking(
             AntiTheftStore(dir),
             { if (connectivity.isAvailable()) address.current()?.let { statusHttp.fetch(it, STATUS_DEVICE) } else null },
             scope,

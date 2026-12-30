@@ -11,7 +11,9 @@ class AntiTheftSuiteTest {
         listOf(
             File("src/test/java/com/jorge/locator/antitheft"),
             File("apps/locator/app/src/test/java/com/jorge/locator/antitheft"),
-        ).first { it.isDirectory }.walk().filter { it.isFile && it.name.endsWith(".kt") }.toList()
+        ).first { it.isDirectory }.walk()
+            .filter { it.isFile && it.name.endsWith(".kt") && it.name !in ANTI_THEFT_BUTTON_FILES }
+            .toList()
 
     private val text: Map<String, String> = sources.associate { it.name to it.readText() }
 
@@ -43,5 +45,16 @@ class AntiTheftSuiteTest {
         }
 
         assertEquals(emptyList<String>(), offGrid + leaks)
+    }
+
+    private companion object {
+        /** The anti-theft button's tests (#150) share this package; they are not part of #146 and keep their rules. */
+        val ANTI_THEFT_BUTTON_FILES = setOf(
+            "AntiTheftHarness.kt",
+            "AntiTheftActivateTest.kt",
+            "AntiTheftWireTest.kt",
+            "AntiTheftPresentationTest.kt",
+            "AntiTheftQueryTest.kt",
+        )
     }
 }

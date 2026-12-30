@@ -28,9 +28,8 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-// Fake example values only: device `device-example-1`, command ids 7..12, contract times 1800000000000 and later.
+// Fake example values only: device `device-example-1` (DEVICE), command ids 7..12, contract times 1800000000000 on.
 
-const val DEVICE = "device-example-1"
 const val STATE_FILE = "anti-theft.json"
 
 /** The contract's section 1 examples. */
@@ -62,7 +61,7 @@ fun awaitTrue(condition: () -> Boolean) {
 fun ackOf(id: Long, status: String): JsonElement = Json.parseToJsonElement("""{"id": $id, "status": "$status"}""")
 
 /** The device API of the command tests plus `GET /anti-theft-status/{device}` from [statusAnswers], else [fallback]. */
-class AntiTheftApi(val commands: DeviceApi = DeviceApi()) : Dispatcher() {
+class AntiTheftTrackingApi(val commands: DeviceApi = DeviceApi()) : Dispatcher() {
     val statusAnswers = LinkedBlockingQueue<MockResponse>()
     val statusRequests = LinkedBlockingQueue<RecordedRequest>()
 
@@ -87,12 +86,12 @@ class AntiTheftApi(val commands: DeviceApi = DeviceApi()) : Dispatcher() {
 }
 
 /**
- * The real [AntiTheft] over [dir] (its store, the real [AntiTheftHttp]) and the real command channel with it as the
- * `ANTI_THEFT_CHANGED` handler, against a local server. Real sockets: waits are for I/O, never for a timer.
+ * The real [AntiTheftTracking] over [dir] (its store, the real [AntiTheftHttp]) and the real command channel with it as
+ * the `ANTI_THEFT_CHANGED` handler, against a local server. Real sockets: waits are for I/O, never for a timer.
  */
 class AntiTheftChannelRig(val dir: File) {
     val server = MockWebServer()
-    val api = AntiTheftApi()
+    val api = AntiTheftTrackingApi()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val http = OkHttpClient()
     private val statusHttp = AntiTheftHttp(http.newBuilder().readTimeout(1, TimeUnit.SECONDS).build())
@@ -100,7 +99,7 @@ class AntiTheftChannelRig(val dir: File) {
     private val connectivity = FakeConnectivity()
     val acks = CommandHttp(http)
     private val sides = mutableListOf<ServerSide>()
-    val antiTheft: AntiTheft
+    val antiTheft: AntiTheftTracking
     val channel: CommandChannel
 
     /** Every state the listener was told. */
@@ -110,13 +109,13 @@ class AntiTheftChannelRig(val dir: File) {
         server.dispatcher = api
         server.start()
         val url = server.url("/")
-        antiTheft = AntiTheft(
+        antiTheft = AntiTheftTracking(
             AntiTheftStore(dir),
             { withContext(Dispatchers.IO) { statusHttp.fetch(url, DEVICE) } },
             scope,
         )
         channel = CommandChannel(http, { url }, { DEVICE }, connectivity, scheduler, scope, acks, DoneCommands(dir))
-        channel.antiTheft = antiTheft
+        channel.antiTheftStatus = antiTheft
         channel.executor = CommandExecutor { true }
     }
 

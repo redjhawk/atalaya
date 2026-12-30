@@ -251,6 +251,9 @@ class ManifestTest {
             "SCHEDULE_EXACT_ALARM",
             "SYSTEM_ALERT_WINDOW",
             "READ_CONTACTS",
+            "SEND_SMS",
+            "CALL_PHONE",
+            "ANSWER_PHONE_CALLS",
         ).map { "android.permission.$it" }.toSet()
 
         assertEquals(expected, declaredPermissions(mergedXml()))

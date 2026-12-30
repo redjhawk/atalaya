@@ -398,13 +398,40 @@ class AntiTheftTrackingContractTest : TrackingTestBase() {
             """{"id": 9, "type": "REQUEST_LOCATION", "status": "sent", "created_at": 1800000100000}""",
         )
 
-        val acks = d.pendingOverHttp(*list, acks = 2)
+        d.api.commands.pendingAnswers += pendingList(*list)
+        // The query of the connection open passes; the query of the pending notice is held.
+        val (started, gate) = d.holdStatusAnswers(skip = 1)
+        val (side, socket) = d.connected()
+        started.await(5, TimeUnit.SECONDS)
+        socket.close(1001, null)
+        awaitTrue { d.scheduler.pending() == 1 }
+        gate.countDown()
+        // Command 9 runs in parallel with 8 (#32): its ack may go over the open connection or by POST.
+        val overHttp = mutableListOf<Any?>()
+        val overSocket = mutableListOf<Any?>()
+        val drain = {
+            generateSequence { d.api.commands.ackBodies.poll() }.forEach { overHttp += jsonOf(it) }
+            generateSequence { side.received.poll() }.forEach { overSocket += jsonOf(it) }
+        }
+        awaitTrue {
+            drain()
+            overHttp.size + overSocket.size >= 2
+        }
+        // A repeated ack would be a second run of the same id.
+        d.api.commands.ackBodies.poll(300, TimeUnit.MILLISECONDS)?.let { overHttp += jsonOf(it) }
+        drain()
         val known = d.antiTheft.known
         val (again, queries) = d.deliveredAgain(list[0])
 
         assertEquals(
-            listOf<Any?>(setOf(ackOf(8, "ok"), ackOf(9, "ok")), activeExample, ackOf(8, "ok"), 1),
-            listOf(acks, known, again, queries),
+            listOf<Any?>(true, listOf(ackOf(8, "ok"), ackOf(9, "ok")), activeExample, ackOf(8, "ok"), 1),
+            listOf(
+                ackOf(8, "ok") in overHttp,
+                (overHttp + overSocket).sortedBy { it.toString() },
+                known,
+                again,
+                queries,
+            ),
         )
     }
 

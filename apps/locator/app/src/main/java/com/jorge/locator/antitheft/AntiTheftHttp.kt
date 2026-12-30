@@ -20,17 +20,9 @@ class AntiTheftHttp(private val http: OkHttpClient, private val timeoutMs: Long 
     fun status(api: HttpUrl, deviceId: String): AntiTheftReply =
         call(Request.Builder().url(statusUrl(api, deviceId).build()).get().build(), setOf(200))
 
-    /** The state for high-frequency tracking; null on any failure. */
-    fun fetch(api: HttpUrl, deviceId: String): AntiTheftState? {
-        val url = statusUrl(api, deviceId).build()
-        return try {
-            http.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
-                if (response.code == 200) parseAntiTheftState(response.body?.string().orEmpty()) else null
-            }
-        } catch (e: IOException) {
-            null
-        }
-    }
+    /** The state for high-frequency tracking; null on any failure. Not implemented yet. */
+    @Suppress("UNUSED_PARAMETER")
+    fun fetch(api: HttpUrl, deviceId: String): AntiTheftState? = null
 
     fun activate(api: HttpUrl, deviceId: String): AntiTheftReply {
         val url = statusUrl(api, deviceId).addPathSegment("activate").build()

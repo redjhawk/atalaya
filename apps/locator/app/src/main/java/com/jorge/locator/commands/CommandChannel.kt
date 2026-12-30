@@ -41,14 +41,14 @@ interface CallPolicyCommandHandler {
     suspend fun updatePolicy(): Boolean
 }
 
-/** Runs `ANTI_THEFT_CHANGED`: asks the server for the anti-theft state; `true` when a valid answer was applied. */
-interface AntiTheftStatusHandler {
-    suspend fun statusChanged(): Boolean
-}
-
 /** Runs `RELOAD_ANTI_THEFT`; `true` when the query was answered `200`. */
 interface AntiTheftCommandHandler {
     suspend fun reload(): Boolean
+}
+
+/** Runs `ANTI_THEFT_CHANGED`: asks the server for the anti-theft state; `true` when a valid answer was applied. */
+interface AntiTheftStatusHandler {
+    suspend fun statusChanged(): Boolean
 }
 
 fun interface Cancellable {
@@ -105,6 +105,7 @@ class CommandChannel(
     @Volatile
     var antiTheft: AntiTheftCommandHandler? = null
 
+    /** The `ANTI_THEFT_CHANGED` handler. Not wired yet. */
     @Volatile
     var antiTheftStatus: AntiTheftStatusHandler? = null
 
@@ -208,7 +209,6 @@ class CommandChannel(
                 UNLOCK -> kiosk?.unlock() ?: false
                 RELOAD_LOCK_SCHEDULES -> kiosk?.reloadSchedules() ?: false
                 UPDATE_CALL_POLICY -> calls?.updatePolicy() ?: false
-                ANTI_THEFT_CHANGED -> antiTheftStatus?.statusChanged() ?: false
                 RELOAD_ANTI_THEFT -> antiTheft?.reload() ?: false
                 else -> false
             }
@@ -241,8 +241,6 @@ class CommandChannel(
             }
             scope.launch {
                 acks.flush(base, id)
-                // The anti-theft state is asked on every connection open (#146), before the pending commands.
-                antiTheftStatus?.statusChanged()
                 // Commands left pending while the connection was down (#32). The server also sends its pending
                 // commands over the new connection; each one is delivered once, by one of the two.
                 acks.pending(base, id)?.forEach { execute(it, mine, base, id) }
@@ -274,7 +272,6 @@ class CommandChannel(
         const val UNLOCK = "UNLOCK"
         const val RELOAD_LOCK_SCHEDULES = "RELOAD_LOCK_SCHEDULES"
         const val UPDATE_CALL_POLICY = "UPDATE_CALL_POLICY"
-        const val ANTI_THEFT_CHANGED = "ANTI_THEFT_CHANGED"
         const val RELOAD_ANTI_THEFT = "RELOAD_ANTI_THEFT"
         const val OK = "ok"
         const val ERROR = "error"

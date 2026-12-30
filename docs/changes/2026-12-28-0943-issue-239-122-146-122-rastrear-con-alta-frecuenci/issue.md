@@ -14,3 +14,12 @@ _Opened by the agent factory when it split #146 by component. The other componen
 
 ## Comments by trusted authors
 
+### redjhawk at 2026-12-30T22:00:11Z
+
+Decisión: los comandos pendientes de la lista HTTP se siguen ejecutando **en paralelo**, como hasta ahora (#32). La especificación no cambia y no se añade ninguna regla de orden.
+
+Lo que hay que corregir es el test TC-078: no debe depender de por qué vía llega la confirmación del comando 9 (`REQUEST_LOCATION`). Vale tanto si llega por la conexión abierta como por `POST /commands/.../ack`. El test sigue comprobando que cada comando se ejecuta según su tipo y que cada id se confirma con el resultado correcto y se ejecuta una sola vez.
+
+Continúa desde `tests`.
+
+
