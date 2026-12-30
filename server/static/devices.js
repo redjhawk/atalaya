@@ -46,6 +46,11 @@
     lock.className = 'lock';
     lock.textContent = 'Bloqueo';
     li.append(' ', lock);
+    const antiTheft = document.createElement('a');
+    antiTheft.href = '/anti-theft-mode/' + encodeURIComponent(device.id);
+    antiTheft.className = 'anti-theft';
+    antiTheft.textContent = 'Modo antirrobo';
+    li.append(' ', antiTheft);
     const id = document.createElement('span');
     id.className = 'id';
     id.textContent = device.id;

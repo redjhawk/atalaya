@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atalaya · Modo antirrobo</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/anti_theft.css">
+</head>
+<body>
+<header class="bar">
+<a href="/" id="back">← Devices</a>
+<a href="#" id="map-link">← Mapa</a>
+<h1>Modo antirrobo · <span id="device"></span></h1>
+</header>
+<p id="loading" role="status">Cargando…</p>
+<p id="not-found" role="status" hidden>El device no existe.</p>
+<main id="content">
+<p id="refresh-status" role="status" hidden></p>
+<section id="mode" aria-label="Estado del modo antirrobo" aria-live="polite">
+<h2>Estado</h2>
+<p id="state-status" role="status" hidden></p>
+<p id="state" hidden></p>
+<div class="actions">
+<button type="button" id="activate">Activar</button>
+<button type="button" id="renew">Renovar</button>
+<button type="button" id="deactivate">Desactivar</button>
+</div>
+<p id="action-status" role="status" aria-live="polite" hidden></p>
+</section>
+<section id="numbers" aria-label="Números de aviso">
+<h2>Números de aviso</h2>
+<p id="numbers-status" role="status" hidden></p>
+<p id="no-numbers" hidden>Sin números de aviso: los avisos del modo antirrobo no tienen destinatarios</p>
+<div id="editor" hidden>
+<div id="number-list"></div>
+<div class="actions">
+<button type="button" id="add-number">Añadir número</button>
+<button type="button" id="save-numbers">Guardar números</button>
+</div>
+<p id="save-status" role="status" aria-live="polite" hidden></p>
+</div>
+</section>
+<section id="results" aria-label="Avisos" aria-live="polite">
+<h2>Avisos</h2>
+<p id="alerts-status" role="status" hidden></p>
+<div id="alerts" hidden></div>
+</section>
+</main>
+<script src="/static/anti_theft.js"></script>
+</body>
+</html>
