@@ -9,7 +9,7 @@ mod common;
 use axum::http::StatusCode;
 use common::anti_theft::{activated, at, current, deactivate, history, ok, renew, status};
 use common::lock::{DEV_A, LockEnv, commands_of};
-use common::notice::NOTICE;
+use common::notice::{NOTICE, only_notices};
 use common::{FP_A, Reply, batch, get, range_path, samples_only};
 use serde_json::{Value, json};
 
@@ -59,10 +59,11 @@ async fn range_ts(env: &LockEnv) -> Vec<i64> {
     common::fix_ts(&body)
 }
 
-/// What the device sees and does after a change: its commands, its state,
-/// and the status of its `ok` ack of the only command.
+/// What the device sees and does after a change: its notices (the
+/// `RELOAD_ANTI_THEFT` of #242 aside), its state, and the status of its `ok`
+/// ack of the notice.
 async fn device_follows(env: &LockEnv) -> (Vec<(Value, Value)>, i64, Value, StatusCode) {
-    let commands = commands_of(&env.commands(DEV_A, FP_A).await);
+    let commands = only_notices(&commands_of(&env.commands(DEV_A, FP_A).await));
     let id = commands
         .first()
         .and_then(|command| command["id"].as_i64())

@@ -7,6 +7,7 @@
 
 #![allow(dead_code)]
 
+pub mod alerts;
 pub mod anti_theft;
 pub mod bursts;
 pub mod lock;

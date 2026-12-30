@@ -1,6 +1,7 @@
 //! Atalaya server: the device API and the panel, on two separate listeners.
 
 pub mod anti_theft;
+pub mod anti_theft_alerts;
 pub mod bursts;
 pub mod call_policy;
 pub mod call_policy_panel;
@@ -341,10 +342,11 @@ impl Server {
             stopped.clone(),
         ));
         // Activations that ended while stopped, also before accepting.
-        anti_theft::tick(&self.pool, &self.clock).await;
+        anti_theft::tick(&self.pool, &self.clock, &connections).await;
         let expiring = tokio::spawn(anti_theft::tick_periodically(
             self.pool.clone(),
             self.clock.clone(),
+            connections.clone(),
             started,
             stopped.clone(),
         ));

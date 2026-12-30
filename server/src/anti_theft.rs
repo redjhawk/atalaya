@@ -22,6 +22,7 @@ use sqlx::{Row, SqliteConnection, SqlitePool};
 use tokio::sync::watch;
 
 use crate::PanelState;
+use crate::command_connection::Connections;
 use crate::commands::device_not_found;
 use crate::identity::{self, DeviceState, database_unavailable};
 use crate::retention::Clock;
@@ -190,7 +191,8 @@ pub async fn expire_due(pool: &SqlitePool, now: i64) -> Result<usize, sqlx::Erro
 }
 
 /// One expiry pass at the clock's "now"; a failure is logged to stderr.
-pub async fn tick(pool: &SqlitePool, clock: &Clock) {
+/// The commands it creates are pushed through `connections`.
+pub async fn tick(pool: &SqlitePool, clock: &Clock, _connections: &Connections) {
     if let Err(error) = expire_due(pool, clock.now_ms()).await {
         eprintln!("atalaya-server: anti-theft expiry failed: {error}");
     }
@@ -201,6 +203,7 @@ pub async fn tick(pool: &SqlitePool, clock: &Clock) {
 pub(crate) async fn tick_periodically(
     pool: SqlitePool,
     clock: Clock,
+    connections: Connections,
     mut last: i64,
     mut stopped: watch::Receiver<()>,
 ) {
@@ -211,7 +214,7 @@ pub(crate) async fn tick_periodically(
             _ = clock.sleep_until(last.saturating_add(interval)) => {}
         }
         last = clock.now_ms();
-        tick(&pool, &clock).await;
+        tick(&pool, &clock, &connections).await;
     }
 }
 

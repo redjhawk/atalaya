@@ -180,9 +180,10 @@ pub fn at(env: &LockEnv, now: i64) {
     env.clock.set(now);
 }
 
-/// One expiry pass at the clock's "now".
+/// One expiry pass at the clock's "now"; its commands go to the command
+/// connections of `env`.
 pub async fn expire(env: &LockEnv) {
-    anti_theft::tick(&env.db.pool, &env.clock).await;
+    anti_theft::tick(&env.db.pool, &env.clock, &env.routers.connections).await;
 }
 
 /// An activation that must be created (`201`); returns its body.
