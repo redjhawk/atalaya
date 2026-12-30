@@ -59,6 +59,12 @@ test_ref() {
     --grep="^chore(factory): merge $FACTORY_BASE_BRANCH into #$ISSUE (tests relocked)" HEAD
 }
 
+# implement_start: the commit the implement stage started from (IMPLEMENT_START, set by stage_implement in
+# factory.sh), so an owner's commit made after the TDD red commit counts; the test reference when it is not set.
+implement_start() {
+  if [ -n "${IMPLEMENT_START:-}" ]; then printf '%s\n' "$IMPLEMENT_START"; else test_ref; fi
+}
+
 # run_gate <gate>: the core gate, then the project's stricter local_<gate> when it exists.
 run_gate() {
   "$1" || return 1
@@ -167,7 +173,70 @@ gate_green() {
   local touched
   touched=$({ git diff --name-only "$commit" --; git ls-files -o --exclude-standard; } | grep -E "$FACTORY_TEST_FILE_PATTERN" | sort -u || true)
   [ -z "$touched" ] || { echo "test files changed after the TDD red commit:"; echo "$touched"; return 1; }
-  run_all_tests
+  # The requirement lines come last, so the tail of the output that the retry and the stop quote keeps them.
+  local rc=0
+  run_all_tests || rc=1
+  requirements_kept || rc=1
+  return $rc
+}
+
+# ---- requirements kept by the implementation ----
+
+# A requirement line: an FR or TS ID is its first token, after the same markup as FR_DEFINITION.
+REQUIREMENT_DEFINITION='^[[:space:]]*(\|[[:space:]]*|[-*][[:space:]]+(\*\*)?|#+[[:space:]]+)(FR|TS)-[A-Z0-9-]+-[0-9]{3}'
+
+# requirement_entries < file: "<ID><TAB>filled|empty" per requirement line; empty when nothing is left on the line
+# once the ID, the markup (| - * # : backticks) and whitespace are removed.
+requirement_entries() {
+  local line rest c id_re='((FR|TS)-[A-Z0-9-]+-[0-9]{3})$'
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ $line =~ $REQUIREMENT_DEFINITION ]] || continue
+    rest=${line:${#BASH_REMATCH[0]}}
+    [[ ${BASH_REMATCH[0]} =~ $id_re ]]
+    rest=${rest//[[:space:]]/}
+    for c in '|' '-' '*' '#' ':' '`'; do rest=${rest//"$c"/}; done
+    printf '%s\t%s\n' "${BASH_REMATCH[1]}" "$([ -n "$rest" ] && echo filled || echo empty)"
+  done
+}
+
+# start_specifications: the specifications of this change when the implement stage started (implement_start): the
+# functional specifications it adds or modifies, and the technical specification next to each.
+start_specifications() {
+  local ref base f
+  ref=$(implement_start)
+  base=$(git merge-base "origin/$FACTORY_BASE_BRANCH" "$ref")
+  for f in $(git diff --name-only --diff-filter=AM "$base" "$ref" -- "$SPEC_DIR/*/functional.md"); do
+    printf '%s\n' "$f"
+    ! git cat-file -e "$ref:$(dirname "$f")/technical.md" 2>/dev/null || printf '%s\n' "$(dirname "$f")/technical.md"
+  done
+}
+
+# requirements_kept: fails, naming each, when a requirement of the change filled at the start of the implement stage
+# is now on no requirement line of the specifications (deleted) or only on emptied ones. A requirement may move.
+requirements_kept() {
+  local ref files f current id state found out="" seen=" "
+  ref=$(implement_start)
+  [ -n "$ref" ] || return 0
+  files=$(start_specifications)
+  [ -n "$files" ] || return 0
+  current=$(for f in $(compgen -G "$SPEC_DIR/*/functional.md" || true) $(compgen -G "$SPEC_DIR/*/technical.md" || true); do
+    requirement_entries <"$f" | sed "s|\$|	$f|"
+  done)
+  for f in $files; do
+    while IFS=$'\t' read -r id state; do
+      [ "$state" = filled ] || continue
+      case $seen in *" $id "*) continue ;; esac
+      seen+="$id "
+      found=$(awk -F'\t' -v id="$id" '$1 == id {print $2 "\t" $3}' <<<"$current")
+      if [ -z "$found" ]; then out+="requirement $id was deleted from $f"$'\n'
+      elif ! grep -q '^filled' <<<"$found"; then out+="requirement $id was emptied in $(head -1 <<<"$found" | cut -f2)"$'\n'
+      fi
+    done < <(git show "$ref:$f" | requirement_entries | sort)
+  done
+  [ -n "$out" ] || return 0
+  printf '%s' "$out"
+  echo "only the owner removes or changes a requirement: build it, or report it in blocked.md (dependency or conflict)"
+  return 1
 }
 
 # Verify: the agent's report is valid and holds no blocking finding.

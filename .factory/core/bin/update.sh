@@ -10,7 +10,7 @@
 # the installer rewrites folder command rules in config.sh into their working form; files you edited are merged (see
 # install.sh). Prints the upgrade notes of every version in between.
 #   --check     only say whether an update exists: the last line is "available <tag>" or "up-to-date <tag>"
-#   --summary   also write a Markdown summary (versions, upgrade notes, what the installer did), for a pull request
+#   --summary   also write a Markdown summary (versions, upgrade and optional notes, what the installer did), for a pull request
 set -euo pipefail
 
 fail() { printf 'factory update: %s\n' "$*" >&2; exit 1; }
@@ -78,7 +78,7 @@ mkdir "$TMP/src"; tar -xzf "$TMP/$asset" -C "$TMP/src" --strip-components=1
 echo "updating the agent factory from ${CURRENT:-unknown} to $REF ($REPO)"
 "$TMP/src/install.sh" --target . --from "$TMP/src" --repo "$REPO" --ref "$REF" $DRY | tee "$TMP/report.txt"
 
-# Upgrade notes: the changelog sections of the versions after the installed one, up to the new one.
+# Release notes: the changelog sections of the versions after the installed one, up to the new one.
 notes() {
   awk -v from="${CURRENT:-0}" -v to="$WANT" '
     function newer(a, b,   x, y, i, n) { n = split(a, x, "."); split(b, y, ".")
@@ -91,8 +91,8 @@ printf '\n'; notes
 if [ -n "$SUMMARY" ]; then
   {
     printf 'Updates the agent factory from **%s** to **%s** (%s), with `factory update`.\n\n' "${CURRENT:-unknown}" "$REF" "$REPO"
-    printf '## Upgrade notes\n\n'
-    notes | sed 's/^## /### /; s/^### Upgrade notes/#### Upgrade notes/'
+    printf '## Release notes\n\n'
+    notes | sed 's/^## /### /; s/^### Upgrade notes/#### Upgrade notes/; s/^### Optional notes/#### Optional notes/'
     printf '\n## What the installer did\n\n```\n'; grep -vE '^ *unchanged ' "$TMP/report.txt"; printf '```\n\n'
     pending=$(git ls-files -o --exclude-standard | grep '\.factory-new$' || true)
     if [ -n "$pending" ]; then

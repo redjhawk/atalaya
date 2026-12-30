@@ -6,7 +6,8 @@
 # by" comment, keeps open those with the owner's commits (named in the new notice), and deletes no branch.
 # Repository variable FACTORY_UPDATES: `pr` (default) leaves the pull request for a human, since .factory/ and
 # .github/ decide what the agents may do; `auto` merges it once its checks pass, unless files are left to merge by
-# hand or the release has upgrade notes; `off` stops the workflow.
+# hand or the release has upgrade notes; `off` stops the workflow. Only upgrade notes, not optional notes, hold an
+# automatic update.
 # A manual run (Run workflow) is for the repository owner only; its input ref is a release tag vX.Y.Z, or empty for
 # the latest. Inputs and repository variables reach the scripts through env:, as data, never as shell code.
 # Pushing a change to .github/workflows/ needs FACTORY_TOKEN with Workflows: read and write.
