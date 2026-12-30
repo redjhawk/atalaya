@@ -242,11 +242,11 @@ class CommandChannel(
             }
             scope.launch {
                 acks.flush(base, id)
-                // The anti-theft state is asked on every connection open (#146), fresh before the pending commands.
-                antiTheftStatus?.statusChanged()
                 // Commands left pending while the connection was down (#32). The server also sends its pending
                 // commands over the new connection; each one is delivered once, by one of the two.
                 acks.pending(base, id)?.forEach { execute(it, mine, base, id) }
+                // The anti-theft state is asked on every connection open (#146).
+                antiTheftStatus?.statusChanged()
             }
         }
 
