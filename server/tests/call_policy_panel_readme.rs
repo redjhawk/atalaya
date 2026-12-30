@@ -111,6 +111,8 @@ fn tc_064_readme_phone_numbers_are_fake_examples() {
         })
         .filter(|digits| digits.len() >= 6)
         .filter(|digits| !digits.starts_with("1555555"))
+        // The anti-theft alert example numbers (FR-ANTIALERT-010).
+        .filter(|digits| !["34600000000", "33600000000", "34611111111"].contains(&digits.as_str()))
         .collect();
 
     assert_eq!(numbers, Vec::<String>::new());

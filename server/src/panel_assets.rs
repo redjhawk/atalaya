@@ -10,7 +10,6 @@ const MAP_PAGE: &[u8] = include_bytes!("../static/map.html");
 const DEVICES_PAGE: &[u8] = include_bytes!("../static/devices.html");
 const CALL_POLICY_PAGE: &[u8] = include_bytes!("../static/call_policy.html");
 const LOCK_PAGE: &[u8] = include_bytes!("../static/lock.html");
-const ANTI_THEFT_PAGE: &[u8] = include_bytes!("../static/anti_theft.html");
 
 const JS: &str = "text/javascript; charset=utf-8";
 const CSS: &str = "text/css; charset=utf-8";
@@ -24,16 +23,6 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
     ("devices.css", CSS, include_bytes!("../static/devices.css")),
     ("lock.js", JS, include_bytes!("../static/lock.js")),
     ("lock.css", CSS, include_bytes!("../static/lock.css")),
-    (
-        "anti_theft.js",
-        JS,
-        include_bytes!("../static/anti_theft.js"),
-    ),
-    (
-        "anti_theft.css",
-        CSS,
-        include_bytes!("../static/anti_theft.css"),
-    ),
     (
         "call_policy.js",
         JS,
@@ -101,11 +90,6 @@ pub async fn call_policy_page(Path(_device): Path<String>) -> Response {
 /// The lock page of a device (#130), the same for every id.
 pub async fn lock_page(Path(_device): Path<String>) -> Response {
     page(LOCK_PAGE)
-}
-
-/// The anti-theft mode page of a device (#151), the same for every id.
-pub async fn anti_theft_mode_page(Path(_device): Path<String>) -> Response {
-    page(ANTI_THEFT_PAGE)
 }
 
 /// The panel's root: the list of devices (#65).

@@ -181,6 +181,9 @@ async fn tc_016_the_expiry_recorded_at_start_has_recipients_and_a_reload() {
     ack_all(&env, DEV_A, FP_A).await;
 
     let (server, _) = RunningServer::start_with(&path, &[], Clock::manual(T0 + 5 * HOUR)).await;
+    // The listeners accept only after the start-up expiry is committed.
+    let (served, _) = common::get_over_tcp(server.panel, "/healthz", &[]).await;
+    assert!(served.contains(" 200 "), "the server serves: {served}");
     let events = alert_events(&env, DEV_A).await;
     let pending_reloads = reloads_in(&env, DEV_A, "pending").await;
     server.stop().await;

@@ -127,7 +127,10 @@ fn tc_021_a_later_moving_sample_replaces_the_antirrobo_line() {
     });
 
     assert_eq!(
-        (view.tracking.as_str(), view.page_text.contains("antirrobo")),
+        (
+            view.tracking.as_str(),
+            view.page_text.contains(L_ANTI_THEFT)
+        ),
         (L_MOV, false)
     );
 }

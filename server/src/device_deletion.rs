@@ -17,11 +17,7 @@ pub(crate) const INACTIVITY_LIMIT_MS: i64 = 7 * 86_400_000;
 
 /// The rows of every table that references `devices`, deleted before the
 /// device row. A new table that references `devices` belongs here.
-const CHILD_DELETES: [&str; 14] = [
-    "DELETE FROM anti_theft_event_recipients WHERE event_id IN \
-     (SELECT e.id FROM anti_theft_events e JOIN anti_theft_activations a \
-     ON a.id = e.activation_id WHERE a.device_id = ?)",
-    "DELETE FROM anti_theft_alert_numbers WHERE device_id = ?",
+const CHILD_DELETES: [&str; 12] = [
     "DELETE FROM anti_theft_events WHERE activation_id IN \
      (SELECT id FROM anti_theft_activations WHERE device_id = ?)",
     "DELETE FROM anti_theft_activations WHERE device_id = ?",
