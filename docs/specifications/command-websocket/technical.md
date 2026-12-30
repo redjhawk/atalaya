@@ -43,7 +43,7 @@ their review renames one, the code stages use the merged name.
 | Server persistence (SQLite) | Not affected in schema: no migration. Uses #16's `commands` table and #12's `devices`. |
 | Server static files (`server/static/`) | The map page gains the button (refresh-button technical spec). |
 | Locator app (`apps/locator/`) | Not affected: the client of the connection is a later change; `server/README.md` is its contract. |
-| Agent (`agent/`) | Not affected. |
+| Agent | Not affected. |
 
 No new dependency. axum's `ws` feature is already enabled in `server/Cargo.toml`; tokio's `sync` and
 `time` features cover the channels and timers. The tests use a minimal WebSocket client written over

@@ -26,7 +26,7 @@ before it; the tests stage merges `main` first (WORKFLOW.md stage 5), and every 
 | Server static files (`server/static/`) | Not affected: nothing reads fixes or samples yet (excluded by the spec). |
 | Server CLI | Not affected: `device add`/`set-fingerprint`/`revoke` keep fixes, samples and client ids, because they never touch those tables. |
 | Locator app (`apps/locator/`) | Not affected in this change. The README contract is what the locator client will follow (later change). |
-| Agent (`agent/`) | Not affected. |
+| Agent | Not affected. |
 
 No new dependency: `serde_json::Value` for the parsing with paths, `serde::Serialize` and `axum::Json` (axum default
 feature `json`, already enabled) for the response, `std::collections::HashSet` for duplicate ids.

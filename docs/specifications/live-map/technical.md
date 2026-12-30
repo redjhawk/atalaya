@@ -17,7 +17,7 @@ No prerequisite is missing: everything this change reads is on `main`.
 | Server HTTP, device API | Not affected. |
 | Server persistence (SQLite) | Not affected; no migration. #14's index `fixes (device_id, ts)` serves the narrower range. |
 | Locator app (`apps/locator/`) | Not affected. |
-| Agent (`agent/`) | Not affected. |
+| Agent | Not affected. |
 
 No new dependency. The page stays a plain script with no build step. No push channel (out of scope).
 

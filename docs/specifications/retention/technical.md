@@ -21,7 +21,7 @@ constant in `server/src/config.rs`; the rest is tests and documentation.
 | Server static files (`server/static/`) | Not affected: the map draws the range it asks for; more rows may be stored. |
 | Server README | Default `168` (7 days) in the variable table and the retention section (TS-RETENTION-009). |
 | Locator app (`apps/locator/`) | Not affected: its offline queue keeps its own 24 h drop (`locator-offline-queue`), unrelated. |
-| Agent (`agent/`) | Not affected. |
+| Agent | Not affected. |
 
 No new dependency.
 

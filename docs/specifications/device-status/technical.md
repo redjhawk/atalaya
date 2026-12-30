@@ -58,7 +58,7 @@ example, no rowid or an upsert that rewrites rows), the code stage writes `block
 | Server persistence (SQLite) | Read only for the status. One new migration adds an index on `samples (device_id, ts)` unless #13 already has one. No new table: the last contact is #12's `devices.last_contact`. |
 | Server static files (`server/static/`) | #14's map page gains the status block (HTML, JS, CSS). |
 | Locator app (`apps/locator/`) | Not affected: the batch format is #13's. |
-| Agent (`agent/`) | Not affected. |
+| Agent | Not affected. |
 
 No new dependency: `serde`, `serde_json` through `axum::Json`, `sqlx`.
 
