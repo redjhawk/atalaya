@@ -20,7 +20,7 @@ browser driver) is on `main`.
 | Server persistence (SQLite) | Read only. No migration: `fixes_by_device_ts (device_id, ts)` already serves the range read and its `ORDER BY ts, id`. |
 | Server static files (`server/static/`) | `map.js`: loads the stops with the fixes, draws stop markers and clickable points with their texts. `map.html` and `map.css` unchanged. |
 | Locator app (`apps/locator/`) | Not affected (functional exclusion). |
-| Agent (`agent/`) | Not affected. |
+| Agent | Not affected. |
 
 No new dependency. The distance uses `f64` methods of `std`; the page uses only Leaflet 1.9.4 already vendored.
 

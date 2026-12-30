@@ -26,7 +26,7 @@ KIOSK_ALLOWED_SCREENS="InCallActivity AlarmAlert AlarmActivity EmergencyDialer E
 
 LOCATOR_SERVICE=.LocationService
 LOCATOR_BOOT_ACTION=com.jorge.locator.action.BOOT
-LOCATOR_PERMISSIONS="android.permission.ACCESS_FINE_LOCATION android.permission.ACCESS_COARSE_LOCATION android.permission.ACCESS_BACKGROUND_LOCATION android.permission.POST_NOTIFICATIONS android.permission.ACTIVITY_RECOGNITION"
+LOCATOR_PERMISSIONS="android.permission.ACCESS_FINE_LOCATION android.permission.ACCESS_COARSE_LOCATION android.permission.ACCESS_BACKGROUND_LOCATION android.permission.POST_NOTIFICATIONS android.permission.ACTIVITY_RECOGNITION android.permission.SEND_SMS android.permission.CALL_PHONE android.permission.ANSWER_PHONE_CALLS"
 LOG_LIMIT=65536
 # The only role the agent touches (fixed, not configurable).
 CALL_SCREENING_ROLE=android.app.role.CALL_SCREENING

@@ -30,7 +30,7 @@ code stages use the merged name.
 | Server persistence (SQLite) | New `commands` table in a new migration. |
 | Server static files (`server/static/`) | Not affected: no panel UI for refresh in this change (the button on the map is a later change). |
 | Locator app (`apps/locator/`) | Not affected: the client that polls and acks is a later change; the formats here are its contract. |
-| Agent (`agent/`) | Not affected: `REQUEST_LOCATION` is served by the locator. |
+| Agent | Not affected: `REQUEST_LOCATION` is served by the locator. |
 
 No new dependency: `serde`/`serde_json` for bodies, `axum::Json` for responses, `std::time` for the
 clock.

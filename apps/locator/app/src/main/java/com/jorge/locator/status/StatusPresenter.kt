@@ -29,7 +29,12 @@ const val CHANNEL_CONNECTING = "conectando"
 const val CHANNEL_DISCONNECTED = "desconectada, reconectando"
 const val CHANNEL_NOT_ENROLLED = "sin alta"
 
-data class StatusContent(val appName: String, val versionText: String, val sections: List<StatusSection>)
+data class StatusContent(
+    val appName: String,
+    val versionText: String,
+    val sections: List<StatusSection>,
+    val antiTheft: AntiTheftSection = presentAntiTheft(AntiTheftView.Consulting, ZoneId.systemDefault()),
+)
 
 data class StatusSection(val title: String, val rows: List<StatusRow>)
 

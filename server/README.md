@@ -79,7 +79,7 @@ The values of the example are fake.
 | `prov` | `gps`, `fused` or `network`. |
 | `battery` | Object with `level`, an integer in [0, 100] (percent), and `charging`, `true` or `false`. |
 | `network` | Object with `type`: `wifi`, `mobile` or `none`; and `signal`, an integer in [-150, 0] dBm, optional with `wifi` and `mobile`. With `none`, `signal` must be absent: a `null` counts as present. |
-| `tracking` (sample) | Optional; older locators omit it. Object with `state`: `moving`, `still`, `reduced` or `no_permission` (case-sensitive); and `since`, an integer > 0 (Unix ms, device clock, when the device stopped), required with `still` and absent with every other state. |
+| `tracking` (sample) | Optional; older locators omit it. Object with `state`: `moving`, `still`, `reduced`, `no_permission` or `anti_theft` (case-sensitive); and `since`, an integer > 0 (Unix ms, device clock, when the device stopped), required with `still` and absent with every other state. |
 
 Every field is required unless the table says otherwise. Unknown fields, at any level, are ignored and not stored. The body is at most 1 MiB.
 
@@ -581,6 +581,7 @@ headers of the panel routes are never read.
 | `GET /anti-theft/{device}` | panel, 8081 | `{"activation": {...}}` with the vigente activation, or `{"activation": null}`. |
 | `GET /anti-theft/{device}/history` | panel, 8081 | `{"activations": [...]}`, newest `started_at` first. |
 | `GET /anti-theft-status/{device}` | device API, 8080 | `{"active": bool, "ends_at": int or null}`, with the identity check of telemetry. |
+| `POST /anti-theft-status/{device}/activate` | device API, 8080 | The device activates its own mode (#150); see below. |
 
 An activation (times in Unix ms of the server clock):
 
@@ -593,7 +594,7 @@ An activation (times in Unix ms of the server clock):
   `ended_at` is `null` and the server clock is before `ends_at`; at `ends_at` exactly it is no longer vigente.
 - `end_reason`: `DEACTIVATED` (closed from the panel, `ended_at` is that time, `ends_at` unchanged) or `EXPIRED`
   (reached its end, `ended_at` = `ends_at`); `null` while open.
-- `events`: `ACTIVATED`, `RENEWED`, `DEACTIVATED` (`by` `panel`) and `EXPIRED` (`by` `server`, `at` = `ends_at`), in
+- `events`: `ACTIVATED` (`by` `panel` or `device`), `RENEWED`, `DEACTIVATED` (`by` `panel`) and `EXPIRED` (`by` `server`, `at` = `ends_at`), in
   the order they happened. An activation has at most one closing event.
 - Expiry: the server checks every 30 seconds without any request, and once at start-up, so an end reached while the
   server was stopped is recorded at its end after a restart. A failed check is written to stderr and retried; every
@@ -610,6 +611,37 @@ An activation (times in Unix ms of the server clock):
 | `404` | Panel route for a device that does not exist. Body `device not found`. |
 | `409` | Renew or deactivate without a vigente activation. Body `no hay activación vigente`. |
 | `503` | The database fails; nothing is half written. Body `database unavailable`. |
+
+### Device activation: POST /anti-theft-status/{device}/activate
+
+Device API only (port 8080, #150); the panel listener answers `404`. Identity is the client certificate fingerprint
+header, checked as on telemetry; the body is never read. The answer is `{"active": true, "ends_at": int}`.
+
+- `201`: no vigente activation; one is created for one hour with one event `ACTIVATED` `by` `device`.
+- `200`: one is already vigente (from the panel or the device); nothing is created, extended or logged, and `ends_at`
+  is the current one. Simultaneous activations create exactly one.
+- `401`: identity failure, same body as telemetry (`unauthorized`); nothing is created.
+- `503`: the database fails; nothing is half written. Body `database unavailable`.
+
+The device cannot renew or deactivate: `POST /anti-theft-status/{device}/renew` and
+`POST /anti-theft-status/{device}/deactivate` answer `404`; deactivation from the device arrives with #140. Only the
+panel renews or deactivates, also a device activation. Activating does not change the last contact.
+
+### Notice to the device: ANTI_THEFT_CHANGED
+
+Each change of the mode leaves one `ANTI_THEFT_CHANGED` command for the device (#146), in the same transaction as the
+change (a database fault is `503` with neither), and pushes it over the command connection after the commit:
+
+- Created by: activate that creates a new activation (`201`, from the panel or the device), renew (`200`) and
+  deactivate (`200`).
+- Not created by: an activate that answers `200` with the vigente one, a rejected request (`404`, `409`, `503`), a panel
+  read, the device's `GET /anti-theft-status/{device}`, or an expiry (also the one recorded at start-up).
+- Not duplicated: while the device has one in `pending`, no other is created, so a device offline for several changes
+  receives one. A `sent`, `ok` or `error` one does not count. It never blocks another command type, nor is blocked by one.
+- Shape: exactly `id`, `type`, `status`, `created_at`; it carries no state. After receiving it the device reads
+  `GET /anti-theft-status/{device}`.
+- Delivery: over `/ws/{device}` when open, at the handshake, or in `GET /commands/{device}`; acked like any command
+  (`ok` when the device applied the state, `error` when its query failed).
 
 ## Lock page: GET /lock/{device}
 
@@ -643,7 +675,7 @@ With today selected and the tab visible, the map is live: 30 seconds after the d
 
 The «Actualizar ahora» button (absent for an unknown device) sends `POST /locations/{device}/refresh`. While the request is in flight the button is disabled; then the page says whether the request was sent to the device, stays pending until the device connects, or failed. After a sent or pending request, the page checks `/locations/{device}/latest` every 2 seconds for a fix the server received after the press (server time): later than the fix `/latest` returned when the button was pressed, and not before the command's `created_at`; when one arrives, it selects today, shows the day with the new fix and says at what time the fix was taken. It waits while the page is open, also when another day is chosen; a reload stops the wait, and the command stays on the server.
 
-Between the controls and the map, a status block shows the device's battery ("72 %", "cargando" / "sin cargar"), network ("WiFi", "Datos móviles" or "Sin red", with the signal in dBm or "señal desconocida"), tracking state of the latest sample ("Rastreo: en movimiento", "parado desde HH:MM" in local time, "reducido (batería baja)" or "sin permiso de ubicación"; no line when the sample has none) and last seen ("hace N min", rounded down to minutes, hours or days). It is loaded once from `/status/{device}` when the page opens, does not follow the selected day, and the elapsed time updates every second without asking the server again. It says so while loading, when the device never reported, when it has no samples, and when loading fails; for an unknown device it is hidden.
+Between the controls and the map, a status block shows the device's battery ("72 %", "cargando" / "sin cargar"), network ("WiFi", "Datos móviles" or "Sin red", with the signal in dBm or "señal desconocida"), tracking state of the latest sample ("Rastreo: en movimiento", "parado desde HH:MM" in local time, "reducido (batería baja)", "sin permiso de ubicación" or "antirrobo"; no line when the sample has none) and last seen ("hace N min", rounded down to minutes, hours or days). It is loaded once from `/status/{device}` when the page opens, does not follow the selected day, and the elapsed time updates every second without asking the server again. It says so while loading, when the device never reported, when it has no samples, and when loading fails; for an unknown device it is hidden.
 
 The page, its script and stylesheet and Leaflet 1.9.4 (`static/leaflet/`, BSD-2-Clause, unmodified) are compiled into the binary and served under `/static/`; nothing is read from disk, so the binary alone is enough. Map tiles come from `https://tile.openstreetmap.org` without an API key, with the attribution "© OpenStreetMap contributors"; the browser requests them, not the server. A content security policy allows scripts, styles and fetches from the panel only and images from the panel and the tile server.
 

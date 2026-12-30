@@ -171,7 +171,7 @@ FAKE
     PATH="$WORK/bin:$PATH"
     # busybox sh runs its applets before PATH: the fakes must win in every shell (#215).
     use_fakes_as_functions "$WORK/bin"
-    # By default the locator declares the five permissions and all are granted.
+    # By default the locator declares the eight permissions and all are granted.
     fake_permissions "$ALL" "$ALL"
     # shellcheck source=agent/module/lib/agent.sh
     . "$module/lib/agent.sh"
@@ -181,7 +181,9 @@ FAKE
 
 teardown() { rm -rf "$WORK"; }
 
-ALL="ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS ACTIVITY_RECOGNITION"
+ALL="ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS ACTIVITY_RECOGNITION SEND_SMS CALL_PHONE ANSWER_PHONE_CALLS"
+FIVE="ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS ACTIVITY_RECOGNITION"
+NEW3="SEND_SMS CALL_PHONE ANSWER_PHONE_CALLS"
 FOUR="ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS"
 
 # What `dumpsys package` prints for the locator, as on the reference device: $1 the permissions it declares
@@ -253,7 +255,10 @@ teardown
 setup
 echo /data/app/locator-1/base.apk > "$WORK/apk"
 out=$(check_once "")
-check "first cycle grants the five permissions" "5" "$(calls 'pm grant com.jorge.locator')"
+check "TC-071a first cycle grants the eight permissions" "8" "$(calls 'pm grant com.jorge.locator')"
+for p in $NEW3; do
+    check "TC-071a the first cycle grants $p once" "1" "$(calls "pm grant com.jorge.locator android.permission.$p\$")"
+done
 check "the background permission is one of them" "1" \
     "$(calls 'pm grant com.jorge.locator android.permission.ACCESS_BACKGROUND_LOCATION')"
 check "activity recognition is one of them (#82)" "1" \
@@ -275,15 +280,70 @@ setup
 echo /data/app/locator-2/base.apk > "$WORK/apk"
 touch "$WORK/running"
 check_once "package:/data/app/locator-1/base.apk" > /dev/null
-check "an updated locator gets its permissions again" "5" "$(calls 'pm grant')"
+check "TC-071b an updated locator gets its eight permissions again" "8" "$(calls 'pm grant')"
 teardown
 
 setup
 echo /data/app/locator-1/base.apk > "$WORK/apk"
 touch "$WORK/running"
-fake_permissions "$ALL" "ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS ACTIVITY_RECOGNITION"
 check_once "package:/data/app/locator-1/base.apk" > /dev/null
-check "a revoked permission is granted again on the next cycle" "5" "$(calls 'pm grant')"
+check "TC-071b same APK, running, eight granted: no pm grant and no log" "0 0" \
+    "$(calls 'pm grant') $(grep -c . "$ATALAYA_LOG" 2>/dev/null || echo 0)"
+teardown
+
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+touch "$WORK/running"
+fake_permissions "$ALL" "ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION POST_NOTIFICATIONS ACTIVITY_RECOGNITION $NEW3"
+check_once "package:/data/app/locator-1/base.apk" > /dev/null
+check "a revoked permission is granted again on the next cycle" "8" "$(calls 'pm grant')"
+teardown
+
+for revoked in $NEW3; do
+    setup
+    echo /data/app/locator-1/base.apk > "$WORK/apk"
+    touch "$WORK/running"
+    fake_permissions "$ALL" "$(for q in $ALL; do [ "$q" = "$revoked" ] || printf '%s ' "$q"; done)"
+    check_once "package:/data/app/locator-1/base.apk" > /dev/null
+    check "TC-071c $revoked revoked alone is granted again on that cycle" "1" \
+        "$(calls "pm grant com.jorge.locator android.permission.$revoked\$")"
+    teardown
+done
+
+# A locator before #151 declares only the five: the three new ones are neither granted nor missing.
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+fake_permissions "$FIVE" "$FIVE"
+check_once "" > /dev/null
+check "TC-071d a locator declaring five gets 5 grants, none of the three new" "5 0 0 0" \
+    "$(calls 'pm grant') $(for p in $NEW3; do printf '%s ' "$(calls "pm grant com.jorge.locator android.permission.$p\$")"; done | sed 's/ $//')"
+check "TC-071d a locator declaring five: no grant fails" "0" "$(grep -c 'grant failed' "$ATALAYA_LOG")"
+teardown
+
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+touch "$WORK/running"
+fake_permissions "$FIVE" "$FIVE"
+check_once "package:/data/app/locator-1/base.apk" > /dev/null
+check "TC-071d five declared and granted, same APK: no grant and no log" "0 0" \
+    "$(calls 'pm grant') $(grep -c . "$ATALAYA_LOG" 2>/dev/null || echo 0)"
+teardown
+
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+fake_permissions "$FIVE SEND_SMS" ""
+check_once "" > /dev/null
+check "TC-071d five plus only SEND_SMS declared: 6 grants" "6" "$(calls 'pm grant')"
+teardown
+
+# TC-076 (contract): the three listed as requested (as the locator manifest of TC-070 declares them) with granted=false; the grant command has its documented shape.
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+fake_permissions "$ALL" "$FIVE"
+check_once "" > /dev/null
+check "TC-076 the grant calls are exactly pm grant <package> android.permission.<NAME> for the eight" \
+    "$(for p in $ALL; do echo "pm grant com.jorge.locator android.permission.$p"; done | sort)" \
+    "$(grep '^pm grant' "$WORK/calls" | sort)"
 teardown
 
 setup
@@ -319,7 +379,7 @@ echo /data/app/locator-1/base.apk > "$WORK/apk"
 touch "$WORK/running"
 : > "$WORK/granted"
 check_once "package:/data/app/locator-1/base.apk" > /dev/null
-check "unreadable permission state counts as missing: every permission is granted" "5" "$(calls 'pm grant')"
+check "TC-071e unreadable permission state counts as missing: the eight are granted" "8" "$(calls 'pm grant')"
 teardown
 
 setup
@@ -461,7 +521,7 @@ echo "$WORK/app2/base.apk" > "$WORK/apk"
 : > "$WORK/role_holder"
 : > "$WORK/calls"
 check_once "$out" > /dev/null
-check "TC-004 an updated locator gets its permissions" "5" "$(calls 'pm grant')"
+check "TC-004 an updated locator gets its permissions" "8" "$(calls 'pm grant')"
 check "TC-004 an updated locator is copied again" "updated-apk-bytes" "$(cat "$ATALAYA_DIR/apk/0.apk" 2>/dev/null)"
 check "TC-004 an updated locator without the role gets it" "1" "$(calls "$ADD_ROLE")"
 teardown
@@ -522,7 +582,7 @@ setup
 role_failing_twice
 check "TC-007 a failed assignment is retried every cycle" "2" "$(calls "$ADD_ROLE")"
 check "TC-007 a failed assignment is logged once per APK" "1" "$(logged 'call screening role failed')"
-check "TC-007 a failed assignment does not stop the permissions" "5" "$(calls 'pm grant')"
+check "TC-007 a failed assignment does not stop the permissions" "8" "$(calls 'pm grant')"
 check "TC-007 a failed assignment does not stop the copy" "yes" \
     "$([ -f "$ATALAYA_DIR/apk/0.apk" ] && echo yes || echo no)"
 check "TC-007 a failed assignment does not stop the start" "yes" \
@@ -592,7 +652,7 @@ size=$(log_size)
 fake_permissions "$ALL" "$FOUR"
 : > "$WORK/calls"
 check_once "$out" > /dev/null
-check "TC-014 a revoked permission with the role held is granted again" "5" "$(calls 'pm grant')"
+check "TC-014 a revoked permission with the role held is granted again" "8" "$(calls 'pm grant')"
 check "TC-014 a revoked permission with the role held does not assign it" "0" "$(calls "$ADD_ROLE")"
 check "TC-014 only the permission line is logged" "permissions applied" \
     "$(tail -c +"$((size + 1))" "$ATALAYA_LOG" | cut -d' ' -f3-)"
@@ -1331,7 +1391,7 @@ ticks 10
 given_hardened TC-038
 : > "$WORK/calls"
 out=$(check_once "")
-check "TC-038 with hardening applied, the first watchdog cycle still grants the five permissions" "5" \
+check "TC-038 with hardening applied, the first watchdog cycle still grants the eight permissions" "8" \
     "$(calls 'pm grant com.jorge.locator')"
 check "TC-038 with hardening applied, a stopped locator is still started idle" \
     "am start-foreground-service -n com.jorge.locator/.LocationService -a com.jorge.locator.action.BOOT" \
@@ -1676,6 +1736,39 @@ cp "$SCOPE/service.sh.orig" "$copy/service.sh"
 check "TC-021 a planted offender fails, and passes once removed" "fails passes" \
     "$first $(verdict "$(network_hits "$copy")")"
 drop_copy
+
+# ---- anti-theft alerts (#151, #244) ----
+
+# TC-071f: agent/README.md lists the eight permissions, says "eight", and keeps the declared-only rule.
+for p in $ALL; do
+    check "TC-071f agent/README.md names $p" "yes" "$(yes_no grep -qF "$p" "$readme")"
+done
+check "TC-071f agent/README.md says eight permissions" "yes" "$(yes_no grep -qi 'eight' "$readme")"
+check "TC-071f agent/README.md keeps the rule that only declared permissions count" "yes" \
+    "$(yes_no grep -qF 'Only declared permissions count' "$readme")"
+
+# TC-071g: with the new permissions the module still never captures nor talks to the network, and only grants: no
+# SMS sending, no call placing, no telephony service.
+check "TC-071g the module with the eight permissions never talks to the network" "" "$(network_hits "$module")"
+check "TC-071g the module with the eight permissions never captures" "" "$(capture_hits "$module")"
+check "TC-071g the module never sends an SMS or places a call" "" \
+    "$(cat "$module"/*.sh "$module"/lib/*.sh | grep -iE 'service call|content://|telecom|android\.intent\.action\.CALL|am start.*CALL|(^|[^_.[:alnum:]])sms([^_[:alnum:]]|$)' || true)"
+copy_module
+plant service.sh 'service call isms 5'
+check "TC-071g 'service call isms' in a script still fails the capture check" "fails" \
+    "$(verdict "$(capture_hits "$copy")")"
+drop_copy
+copy_module
+plant service.sh 'echo android.permission.SEND_SMS'
+check "TC-071g the permission name android.permission.SEND_SMS alone passes the capture check" "passes" \
+    "$(verdict "$(capture_hits "$copy")")"
+drop_copy
+
+# TC-075 (contract): the agent is not a party of the device-API contract of the anti-theft alerts.
+for term in 'anti-theft-alerts' 'RELOAD_ANTI_THEFT' 'pending' 'activation_id' 'not_sent_offline'; do
+    check "TC-075 the module never mentions $term" "" \
+        "$(cat "$module"/*.sh "$module"/lib/*.sh | grep -F -- "$term" || true)"
+done
 
 # ---- documentation (#215) ----
 

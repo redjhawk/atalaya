@@ -30,7 +30,7 @@ Names used below from #12: `devices (id, name, fingerprint, last_contact)`,
 | Server persistence (SQLite) | Read only. One new migration adds an index on `fixes (device_id, ts)`. |
 | Server static files (`server/static/`) | New: the map page (HTML, JS, CSS) and the vendored Leaflet 1.9.4 files, embedded in the binary. |
 | Locator app (`apps/locator/`) | Not affected: the fix format is #12's. |
-| Agent (`agent/`) | Not affected. |
+| Agent | Not affected. |
 
 No new dependency. Embedding uses `include_bytes!`; the JSON uses `serde`/`serde_json` through
 `axum::Json`; the query string uses `axum::extract::Query` (already in axum's default features).

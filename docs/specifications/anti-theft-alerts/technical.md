@@ -163,8 +163,9 @@ Server (component `server`):
 
 Locator (component `locator`): `apps/locator/app/src/main/java/com/jorge/locator/alerts/` (`AlertsHttp.kt`,
 `AlertStore.kt`, `AlertEngine.kt`, `ResultQueue.kt`, `AlertTexts.kt`, `SmsSender.kt`, `Dialer.kt`, `EndAlarm.kt`,
-`AndroidSmsSender.kt`, `AndroidDialer.kt`, `AndroidEndAlarm.kt`, `EndReceiver.kt`), `…/commands/CommandChannel.kt`,
-`…/calls/CallScreener.kt`, `…/LocatorApplication.kt`, `…/LocationService.kt`, `…/foreground/LocationServiceCore.kt`
+`AndroidSmsSender.kt`, `AndroidDialer.kt`, `AndroidEndAlarm.kt` with `EndReceiver`, `ClockPause.kt`), `…/commands/CommandChannel.kt`,
+`…/calls/CallScreener.kt`, `…/calls/LocatorCallScreeningService.kt` (the presentation constant is a local value, so the
+`calls` package names no telephony manager, TC-062), `…/LocatorApplication.kt`, `…/LocationService.kt`, `…/foreground/LocationServiceCore.kt`
 (feeds the last fix; no behaviour change), `apps/locator/app/src/main/AndroidManifest.xml`, `apps/locator/README.md`.
 
 Agent (component `agent`): `agent/module/lib/agent.sh`, `agent/tests/run.sh`, `agent/README.md`.

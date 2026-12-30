@@ -1,0 +1,14 @@
+2366e8c45893c0713333595923401be64f9d50e11ff0fadb1298cd5fc402e39b  apps/locator/app/src/test/java/com/jorge/locator/ManifestTest.kt
+2cf5b064a1dddc726ea663a0aa7aa3560be8b1e3758a6b629192654f6644ab88  apps/locator/app/src/test/java/com/jorge/locator/alerts/AlertCommandTest.kt
+554be6e859a97fb34d81129f15c9034ea613688873f0a17a2ddbfcef8bce6a9c  apps/locator/app/src/test/java/com/jorge/locator/alerts/AlertContractTest.kt
+515af1a4cb3e68ba7e15575b484c71d6d20b7882a602138853bb2c1405a6e6f3  apps/locator/app/src/test/java/com/jorge/locator/alerts/AlertDocsTest.kt
+5f197985f327d7924c67752e17f11fdc75c5f5b74d96717f82de242bdca4ccfb  apps/locator/app/src/test/java/com/jorge/locator/alerts/AlertEndTest.kt
+312d79ceb6cf2041a4aa306bf78961451c07a65ed570775cada45f6efdbfb84d  apps/locator/app/src/test/java/com/jorge/locator/alerts/AlertOfflineTest.kt
+c3ddcac7cc8166f568e35f9e9b98b17264978208d130ad37a03b0c04d8a660e1  apps/locator/app/src/test/java/com/jorge/locator/alerts/AlertPrivacyTest.kt
+d82f00b1f31bc16ef0a61958ff1185a79b81fc79a5a1535517b25040ad20dc90  apps/locator/app/src/test/java/com/jorge/locator/alerts/AlertQueueTest.kt
+aa998a36c7c06955a15e3d6f2b9029307155e43541a14830921c932c9a4162be  apps/locator/app/src/test/java/com/jorge/locator/alerts/AlertRoundTest.kt
+ed8352405133f3c503d09fd1fc23fafeb96915c9dc07e2027c7be1a658043466  apps/locator/app/src/test/java/com/jorge/locator/alerts/AlertSmsTest.kt
+6cee09045a271ccaf00aa75531a497de75762aed141b0466eca93f2cbc82a148  apps/locator/app/src/test/java/com/jorge/locator/alerts/AlertStoreTest.kt
+954631180daa03931df9f6d73e94395c4274bea0923abdd0d5aad14e679e64d8  apps/locator/app/src/test/java/com/jorge/locator/alerts/AlertTextsTest.kt
+2db69faf132acc5739f3db9dc1ce90107e838d13147f6d1af0e44e8f0e79723c  apps/locator/app/src/test/java/com/jorge/locator/alerts/AlertsHarness.kt
+3a48df48428b3d0c70143c29805e47f8b8e67a8636a94ab6783161dc5d3bbf67  apps/locator/app/src/test/java/com/jorge/locator/calls/CallsPrivacyTest.kt

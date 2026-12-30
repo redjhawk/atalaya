@@ -23,14 +23,25 @@ scan() {
     elif [ ! -s "$list" ]; then
         echo "no files to scan in $dir"
     else
+        text=$(mktemp)
         while IFS= read -r file; do
-            grep "$flags" -- "$pattern" "$file" > /dev/null 2>&1
+            # The allowed names (SCAN_ALLOW, an ERE) are removed first; an unreadable file is never clean.
+            if [ -n "${SCAN_ALLOW:-}" ]; then
+                if sed -E "s/$SCAN_ALLOW//g" "$file" > "$text" 2>/dev/null; then
+                    grep "$flags" -- "$pattern" "$text" > /dev/null 2>&1
+                else
+                    (exit 2)
+                fi
+            else
+                grep "$flags" -- "$pattern" "$file" > /dev/null 2>&1
+            fi
             case $? in
                 0) echo "$file" ;;
                 1) ;;
                 *) echo "grep failed on $file" ;;
             esac
         done < "$list"
+        rm -f "$text"
     fi
     rm -f "$list"
 }
@@ -43,7 +54,9 @@ network_hits() {
 }
 
 # capture_hits <module dir>: print the module scripts (*.sh) that capture, or why the search failed. Empty output
-# means clean (TS-AGENTTEST-002).
+# means clean (TS-AGENTTEST-002). The permission name android.permission.SEND_SMS, which the agent only grants
+# (TS-ANTIALERT-027), is not a capture; any other "sms" is.
 capture_hits() {
-    scan -qiE 'screencap|screenrecord|camera|audio|record|sms|mmssms|content query' "$1" -name '*.sh'
+    SCAN_ALLOW='android\.permission\.SEND_SMS' scan -qiE \
+        'screencap|screenrecord|camera|audio|record|sms|mmssms|content query' "$1" -name '*.sh'
 }

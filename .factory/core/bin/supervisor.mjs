@@ -12,9 +12,13 @@
 // retried stops above once their retries are spent. A repair is a comment that starts repair.yml
 // (.factory/core/bin/repair.sh): an agent fixes the cause on the base branch (local prompts, code, tests),
 // the fix must pass the whole suite, and repair.sh merges it and relaunches the issue. At most 2 repairs per
-// stage and round, then the supervisor gives up.
+// stage and round, then the supervisor gives up. A fix that touches a one-way path or content is not merged: repair.sh
+// leaves its pull request to the owner (a one-way comment), and the supervisor relaunches the issue once it is merged.
 //
 // Every other stop (functional questions, sensitive files, review rounds...) waits for the owner.
+//
+// After an update, a give-up or a merge-conflict stop recorded under an older factory version gets one more try with
+// the installed version (docs/specifications/update-retry), taking free places before new issues.
 //
 // It also feeds the factory: while fewer than FACTORY_MAX_ACTIVE issues (1 by default) are in development,
 // it launches the next open issue of a trusted author by dispatching the factory workflow with its number; no label
@@ -23,8 +27,10 @@
 // for the owner frees its place. The owner sets the priority of a request with one label, priority:must, :should,
 // :could or :wont; use cases of a request without a launchable priority are not launched. The queue goes by the
 // request's priority, then the request's sub-issue order, then a Claude agent that orders the candidates (bugs that
-// block, dependencies, size, age). One request at a time: use cases of another request wait until the request in
-// focus has no issue left in the factory (FACTORY_QUEUE_BY_REQUEST=off: no). The factory's own work belongs to an AI
+// block, dependencies, size, age). One request at a time: use cases of another request wait while the request in
+// focus has an issue in the factory (FACTORY_QUEUE_BY_REQUEST=off: no). When every open issue of the request in focus
+// waits for a person and it has no ready use case, the focus passes to the next request; it comes back once the
+// request has work again and ranks first. The factory's own work belongs to an AI
 // request (type:ai-request), a request with the priority the factory gave it at creation, which the owner may change:
 // a base bug goes ahead of everything, and at the same priority owner requests go before AI requests.
 // Before it relaunches anything, a probe agent checks that the runner can run agents with Bash. When it
@@ -64,7 +70,7 @@ const SUPERVISOR_RE = /<!-- factory-supervisor (\{.*?\}) -->/;
 const RETRIED = new Set(['error', 'crash', 'merge-failed', 'not-started']);
 // Stops repaired at once: relaunching them unchanged would stop again the same way.
 export const REPAIRED = new Set(['gate', 'blocked-env']);
-// Open issues with one of these labels, or with a factory:* label (it has been in the factory), are not launched.
+// Open issues with one of these labels, or with a stage label (it has been in the factory) or factory:tickets (it is split), are not launched.
 // type:request is the owner's request, a parent: the factory develops its use cases (its sub-issues), not it.
 export const REQUEST_LABEL = 'type:request';
 // type:ai-request is a request the factory opened for its own work (a base bug, a follow-up of no open request): the
@@ -117,7 +123,8 @@ export function classify(comment, trusted) {
  * snapshot: { now, labels[], comments[{author, body, createdAt}], runs[{status, conclusion, createdAt, updatedAt,
  *   jobMinutes?, jobLimitMinutes?}] (factory runs of this issue whose job ran; a cancelled run carries how long its job
  *   ran and the job time limit, both in minutes, when they are known), runsSince (oldest run fetched, ISO, or null
- *   when all were), trusted[], blockers {issue number: 'OPEN'|'CLOSED'}, config }
+ *   when all were), trusted[], blockers {issue number: 'OPEN'|'CLOSED'}, pulls {pull request number: 'OPEN'|'CLOSED'|
+ *   'MERGED'} (only the pull request of a pending one-way repair; absent when unreadable), config }
  * Returns { action: 'none'|'relaunch'|'repair'|'give-up', why, busy, reason?, progress?, attempt?, counted?, limitUntil? }.
  * busy: the factory goes on with the issue without the owner, so it takes one of the maxActive places.
  */
@@ -136,12 +143,14 @@ export function decide(s) {
   const lastRun = runs.at(-1);
   const lastRunAt = lastRun?.at ?? -Infinity;
   const owner = latest('owner');
-  const sups = events.filter((e) => e.kind === 'supervisor');
+  const sups = supervisorEvents(events);
   const lastSup = sups.at(-1);
-  const started = sups.filter((e) => ['launch', 'relaunch'].includes(e.marker.action)).at(-1);
+  const lastUp = sups.filter((e) => e.marker.action === 'update-retry').at(-1);
+  const started = sups.filter((e) => ['launch', 'relaunch', 'update-retry'].includes(e.marker.action)).at(-1);
 
   if (started && started === lastSup && started.at > lastRunAt && now - started.at < grace) {
-    return none(`${started.marker.action}ed, waiting for the run to start`, true);
+    const what = started.marker.action === 'update-retry' ? 'update retried' : `${started.marker.action}ed`;
+    return none(`${what}, waiting for the run to start`, true);
   }
 
   // An owner comment restarts the factory through the factory workflow. One that started no run (its run was cancelled
@@ -152,10 +161,21 @@ export function decide(s) {
     return relaunch('owner-comment', '', false, 'the owner comment started no run');
   }
 
-  if (lastSup?.marker.action === 'give-up' && !(owner && owner.at > lastSup.at)) return none('gave up, waiting for the owner', false);
+  if (lastSup?.marker.action === 'give-up' && !(owner && owner.at > lastSup.at)) {
+    return updateTry(lastSup.marker.version, lastSup.marker.progress, lastSup.at, 'gave up, waiting for the owner');
+  }
   // repair.sh ends with a relaunch or a give-up comment; until then the repair runs.
   if (lastSup?.marker.action === 'repair' && lastSup.at > lastRunAt && now - lastSup.at < cfg.repairMinutes * MINUTE) {
     return none('a repair is running', true);
+  }
+  // A repair touching a one-way path or content left its pull request to the owner: the issue resumes once it is
+  // merged. A later relaunch comment (this one, or an owner comment's) ends the wait, so it relaunches once.
+  if (lastSup?.marker.action === 'one-way' && lastSup.at > lastRunAt && !(owner && owner.at > lastSup.at)) {
+    const pr = lastSup.marker.pr;
+    const state = s.pulls?.[pr];
+    if (state === 'MERGED') return { ...relaunch('repaired', lastSup.marker.progress, false, `#${pr} is merged`), pr };
+    if (state === 'OPEN') return none(`waiting for the owner to merge PR #${pr}`, false);
+    return none(`PR #${pr} of the repair is ${state ? state.toLowerCase() : 'unreadable'}, waiting for the owner`, false);
   }
 
   // The stop to act on: the factory's last stop marker, or a crash when the last run failed without reporting one.
@@ -183,7 +203,9 @@ export function decide(s) {
   if (owner && owner.at > since) return none('the owner answered after the stop', true);
 
   const progress = `${m.stage ?? ''}/${m.round ?? ''}`;
-  const sinceOwner = (e) => e.marker.progress === progress && !(owner && owner.at > e.at);
+  if (reason === 'merge-conflict') return updateTry(m.version, progress, since, 'needs the owner (merge-conflict)');
+  // An owner comment or an update retry is a fresh start: the relaunches and repairs before it do not count.
+  const sinceOwner = (e) => e.marker.progress === progress && !(owner && owner.at > e.at) && !(lastUp && lastUp.at > e.at);
   const tries = sups.filter((e) => e.marker.action === 'relaunch' && e.marker.counted && sinceOwner(e)).length;
   const repairs = sups.filter((e) => e.marker.action === 'repair' && sinceOwner(e)).length;
 
@@ -193,7 +215,7 @@ export function decide(s) {
     return relaunch(reason, progress, false, 'the usage limit has reset');
   }
   if (reason === 'base-bug' || reason === 'waiting-issue') {
-    if (s.blockers?.[m.waiting_on] !== 'CLOSED') return none(`waiting for #${m.waiting_on}`, true);
+    if (s.blockers?.[m.waiting_on] !== 'CLOSED') return none(`waiting for #${m.waiting_on}`, true, { waitingOn: Number(m.waiting_on) });
     return counted(since, `#${m.waiting_on} is closed`);
   }
   if (REPAIRED.has(reason)) return repair(`stopped with ${reason}`);
@@ -223,6 +245,109 @@ export function decide(s) {
   }
   function relaunch(why0, prog, isCounted, why) {
     return { action: 'relaunch', reason: why0, progress: prog, counted: isCounted, why, busy: true };
+  }
+  // A give-up or a merge-conflict stop gets one more try once a newer factory version is installed; else it waits
+  // for the owner with the line it has today (waitWhy).
+  function updateTry(version, prog, stopAt, waitWhy) {
+    const installed = parseVersion(s.installed ?? '');
+    if (!installed) return none(waitWhy, false);
+    const at = parseVersion(version ?? '');
+    if (!at) return none(UNKNOWN_VERSION, false, { versionUnknown: true });
+    const to = installed.join('.');
+    const tried = sups.some((e) => e.marker.action === 'update-retry' && e.marker.to === to && e.at > stopAt);
+    if (compareVersions(installed, at) <= 0 || tried) return none(waitWhy, false);
+    const from = at.join('.');
+    return { action: 'update-retry', reason: 'update', from, to, progress: prog ?? '', busy: false, why: `the factory went from ${from} to ${to}` };
+  }
+}
+
+// ---- one more try after an update (#251, docs/specifications/update-retry) ----
+
+const UNKNOWN_VERSION = 'the factory version at its stop is unknown, waiting for the owner';
+
+/**
+ * The supervisor events that count: an update retry whose start was refused (an update-retry-failed for the same
+ * version after it) never started, so both are left out.
+ */
+function supervisorEvents(events) {
+  const sups = events.filter((e) => e.kind === 'supervisor');
+  const failed = sups.filter((e) => e.marker.action === 'update-retry-failed');
+  return sups.filter((e) => e.marker.action !== 'update-retry-failed' &&
+    !(e.marker.action === 'update-retry' && failed.some((f) => f.at >= e.at && f.marker.to === e.marker.to)));
+}
+
+/** `X.Y.Z` (trimmed) as [major, minor, patch]; null for any other text. */
+export function parseVersion(text) {
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(text ?? '').trim());
+  return m ? m.slice(1, 4).map(Number) : null;
+}
+
+/** Negative, 0 or positive as version a is older than, equal to or newer than b, number by number. */
+export function compareVersions(a, b) {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
+
+/** The installed factory version (VERSION next to the scripts, or FACTORY_VERSION_FILE); null when unreadable. */
+export function installedVersion() {
+  const file = process.env.FACTORY_VERSION_FILE || join(dirname(fileURLToPath(import.meta.url)), '..', 'VERSION');
+  try {
+    const v = parseVersion(readFileSync(file, 'utf8'));
+    return v ? v.join('.') : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The update retries that take the free places now (resume) and those that wait for a later pass (waiting).
+ * eligible: decisions with action 'update-retry'; order: the priority of the issue's request (must, should, could;
+ * none last), then the lowest number. The request in focus is not consulted.
+ */
+export function planUpdateRetries({ eligible, free, requestOf, requestLabels }) {
+  const rank = (d) => {
+    const r = requestOf(d.issue);
+    return (r == null ? null : priorityOf(requestLabels(r)).rank) ?? 3;
+  };
+  const ordered = [...eligible].sort((a, b) => rank(a) - rank(b) || a.issue - b.issue);
+  const n = Math.max(0, free);
+  return { resume: ordered.slice(0, n), waiting: ordered.slice(n) };
+}
+
+/** The summary lines of the update retries: resumed (or refused), waiting for a place, unknown or unreadable versions. */
+function updateRetryLines(decisions, retries, installed) {
+  const byIssue = new Map(decisions.map((d) => [d.issue, d]));
+  const resumed = retries.resume.map((r) => byIssue.get(r.issue)).filter((d) => d?.action === 'update-retry')
+    .map((d) => (d.failed ? `#${d.issue} update retry failed to start: ${d.failed}` : `#${d.issue} tried again after the update from ${d.from} to ${d.to}`));
+  const waiting = retries.waiting.map((r) => `#${r.issue} ${byIssue.get(r.issue).why}`);
+  const unknown = decisions.filter((d) => d.versionUnknown).map((d) => `#${d.issue} ${UNKNOWN_VERSION}`);
+  return [...resumed, ...waiting, ...unknown, ...(installed ? [] : ['update retries: the installed version is unreadable'])];
+}
+
+export function updateRetryText(d) {
+  const [stage, round] = (d.progress ?? '').split('/');
+  const at = stage ? `: the supervisor resumes the factory at stage \`${stage}\`${round ? `, round ${round}` : ''}` : ': the supervisor resumes the factory';
+  return `The agent factory went from ${d.from} to ${d.to} and tries once more${at}.`;
+}
+
+/**
+ * Comments on the issue, then dispatches the factory workflow, which resumes the issue where its state stopped.
+ * Returns null, or the first line of gh's error when the dispatch fails; a second comment then cancels the retry, so
+ * the issue stays eligible for the next pass.
+ */
+function updateRetryIssue(repo, d) {
+  const meta = { action: 'update-retry', from: d.from, to: d.to, progress: d.progress };
+  gh(['issue', 'comment', String(d.issue), '-R', repo, '--body-file', '-'],
+    `${FACTORY_MARKER}\n<!-- factory-supervisor ${JSON.stringify(meta)} -->\n${updateRetryText(d)}${runLink()}\n`);
+  try {
+    execFileSync('gh', ['workflow', 'run', WORKFLOW, '-R', repo, '--ref', BASE, '-f', `issue=${d.issue}`],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return null;
+  } catch (e) {
+    const error = (String(e.stderr ?? '').trim() || e.message).split('\n')[0];
+    gh(['issue', 'comment', String(d.issue), '-R', repo, '--body-file', '-'],
+      `${FACTORY_MARKER}\n<!-- factory-supervisor ${JSON.stringify({ action: 'update-retry-failed', to: d.to })} -->\n` +
+      `The factory run of the update retry did not start (${error}): the supervisor tries again on a later pass.${runLink()}\n`);
+    return error;
   }
 }
 
@@ -313,8 +438,8 @@ export function freeSlots(decisions, maxActive) {
 }
 
 /**
- * Open issues the supervisor may launch: by a trusted author, never in the factory (no `factory:*` label: that prefix
- * is the factory's), not excluded by a label, and carrying the required label when there is one.
+ * Open issues the supervisor may launch: by a trusted author, never in the factory (no stage label; the owner's
+ * factory:small does not count, factory:tickets waits to be split), not excluded by a label, and carrying the required label when there is one.
  * Returns { candidates, skipped: [{number, why}] }; issues by untrusted authors, issues in the factory, requests and
  * the other excluding labels are not even listed; an issue set aside with factory-hold is.
  */
@@ -323,7 +448,7 @@ export function launchCandidates(issues, trusted, rules = queueRules()) {
   const skipped = [];
   for (const i of issues) {
     if (!trusted.includes(i.author)) continue;
-    if (i.labels.some((l) => (EXCLUDED_LABELS.includes(l) && l !== HOLD_LABEL) || l.startsWith('factory:'))) continue;
+    if (i.labels.some((l) => (EXCLUDED_LABELS.includes(l) && l !== HOLD_LABEL) || isStageLabel(l) || l === TICKETS_LABEL)) continue;
     if (i.labels.includes(HOLD_LABEL)) { skipped.push({ number: i.number, why: WHY.hold }); continue; }
     const skip = i.labels.find((l) => rules.skip.includes(l));
     if (skip) { skipped.push({ number: i.number, why: `label ${skip}` }); continue; }
@@ -415,9 +540,10 @@ export function gateByPriority(candidates, requestOf, requestLabels) {
 /**
  * The candidates of a pass: gated by priority, then by their blockers, then (byRequest) by the request in focus. Each
  * step takes only the survivors of the one before, so an issue gets one reason, a priority reason first.
- * Returns { candidates, left: [{number, why}], notes, ranks, focus }.
+ * waits: the issues in the factory that wait for a person (waitsForPerson).
+ * Returns { candidates, left: [{number, why}], notes, ranks, focus, kinds, waitingRequests }.
  */
-export function planQueue({ candidates, requestOf, requestLabels, inFactory, blockers, byRequest }) {
+export function planQueue({ candidates, requestOf, requestLabels, inFactory, blockers, byRequest, waits = new Set() }) {
   const gate = gateByPriority(candidates, requestOf, requestLabels);
   const deps = unblocked(gate.candidates, blockers);
   const isAi = (r) => r != null && requestLabels(r).includes(AI_REQUEST_LABEL);
@@ -427,14 +553,16 @@ export function planQueue({ candidates, requestOf, requestLabels, inFactory, blo
   let ready = deps.ready;
   let held = [];
   let focus = null;
+  let waitingRequests = [];
   if (byRequest) {
     const rankOfRequest = (r) => priorityOf(requestLabels(r)).rank;
-    ({ ready, held, focus } = requestFocus(ready, inFactory, requestOf, rankOfRequest, isAi, isBaseBug));
+    ({ focus, waitingRequests } = chooseFocus(ready, inFactory, requestOf, rankOfRequest, isAi, isBaseBug, waits));
+    ({ ready, held } = holdOthers(ready, focus, requestOf, isBaseBug));
   }
   const kinds = new Map(ready.map((i) => [i.number,
     isBaseBug(i.number) ? 'base-bug' : isAi(requestOf(i.number)) ? 'ai-request' : 'owner']));
   const left = [...gate.excluded, ...deps.blocked, ...held].sort((a, b) => a.number - b.number);
-  return { candidates: ready, left, notes: gate.notes, ranks: gate.ranks, focus, kinds };
+  return { candidates: ready, left, notes: gate.notes, ranks: gate.ranks, focus, kinds, waitingRequests };
 }
 
 /**
@@ -494,16 +622,39 @@ export function aiRequestLines(open) {
  * candidates that belong to no request (loose issues) and base bugs (isBaseBug(number)) are never held, and a base bug
  * never puts its AI request in focus. requestOf(number) gives the request an issue belongs to (its parent, or its
  * parent's parent for a technical task), or null; rankOfRequest(r) its rank (0 must, 1 should, 2 could) or null.
- * inFactory: numbers of the open issues in the factory. Returns { ready, held: [{number, why}], focus }.
+ * inFactory: numbers of the open issues in the factory; waits: those of them that wait for a person (waitsForPerson).
+ * A request that waits for people (every one of its issues in the factory waits for a person, and no candidate) does
+ * not hold the focus: the focus passes to the next request, and comes back once it has work again. Nothing is
+ * remembered between passes. Returns { ready, held: [{number, why}], focus }.
  */
-export function requestFocus(candidates, inFactory, requestOf, rankOfRequest, isAi = () => false, isBaseBug = () => false) {
+export function requestFocus(candidates, inFactory, requestOf, rankOfRequest, isAi = () => false, isBaseBug = () => false,
+  waits = new Set()) {
+  const { focus } = chooseFocus(candidates, inFactory, requestOf, rankOfRequest, isAi, isBaseBug, waits);
+  return { ...holdOthers(candidates, focus, requestOf, isBaseBug), focus };
+}
+
+/**
+ * The request in focus (requestFocus) and the requests that wait for people: [{ request, issues }], by request number,
+ * each with its open issues in the factory, highest number first.
+ */
+function chooseFocus(candidates, inFactory, requestOf, rankOfRequest, isAi, isBaseBug, waits) {
   const ranked = (ns) => ns.filter((n) => !isBaseBug(n)).map(requestOf).filter((r) => r != null && rankOfRequest(r) != null);
   const key = (r) => [rankOfRequest(r), isAi(r) ? 1 : 0, r];
   const before = (a, b) => { const [x, y] = [key(a), key(b)]; return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
   const first = (rs) => rs.reduce((best, r) => (best == null || before(r, best) < 0 ? r : best), null);
-  const started = ranked(inFactory);
-  const waiting = ranked(candidates.map((i) => i.number));
-  const focus = started.length ? first(started) : first(waiting);
+  const withCandidate = new Set(ranked(candidates.map((i) => i.number)));
+  const inFactoryRequests = new Set(ranked(inFactory));
+  const goesOn = new Set(ranked(inFactory.filter((n) => !waits.has(n))));
+  const started = [...inFactoryRequests].filter((r) => goesOn.has(r) || withCandidate.has(r));
+  const focus = started.length ? first(started) : first([...withCandidate]);
+  const waitingRequests = [...inFactoryRequests].filter((r) => !started.includes(r)).sort((a, b) => a - b)
+    .map((request) => ({ request,
+      issues: [...new Set(inFactory.filter((n) => !isBaseBug(n) && requestOf(n) === request))].sort((a, b) => b - a) }));
+  return { focus, waitingRequests };
+}
+
+/** Candidates of the request in focus, of no request and base bugs are ready; the others are held. */
+function holdOthers(candidates, focus, requestOf, isBaseBug) {
   const ready = [];
   const held = [];
   for (const i of candidates) {
@@ -511,7 +662,31 @@ export function requestFocus(candidates, inFactory, requestOf, rankOfRequest, is
     if (r == null || r === focus || isBaseBug(i.number)) ready.push(i);
     else held.push({ number: i.number, why: `request #${focus} comes first (this is #${r}'s)` });
   }
-  return { ready, held, focus };
+  return { ready, held };
+}
+
+/**
+ * The issues in the factory that wait for a person, as a Set of numbers. decisions: [{ issue, busy, waitingOn? }] of
+ * the pass. An issue waits for a person when the factory does not go on with it without the owner (busy false); one
+ * waiting for another issue (waitingOn) waits for a person exactly when that issue, in the factory, does. A waited-for
+ * issue not in the factory, a cycle or a self-reference goes on: its request keeps the focus.
+ */
+export function waitsForPerson(decisions) {
+  const byIssue = new Map(decisions.map((d) => [d.issue, d]));
+  const waits = (d, seen) => {
+    if (d.waitingOn == null) return !d.busy;
+    if (seen.has(d.issue)) return false;
+    seen.add(d.issue);
+    const next = byIssue.get(d.waitingOn);
+    return next != null && waits(next, seen);
+  };
+  return new Set(decisions.filter((d) => waits(d, new Set())).map((d) => d.issue));
+}
+
+/** The summary lines of the requests that wait for people: `request #A waits for the owner (#X, #Y); next: request #B|none`. */
+export function waitLines(waitingRequests, focus) {
+  const next = focus == null ? 'none' : `request #${focus}`;
+  return waitingRequests.map((w) => `request #${w.request} waits for the owner (${w.issues.map((n) => `#${n}`).join(', ')}); next: ${next}`);
 }
 
 const BODY_CHARS = 2000;
@@ -767,10 +942,11 @@ export function rank(candidates, model) {
 const runLink = () => (process.env.GITHUB_RUN_ID
   ? `\nSupervisor run: ${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : '');
 
-function relaunchText(d) {
+export function relaunchText(d) {
   switch (d.reason) {
     case 'owner-comment': return 'Your last comment started no factory run: the supervisor starts one now.';
     case 'usage-limit': return 'The Claude usage limit has reset: the supervisor resumes the factory.';
+    case 'repaired': return `The supervisor repaired the cause of the stop in #${d.pr} and resumes the factory.`;
     case 'base-bug': return `${d.why}: the supervisor resumes the factory, which merges the base branch before implementing.`;
     case 'waiting-issue': return `${d.why}: the supervisor resumes the factory, which merges the base branch, with that change, before the stage runs again.`;
     case 'not-started': return `No factory run started on this issue: the supervisor starts one (attempt ${d.attempt} of ${DEFAULTS.maxRetries}).`;
@@ -788,14 +964,15 @@ function relaunchIssue(repo, issue, d) {
     `<!-- factory-supervisor ${JSON.stringify(meta)} -->\n${relaunchText(d)}${runLink()}\n`);
 }
 
-function giveUp(repo, issue, d) {
-  const meta = { action: 'give-up', reason: d.reason, progress: d.progress };
+function giveUp(repo, issue, d, version) {
+  // The installed version at the give-up: a later update to a newer one tries the issue once more.
+  const meta = { action: 'give-up', reason: d.reason, progress: d.progress, ...(version ? { version } : {}) };
   gh(['issue', 'comment', String(issue), '-R', repo, '--body-file', '-'],
     `${FACTORY_MARKER}\n<!-- factory-supervisor ${JSON.stringify(meta)} -->\n` +
     `The supervisor stops retrying: ${d.why}. Look at the last stop above and answer in a comment to resume the factory.${runLink()}\n`);
-  // One factory:* label at a time, as set_stage_label in lib.sh does.
+  // One stage label at a time, as set_stage_label in lib.sh does; the owner's factory:small stays.
   gh(['label', 'create', 'factory:needs-human', '--color', 'BFD4F2', '--force', '-R', repo]);
-  const old = d.labels.filter((l) => l.startsWith('factory:') && l !== 'factory:needs-human');
+  const old = d.labels.filter((l) => isStageLabel(l) && l !== 'factory:needs-human');
   gh(['issue', 'edit', String(issue), '-R', repo, '--add-label', 'factory:needs-human', ...old.flatMap((l) => ['--remove-label', l])]);
 }
 
@@ -1054,6 +1231,19 @@ function closeInfraIssue(repo) {
   if (n) gh(['issue', 'close', String(n), '-R', repo, '--comment', `The supervisor's probe passes again: factory runs are relaunched.${runLink()}`]);
 }
 
+// The state of the pull request a one-way repair left to the owner, when it is the issue's last supervisor comment.
+// A failed read leaves it out: decide() then waits.
+function oneWayPulls(repo, all, trusted) {
+  const last = all.map((c) => classify(c, trusted)).filter((e) => e.kind === 'supervisor').sort((a, b) => a.at - b.at).at(-1);
+  const pr = last?.marker.action === 'one-way' ? last.marker.pr : undefined;
+  if (!Number.isInteger(pr)) return {};
+  try {
+    return { [pr]: ghJson(['pr', 'view', String(pr), '-R', repo, '--json', 'state']).state };
+  } catch {
+    return {};
+  }
+}
+
 function main() {
   const dryRun = process.argv.includes('--dry-run');
   const repo = process.env.GITHUB_REPOSITORY || ghJson(['repo', 'view', '--json', 'nameWithOwner']).nameWithOwner;
@@ -1063,15 +1253,22 @@ function main() {
   const open = openIssues(repo);
   const issues = inFactoryIssues(open);
   const timeLimit = jobTimeLimit(repo);
+  const installed = installedVersion();
 
+  // An issue whose state cannot be read goes on without the owner: it keeps its place and its request's focus.
   let decisions = issues.map(({ number, labels }) => {
-    const all = comments(repo, number);
-    const lastStop = all.map((c) => classify(c, trusted)).filter((e) => e.kind === 'stop').sort((a, b) => a.at - b.at).at(-1);
-    const blockers = {};
-    const waitingOn = lastStop?.marker.waiting_on;
-    if (waitingOn) blockers[waitingOn] = ghJson(['issue', 'view', String(waitingOn), '-R', repo, '--json', 'state']).state;
-    const runs = relevantRuns(repo, byIssue.get(number) ?? [], timeLimit);
-    return { issue: number, labels, ...decide({ now, labels, comments: all, runs, runsSince: since, trusted, blockers }) };
+    try {
+      const all = comments(repo, number);
+      const lastStop = all.map((c) => classify(c, trusted)).filter((e) => e.kind === 'stop').sort((a, b) => a.at - b.at).at(-1);
+      const blockers = {};
+      const waitingOn = lastStop?.marker.waiting_on;
+      if (waitingOn) blockers[waitingOn] = ghJson(['issue', 'view', String(waitingOn), '-R', repo, '--json', 'state']).state;
+      const runs = relevantRuns(repo, byIssue.get(number) ?? [], timeLimit);
+      const pulls = oneWayPulls(repo, all, trusted);
+      return { issue: number, labels, ...decide({ now, labels, comments: all, runs, runsSince: since, trusted, blockers, pulls, installed }) };
+    } catch (e) {
+      return { issue: number, labels, action: 'none', busy: true, why: `state unreadable: ${firstLine(e)}` };
+    }
   });
   decisions = applyGlobalLimit(decisions, now);
 
@@ -1079,12 +1276,70 @@ function main() {
   // holds a place in development like the issues in the factory.
   const listed = launchCandidates(open, trusted);
   const fresh = recentlyLaunched(listed.candidates, byIssue, now);
-  const busy = decisions.filter((d) => d.busy).length + fresh.skipped.length;
+  let busy = decisions.filter((d) => d.busy).length + fresh.skipped.length;
 
   // New issues only when there is a free place and no issue waits for the usage limit.
   const max = maxActive();
   const limited = decisions.some((d) => d.limitUntil > Date.parse(now));
-  const free = limited ? 0 : Math.max(0, max - busy);
+  let free = limited ? 0 : Math.max(0, max - busy);
+  let requests;
+  const lookupRequests = () => (requests ??= requestLookup(repo, open));
+
+  // Update retries take the free places before new issues; those without a place wait for a later pass.
+  const eligible = decisions.filter((d) => d.action === 'update-retry');
+  let retries = { resume: [], waiting: [] };
+  if (eligible.length > 0) {
+    const requestOf = lookupRequests();
+    retries = planUpdateRetries({ eligible, free, requestOf, requestLabels: requestOf.labels });
+    free -= retries.resume.length;
+    busy += retries.resume.length;
+    const resumed = new Set(retries.resume.map((d) => d.issue));
+    decisions = decisions.map((d) => {
+      if (d.action !== 'update-retry') return d;
+      if (resumed.has(d.issue)) return { ...d, busy: true };
+      return { ...d, action: 'none', busy: false, why: `waiting for a place to try again after the update from ${d.from} to ${d.to}` };
+    });
+  }
+  // An update retry that does not start gives its place back: it leaves the count, and the place goes to the new
+  // issues only when no other update retry waits for one (it takes it on a later pass).
+  const releasePlace = () => {
+    busy -= 1;
+    if (retries.waiting.length === 0) free += 1;
+  };
+
+  // The probe runs once, before the first relaunch, repair, update retry or launch of the pass; when it fails,
+  // nothing is started.
+  let probeLine = 'probe: not needed';
+  let probeOk = true;
+  let probed = dryRun;
+  const runProbe = () => {
+    probed = true;
+    const result = probe(process.cwd(), process.env.FACTORY_MODEL || 'claude-opus-5-5');
+    probeLine = `probe: ${result.ok ? 'ok' : result.limit ? 'usage limit' : 'runner broken'}`;
+    probeOk = result.ok;
+    if (result.ok) closeInfraIssue(repo);
+    else if (!result.limit) reportBrokenRunner(repo, result);
+    if (!result.ok) {
+      decisions = decisions.map((d) => {
+        if (d.action === 'update-retry') {
+          releasePlace();
+          return { ...d, action: 'none', busy: false, why: `${probeLine}; ${d.why}` };
+        }
+        return ['relaunch', 'repair'].includes(d.action) ? { ...d, action: 'none', why: `${probeLine}; ${d.why}` } : d;
+      });
+    }
+  };
+  if (!probed && decisions.some((d) => ['relaunch', 'repair', 'update-retry'].includes(d.action))) runProbe();
+
+  // The update retries start before the new issues are planned: a refused start gives its place back to this pass.
+  decisions = decisions.map((d) => {
+    if (dryRun || d.action !== 'update-retry') return d;
+    const failed = updateRetryIssue(repo, d);
+    if (!failed) return d;
+    releasePlace();
+    return { ...d, busy: false, failed };
+  });
+  const waits = waitsForPerson(decisions);
   const byNumber = (a, b) => a.number - b.number;
   let candidates = [];
   let left = [...listed.skipped, ...fresh.skipped].sort(byNumber);
@@ -1092,13 +1347,15 @@ function main() {
   let ranks = new Map();
   let kinds = new Map();
   let aiLines = [];
+  let focusLines = [];
   const requestOrder = new Map();
   if (free > 0) {
     aiLines = aiRequestLines(open);
-    const requestOf = requestLookup(repo, open);
+    const requestOf = lookupRequests();
     const inFactory = issues.map((i) => i.number);
     const plan = planQueue({ candidates: fresh.candidates, requestOf, requestLabels: requestOf.labels, inFactory,
-      blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off' });
+      blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off', waits });
+    focusLines = waitLines(plan.waitingRequests, plan.focus);
     candidates = plan.candidates;
     ranks = plan.ranks;
     kinds = plan.kinds;
@@ -1111,18 +1368,10 @@ function main() {
   let queueLine = `queue: ${busy} of ${max} in development` +
     (limited ? ', waiting for the usage limit' : '');
 
-  const relaunches = decisions.filter((d) => ['relaunch', 'repair'].includes(d.action));
-  let probeLine = 'probe: not needed';
-  if (!dryRun && (relaunches.length > 0 || candidates.length > 0 || openInfraIssue(repo))) {
-    const result = probe(process.cwd(), process.env.FACTORY_MODEL || 'claude-opus-5-5');
-    probeLine = `probe: ${result.ok ? 'ok' : result.limit ? 'usage limit' : 'runner broken'}`;
-    if (result.ok) closeInfraIssue(repo);
-    else if (!result.limit) reportBrokenRunner(repo, result);
-    if (!result.ok) {
-      decisions = decisions.map((d) => (['relaunch', 'repair'].includes(d.action) ? { ...d, action: 'none', why: `${probeLine}; ${d.why}` } : d));
-      if (candidates.length) queueLine += `, nothing launched (${probeLine})`;
-      candidates = [];
-    }
+  if (!probed && (candidates.length > 0 || openInfraIssue(repo))) runProbe();
+  if (!probeOk) {
+    if (candidates.length) queueLine += `, nothing launched (${probeLine})`;
+    candidates = [];
   }
 
   let launches = [];
@@ -1140,7 +1389,7 @@ function main() {
     if (dryRun) continue;
     if (d.action === 'relaunch') relaunchIssue(repo, d.issue, d);
     if (d.action === 'repair') repairIssue(repo, d.issue, d);
-    if (d.action === 'give-up') giveUp(repo, d.issue, d);
+    if (d.action === 'give-up') giveUp(repo, d.issue, d, installed);
   }
   // A refused dispatch is reported and the pass goes on: the issue stays a candidate for the next pass.
   for (const l of launches) if (!dryRun) l.failed = launchIssue(repo, l);
@@ -1151,7 +1400,7 @@ function main() {
 
   const lines = [`supervisor ${now}${dryRun ? ' (dry run)' : ''}, ${probeLine}`,
     ...decisions.map((d) => `#${d.issue}\t${d.action}\t${d.busy ? 'busy' : 'free'}\t${d.reason ?? ''}\t${d.why}`),
-    queueLine, ...aiLines,
+    ...updateRetryLines(decisions, retries, installed), queueLine, ...aiLines, ...focusLines,
     ...launches.map((l) => (l.failed ? `#${l.issue}\tlaunch failed\tlaunch of #${l.issue} failed: ${l.failed}` : `#${l.issue}\tlaunch\t${l.why}`)),
     ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`), ...notes.map((l) => `#${l.number}\tnote\t${l.why}`), ...requestLines];
   console.log(lines.join('\n'));

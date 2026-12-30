@@ -1,0 +1,26 @@
+[
+  {
+    "file": "docs/specifications/anti-theft-alerts/technical.md",
+    "line": 166,
+    "category": "refactor-pr",
+    "body": "The code stages may edit only apps/locator/app/src/** and apps/locator/README.md, but this diff rewrites the technical specification's locator file list. It drops EndReceiver.kt, SmsSender.kt and Dialer.kt as files and adds ClockPause.kt and LocatorCallScreeningService.kt. Because the implementation changed the spec, the spec no longer independently describes what was asked. Suggested fix: revert this hunk and either follow the original file layout (SmsSender.kt, Dialer.kt, EndReceiver.kt) or raise the layout change for the technical-spec stage in a separate change.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/alerts/AlertTexts.kt",
+    "line": 17,
+    "category": "simplify",
+    "body": "Speculative generality: `sms` takes `endsAtMs` and silences the warning with @Suppress(\"UNUSED_PARAMETER\"), but never uses it. Drop the parameter (and the suppression) and update the caller in AlertEngine.round.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/alerts/AlertEngine.kt",
+    "line": 243,
+    "category": "readability",
+    "body": "Primitive obsession: status strings \"sent\", \"failed\" and \"done\" are inline literals, while \"not_sent_offline\" has a named constant in the companion. Name them all the same way, or use one enum for the status values.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

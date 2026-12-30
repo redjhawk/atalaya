@@ -5,6 +5,10 @@
 //! Whether it is vigente is computed from the clock, so no answer shows one
 //! vigente past its end; the expiry pass stores the end afterwards, with the
 //! end as its time.
+//!
+//! Activating (a new activation), renewing and deactivating also leave one
+//! `ANTI_THEFT_CHANGED` command in the same transaction, unless one is
+//! already pending, and push it after the commit; the expiry creates none.
 
 use std::time::Duration;
 
@@ -29,6 +33,9 @@ const HOUR_MS: i64 = 3_600_000;
 const EXPIRY_TICK: Duration = Duration::from_secs(30);
 
 const EXPIRED: &str = "EXPIRED";
+
+const PANEL: &str = "panel";
+const DEVICE: &str = "device";
 
 /// One entry of an activation's history.
 #[derive(Debug, Clone, Serialize)]
@@ -215,7 +222,9 @@ pub(crate) async fn tick_periodically(
 enum Outcome {
     NoDevice,
     NoActive,
-    Done(StatusCode, Activation),
+    /// The answer, the activation and the `ANTI_THEFT_CHANGED` notice created
+    /// by the change, to push after the commit.
+    Done(StatusCode, Activation, Option<i64>),
 }
 
 #[derive(Clone, Copy)]
@@ -256,8 +265,13 @@ async fn act(
     let Ok(Path(device)) = device else {
         return device_not_found();
     };
-    match change(&state.pool, &device, action, now).await {
-        Ok(Outcome::Done(code, activation)) => (code, Json(view(activation, now))).into_response(),
+    match change(&state.pool, &device, action, PANEL, now).await {
+        Ok(Outcome::Done(code, activation, notice)) => {
+            if let Some(id) = notice {
+                state.connections.deliver(&device, id).await;
+            }
+            (code, Json(view(activation, now))).into_response()
+        }
         Ok(Outcome::NoActive) => {
             (StatusCode::CONFLICT, "no hay activación vigente\n").into_response()
         }
@@ -266,11 +280,12 @@ async fn act(
     }
 }
 
-/// The action under one write lock, all or nothing.
+/// The action under one write lock, all or nothing; `by` is who activates.
 async fn change(
     pool: &SqlitePool,
     device: &str,
     action: Action,
+    by: &str,
     now: i64,
 ) -> Result<Outcome, sqlx::Error> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
@@ -293,7 +308,7 @@ async fn change(
             .bind(now + HOUR_MS)
             .fetch_one(&mut *tx)
             .await?;
-            insert_event(&mut tx, id, "ACTIVATED", "panel", now).await?;
+            insert_event(&mut tx, id, "ACTIVATED", by, now).await?;
             (StatusCode::CREATED, id)
         }
         (_, None) => return Ok(Outcome::NoActive),
@@ -323,9 +338,44 @@ async fn change(
             (StatusCode::OK, id)
         }
     };
+    // An activate that finds a vigente one (`200`) changes nothing.
+    let changed = !matches!(action, Action::Activate) || code == StatusCode::CREATED;
+    let notice = if changed {
+        notice(&mut tx, device, now).await?
+    } else {
+        None
+    };
     let activation = load(&mut tx, id).await?;
     tx.commit().await?;
-    Ok(Outcome::Done(code, activation))
+    Ok(Outcome::Done(code, activation, notice))
+}
+
+/// Creates a pending `ANTI_THEFT_CHANGED` for the device unless one is
+/// already pending; returns the id of the new one.
+async fn notice(
+    conn: &mut SqliteConnection,
+    device: &str,
+    now: i64,
+) -> Result<Option<i64>, sqlx::Error> {
+    let pending: Option<i64> = sqlx::query_scalar(
+        "SELECT 1 FROM commands \
+         WHERE device_id = ? AND type = 'ANTI_THEFT_CHANGED' AND status = 'pending' LIMIT 1",
+    )
+    .bind(device)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if pending.is_some() {
+        return Ok(None);
+    }
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO commands (device_id, type, status, created_at) \
+         VALUES (?, 'ANTI_THEFT_CHANGED', 'pending', ?) RETURNING id",
+    )
+    .bind(device)
+    .bind(now)
+    .fetch_one(conn)
+    .await?;
+    Ok(Some(id))
 }
 
 // ---------------------------------------------------------------------------
@@ -444,5 +494,40 @@ pub async fn device_status(
         })
         .into_response(),
         Err(_) => database_unavailable(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Device: POST /anti-theft-status/{device}/activate
+// ---------------------------------------------------------------------------
+
+/// The device activates its own mode: `201` when created, `200` when one is
+/// already vigente. The body is never read.
+pub async fn device_activate(
+    State(state): State<DeviceState>,
+    device: Result<Path<String>, PathRejection>,
+    headers: HeaderMap,
+) -> Response {
+    let identity = match identity::authenticate(&state, device, &headers).await {
+        Ok(identity) => identity,
+        Err(rejection) => return rejection.into_response(),
+    };
+    let now = state.clock.now_ms();
+    match change(&state.pool, &identity.device, Action::Activate, DEVICE, now).await {
+        Ok(Outcome::Done(code, activation, notice)) => {
+            if let Some(id) = notice {
+                state.connections.deliver(&identity.device, id).await;
+            }
+            (
+                code,
+                Json(DeviceStatus {
+                    active: true,
+                    ends_at: Some(activation.ends_at),
+                }),
+            )
+                .into_response()
+        }
+        // Activate never answers NoActive, and the identity check found the device.
+        Ok(_) | Err(_) => database_unavailable(),
     }
 }

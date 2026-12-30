@@ -409,11 +409,16 @@ issue_comment() { # issue_comment [marker line] < body
 
 # Every stop is reported on the issue with a machine-readable line that supervisor.mjs reads:
 #   <!-- factory-stop {"reason":"usage-limit","stage":"implement","round":1,"resets_at":"2026-11-20T23:10:00Z"} -->
+# The marker carries the installed factory version (core/VERSION), so the supervisor can try the stop again after an
+# update (docs/specifications/update-retry); it is left out when VERSION cannot be read.
 stop_marker() { # stop_marker <reason> [extra JSON object]
-  local extra=${2:-}
+  local extra=${2:-} version=""
   [ -n "$extra" ] || extra='{}'
+  if [ -n "${FACTORY_BIN:-}" ] && [ -r "$FACTORY_BIN/../VERSION" ]; then version=$(tr -d '[:space:]' <"$FACTORY_BIN/../VERSION"); fi
   jq -rcn --arg reason "$1" --arg stage "$(state_get stage)" --arg round "$(state_get round)" --argjson extra "$extra" \
-    '"<!-- factory-stop " + ({reason: $reason, stage: $stage, round: ($round | tonumber? // 0)} + $extra | tojson) + " -->"'
+    --arg version "$version" \
+    '"<!-- factory-stop " + ({reason: $reason, stage: $stage, round: ($round | tonumber? // 0)}
+      + (if $version == "" then {} else {version: $version} end) + $extra | tojson) + " -->"'
 }
 
 # limit_resets_at <usage-limit message>: the reset time as UTC ISO 8601, or nothing when it cannot be read.
@@ -446,18 +451,34 @@ classify_check() {
   echo unreadable
 }
 
-# retry_attempts <fn> [args...]: calls `fn args...` until it succeeds, up to FACTORY_LOG_ATTEMPTS times, with a growing
-# pause between the attempts: FACTORY_LOG_PAUSE seconds (default 10), doubling after each one (FR-CHECKS-015, -016).
-# Sets RETRY_ATTEMPT (1, 2, ...) before each call. Returns 0 at the first success, 1 after the last failure.
+# retry_setting <value> <pattern> <default>: the value as a base-10 number when it matches the pattern, else the
+# default; more than 9 digits are clamped to 999999999 so the arithmetic cannot overflow (FR-CHECKS-023, -024).
+retry_setting() {
+  local value=$1
+  [[ $value =~ $2 ]] || { echo "$3"; return; }
+  [ "${#value}" -le 9 ] || { echo 999999999; return; }
+  echo $((10#$value))
+}
+
+# retry_attempts <fn> [args...]: calls `fn args...` until it succeeds, up to FACTORY_LOG_ATTEMPTS times (a positive
+# integer, default 4), with a growing pause between the attempts: FACTORY_LOG_PAUSE seconds (an integer, default 10),
+# doubling after each one (FR-CHECKS-015, -016). An invalid setting falls back to its default. The pauses of one call
+# never pass 300 s: the pause that reaches the budget is shortened to what is left, the attempt after it is the last
+# (FR-CHECKS-025, -027). Sets RETRY_ATTEMPT (1, 2, ...) before each call. Returns 0 at the first success, 1 after the
+# last failure.
 retry_attempts() {
-  local attempts=${FACTORY_LOG_ATTEMPTS:-4} pause=${FACTORY_LOG_PAUSE:-10}
+  local budget=300 spent=0 attempts pause nap
+  attempts=$(retry_setting "${FACTORY_LOG_ATTEMPTS:-}" '^[1-9][0-9]*$' 4)
+  pause=$(retry_setting "${FACTORY_LOG_PAUSE:-}" '^[0-9]+$' 10)
   RETRY_ATTEMPT=0
   while [ "$RETRY_ATTEMPT" -lt "$attempts" ]; do
     RETRY_ATTEMPT=$((RETRY_ATTEMPT + 1))
     "$@" && return 0
-    [ "$RETRY_ATTEMPT" -lt "$attempts" ] || break
-    sleep "$pause"
-    pause=$((pause * 2))
+    [ "$RETRY_ATTEMPT" -lt "$attempts" ] && [ "$spent" -lt "$budget" ] || break
+    nap=$((pause < budget - spent ? pause : budget - spent))
+    sleep "$nap"
+    spent=$((spent + nap))
+    pause=$((pause * 2 < budget ? pause * 2 : budget))
   done
   return 1
 }

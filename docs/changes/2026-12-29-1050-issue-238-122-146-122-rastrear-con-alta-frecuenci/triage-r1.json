@@ -1,0 +1,5 @@
+[
+  {"id": "R1-01", "blocking": false, "reason": "The derivation is correct today (only activate-on-vigente returns 200 without change, and the comment documents it); coupling to the status code is a readability concern, not a bug.", "followup": "note", "todo": "`server/src/anti_theft.rs:342`: return a `changed` bool from the match arms instead of inferring it from `code == StatusCode::CREATED`."},
+  {"id": "R1-02", "blocking": false, "reason": "Small duplication of a two-line delivery block; behaviour is identical in both places.", "followup": "note", "todo": "`server/src/anti_theft.rs:269` and `:517`: extract a `push_notice(&state, device, notice)` helper for the duplicated `if let Some(id) = notice { state.connections.deliver(..) }` block."},
+  {"id": "R1-03", "blocking": false, "reason": "Naming and tuple-shape nit; no behavioural effect.", "followup": "note", "todo": "`server/src/anti_theft.rs:343-350`: rename local `notice` to `notice_id` (or rename the function) and consider a small struct for `Outcome::Done` instead of a three-value tuple."}
+]

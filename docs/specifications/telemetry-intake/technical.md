@@ -21,7 +21,7 @@ This file is the #12 technical specification on `main` with the #13 updates appl
 | Server persistence (SQLite) | Writes `fixes` rows and `devices.last_contact`. **(#13)** Also `samples` rows and client ids; new migration in telemetry-batch. |
 | Server static files (`server/static/`) | Not affected: no map or panel UI in this change. |
 | Locator app (`apps/locator/`) | Not affected: the client is a later change. |
-| Agent (`agent/`) | Not affected. |
+| Agent | Not affected. |
 
 No new dependency: `serde`/`serde_json` for the body, `std::time::SystemTime` for the clock.
 
