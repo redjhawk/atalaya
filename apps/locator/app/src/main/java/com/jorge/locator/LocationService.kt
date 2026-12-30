@@ -80,6 +80,7 @@ class LocationService : Service() {
             if (withPlayServices) PlayServicesActivityRecognition(this) else UnavailableActivityRecognition,
             withPlayServices,
             battery,
+            antiTheft = app.antiTheftTracking,
             onReport = {
                 app.noteFix(it.fix)
                 sender.enqueue(it)
@@ -98,6 +99,7 @@ class LocationService : Service() {
             kiosk = app.kiosk
             calls = app.callPolicies
             antiTheft = app.alerts
+            antiTheftStatus = app.antiTheftTracking
             start()
         }
         scope.launch(Dispatchers.IO) { app.alerts.onServiceStarted() }
@@ -127,7 +129,9 @@ class LocationService : Service() {
             kiosk = null
             calls = null
             antiTheft = null
+            antiTheftStatus = null
         }
+        (application as LocatorApplication).antiTheftTracking.stop()
         contactObserver?.unregister()
         contactObserver = null
         battery.stop()
