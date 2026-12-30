@@ -17,6 +17,9 @@
 //
 // Every other stop (functional questions, sensitive files, review rounds...) waits for the owner.
 //
+// After an update, a give-up or a merge-conflict stop recorded under an older factory version gets one more try with
+// the installed version (docs/specifications/update-retry), taking free places before new issues.
+//
 // It also feeds the factory: while fewer than FACTORY_MAX_ACTIVE issues (1 by default) are in development,
 // it launches the next open issue of a trusted author by dispatching the factory workflow with its number; no label
 // starts the factory. An issue is in development
@@ -140,12 +143,14 @@ export function decide(s) {
   const lastRun = runs.at(-1);
   const lastRunAt = lastRun?.at ?? -Infinity;
   const owner = latest('owner');
-  const sups = events.filter((e) => e.kind === 'supervisor');
+  const sups = supervisorEvents(events);
   const lastSup = sups.at(-1);
-  const started = sups.filter((e) => ['launch', 'relaunch'].includes(e.marker.action)).at(-1);
+  const lastUp = sups.filter((e) => e.marker.action === 'update-retry').at(-1);
+  const started = sups.filter((e) => ['launch', 'relaunch', 'update-retry'].includes(e.marker.action)).at(-1);
 
   if (started && started === lastSup && started.at > lastRunAt && now - started.at < grace) {
-    return none(`${started.marker.action}ed, waiting for the run to start`, true);
+    const what = started.marker.action === 'update-retry' ? 'update retried' : `${started.marker.action}ed`;
+    return none(`${what}, waiting for the run to start`, true);
   }
 
   // An owner comment restarts the factory through the factory workflow. One that started no run (its run was cancelled
@@ -156,7 +161,9 @@ export function decide(s) {
     return relaunch('owner-comment', '', false, 'the owner comment started no run');
   }
 
-  if (lastSup?.marker.action === 'give-up' && !(owner && owner.at > lastSup.at)) return none('gave up, waiting for the owner', false);
+  if (lastSup?.marker.action === 'give-up' && !(owner && owner.at > lastSup.at)) {
+    return updateTry(lastSup.marker.version, lastSup.marker.progress, lastSup.at, 'gave up, waiting for the owner');
+  }
   // repair.sh ends with a relaunch or a give-up comment; until then the repair runs.
   if (lastSup?.marker.action === 'repair' && lastSup.at > lastRunAt && now - lastSup.at < cfg.repairMinutes * MINUTE) {
     return none('a repair is running', true);
@@ -196,7 +203,9 @@ export function decide(s) {
   if (owner && owner.at > since) return none('the owner answered after the stop', true);
 
   const progress = `${m.stage ?? ''}/${m.round ?? ''}`;
-  const sinceOwner = (e) => e.marker.progress === progress && !(owner && owner.at > e.at);
+  if (reason === 'merge-conflict') return updateTry(m.version, progress, since, 'needs the owner (merge-conflict)');
+  // An owner comment or an update retry is a fresh start: the relaunches and repairs before it do not count.
+  const sinceOwner = (e) => e.marker.progress === progress && !(owner && owner.at > e.at) && !(lastUp && lastUp.at > e.at);
   const tries = sups.filter((e) => e.marker.action === 'relaunch' && e.marker.counted && sinceOwner(e)).length;
   const repairs = sups.filter((e) => e.marker.action === 'repair' && sinceOwner(e)).length;
 
@@ -236,6 +245,109 @@ export function decide(s) {
   }
   function relaunch(why0, prog, isCounted, why) {
     return { action: 'relaunch', reason: why0, progress: prog, counted: isCounted, why, busy: true };
+  }
+  // A give-up or a merge-conflict stop gets one more try once a newer factory version is installed; else it waits
+  // for the owner with the line it has today (waitWhy).
+  function updateTry(version, prog, stopAt, waitWhy) {
+    const installed = parseVersion(s.installed ?? '');
+    if (!installed) return none(waitWhy, false);
+    const at = parseVersion(version ?? '');
+    if (!at) return none(UNKNOWN_VERSION, false, { versionUnknown: true });
+    const to = installed.join('.');
+    const tried = sups.some((e) => e.marker.action === 'update-retry' && e.marker.to === to && e.at > stopAt);
+    if (compareVersions(installed, at) <= 0 || tried) return none(waitWhy, false);
+    const from = at.join('.');
+    return { action: 'update-retry', reason: 'update', from, to, progress: prog ?? '', busy: false, why: `the factory went from ${from} to ${to}` };
+  }
+}
+
+// ---- one more try after an update (#251, docs/specifications/update-retry) ----
+
+const UNKNOWN_VERSION = 'the factory version at its stop is unknown, waiting for the owner';
+
+/**
+ * The supervisor events that count: an update retry whose start was refused (an update-retry-failed for the same
+ * version after it) never started, so both are left out.
+ */
+function supervisorEvents(events) {
+  const sups = events.filter((e) => e.kind === 'supervisor');
+  const failed = sups.filter((e) => e.marker.action === 'update-retry-failed');
+  return sups.filter((e) => e.marker.action !== 'update-retry-failed' &&
+    !(e.marker.action === 'update-retry' && failed.some((f) => f.at >= e.at && f.marker.to === e.marker.to)));
+}
+
+/** `X.Y.Z` (trimmed) as [major, minor, patch]; null for any other text. */
+export function parseVersion(text) {
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(text ?? '').trim());
+  return m ? m.slice(1, 4).map(Number) : null;
+}
+
+/** Negative, 0 or positive as version a is older than, equal to or newer than b, number by number. */
+export function compareVersions(a, b) {
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
+
+/** The installed factory version (VERSION next to the scripts, or FACTORY_VERSION_FILE); null when unreadable. */
+export function installedVersion() {
+  const file = process.env.FACTORY_VERSION_FILE || join(dirname(fileURLToPath(import.meta.url)), '..', 'VERSION');
+  try {
+    const v = parseVersion(readFileSync(file, 'utf8'));
+    return v ? v.join('.') : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The update retries that take the free places now (resume) and those that wait for a later pass (waiting).
+ * eligible: decisions with action 'update-retry'; order: the priority of the issue's request (must, should, could;
+ * none last), then the lowest number. The request in focus is not consulted.
+ */
+export function planUpdateRetries({ eligible, free, requestOf, requestLabels }) {
+  const rank = (d) => {
+    const r = requestOf(d.issue);
+    return (r == null ? null : priorityOf(requestLabels(r)).rank) ?? 3;
+  };
+  const ordered = [...eligible].sort((a, b) => rank(a) - rank(b) || a.issue - b.issue);
+  const n = Math.max(0, free);
+  return { resume: ordered.slice(0, n), waiting: ordered.slice(n) };
+}
+
+/** The summary lines of the update retries: resumed (or refused), waiting for a place, unknown or unreadable versions. */
+function updateRetryLines(decisions, retries, installed) {
+  const byIssue = new Map(decisions.map((d) => [d.issue, d]));
+  const resumed = retries.resume.map((r) => byIssue.get(r.issue)).filter((d) => d?.action === 'update-retry')
+    .map((d) => (d.failed ? `#${d.issue} update retry failed to start: ${d.failed}` : `#${d.issue} tried again after the update from ${d.from} to ${d.to}`));
+  const waiting = retries.waiting.map((r) => `#${r.issue} ${byIssue.get(r.issue).why}`);
+  const unknown = decisions.filter((d) => d.versionUnknown).map((d) => `#${d.issue} ${UNKNOWN_VERSION}`);
+  return [...resumed, ...waiting, ...unknown, ...(installed ? [] : ['update retries: the installed version is unreadable'])];
+}
+
+export function updateRetryText(d) {
+  const [stage, round] = (d.progress ?? '').split('/');
+  const at = stage ? `: the supervisor resumes the factory at stage \`${stage}\`${round ? `, round ${round}` : ''}` : ': the supervisor resumes the factory';
+  return `The agent factory went from ${d.from} to ${d.to} and tries once more${at}.`;
+}
+
+/**
+ * Comments on the issue, then dispatches the factory workflow, which resumes the issue where its state stopped.
+ * Returns null, or the first line of gh's error when the dispatch fails; a second comment then cancels the retry, so
+ * the issue stays eligible for the next pass.
+ */
+function updateRetryIssue(repo, d) {
+  const meta = { action: 'update-retry', from: d.from, to: d.to, progress: d.progress };
+  gh(['issue', 'comment', String(d.issue), '-R', repo, '--body-file', '-'],
+    `${FACTORY_MARKER}\n<!-- factory-supervisor ${JSON.stringify(meta)} -->\n${updateRetryText(d)}${runLink()}\n`);
+  try {
+    execFileSync('gh', ['workflow', 'run', WORKFLOW, '-R', repo, '--ref', BASE, '-f', `issue=${d.issue}`],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    return null;
+  } catch (e) {
+    const error = (String(e.stderr ?? '').trim() || e.message).split('\n')[0];
+    gh(['issue', 'comment', String(d.issue), '-R', repo, '--body-file', '-'],
+      `${FACTORY_MARKER}\n<!-- factory-supervisor ${JSON.stringify({ action: 'update-retry-failed', to: d.to })} -->\n` +
+      `The factory run of the update retry did not start (${error}): the supervisor tries again on a later pass.${runLink()}\n`);
+    return error;
   }
 }
 
@@ -852,8 +964,9 @@ function relaunchIssue(repo, issue, d) {
     `<!-- factory-supervisor ${JSON.stringify(meta)} -->\n${relaunchText(d)}${runLink()}\n`);
 }
 
-function giveUp(repo, issue, d) {
-  const meta = { action: 'give-up', reason: d.reason, progress: d.progress };
+function giveUp(repo, issue, d, version) {
+  // The installed version at the give-up: a later update to a newer one tries the issue once more.
+  const meta = { action: 'give-up', reason: d.reason, progress: d.progress, ...(version ? { version } : {}) };
   gh(['issue', 'comment', String(issue), '-R', repo, '--body-file', '-'],
     `${FACTORY_MARKER}\n<!-- factory-supervisor ${JSON.stringify(meta)} -->\n` +
     `The supervisor stops retrying: ${d.why}. Look at the last stop above and answer in a comment to resume the factory.${runLink()}\n`);
@@ -1140,6 +1253,7 @@ function main() {
   const open = openIssues(repo);
   const issues = inFactoryIssues(open);
   const timeLimit = jobTimeLimit(repo);
+  const installed = installedVersion();
 
   // An issue whose state cannot be read goes on without the owner: it keeps its place and its request's focus.
   let decisions = issues.map(({ number, labels }) => {
@@ -1151,24 +1265,81 @@ function main() {
       if (waitingOn) blockers[waitingOn] = ghJson(['issue', 'view', String(waitingOn), '-R', repo, '--json', 'state']).state;
       const runs = relevantRuns(repo, byIssue.get(number) ?? [], timeLimit);
       const pulls = oneWayPulls(repo, all, trusted);
-      return { issue: number, labels, ...decide({ now, labels, comments: all, runs, runsSince: since, trusted, blockers, pulls }) };
+      return { issue: number, labels, ...decide({ now, labels, comments: all, runs, runsSince: since, trusted, blockers, pulls, installed }) };
     } catch (e) {
       return { issue: number, labels, action: 'none', busy: true, why: `state unreadable: ${firstLine(e)}` };
     }
   });
   decisions = applyGlobalLimit(decisions, now);
-  const waits = waitsForPerson(decisions);
 
   // A launched issue has no stage label until its run starts: its run keeps it from being launched again, and it
   // holds a place in development like the issues in the factory.
   const listed = launchCandidates(open, trusted);
   const fresh = recentlyLaunched(listed.candidates, byIssue, now);
-  const busy = decisions.filter((d) => d.busy).length + fresh.skipped.length;
+  let busy = decisions.filter((d) => d.busy).length + fresh.skipped.length;
 
   // New issues only when there is a free place and no issue waits for the usage limit.
   const max = maxActive();
   const limited = decisions.some((d) => d.limitUntil > Date.parse(now));
-  const free = limited ? 0 : Math.max(0, max - busy);
+  let free = limited ? 0 : Math.max(0, max - busy);
+  let requests;
+  const lookupRequests = () => (requests ??= requestLookup(repo, open));
+
+  // Update retries take the free places before new issues; those without a place wait for a later pass.
+  const eligible = decisions.filter((d) => d.action === 'update-retry');
+  let retries = { resume: [], waiting: [] };
+  if (eligible.length > 0) {
+    const requestOf = lookupRequests();
+    retries = planUpdateRetries({ eligible, free, requestOf, requestLabels: requestOf.labels });
+    free -= retries.resume.length;
+    busy += retries.resume.length;
+    const resumed = new Set(retries.resume.map((d) => d.issue));
+    decisions = decisions.map((d) => {
+      if (d.action !== 'update-retry') return d;
+      if (resumed.has(d.issue)) return { ...d, busy: true };
+      return { ...d, action: 'none', busy: false, why: `waiting for a place to try again after the update from ${d.from} to ${d.to}` };
+    });
+  }
+  // An update retry that does not start gives its place back: it leaves the count, and the place goes to the new
+  // issues only when no other update retry waits for one (it takes it on a later pass).
+  const releasePlace = () => {
+    busy -= 1;
+    if (retries.waiting.length === 0) free += 1;
+  };
+
+  // The probe runs once, before the first relaunch, repair, update retry or launch of the pass; when it fails,
+  // nothing is started.
+  let probeLine = 'probe: not needed';
+  let probeOk = true;
+  let probed = dryRun;
+  const runProbe = () => {
+    probed = true;
+    const result = probe(process.cwd(), process.env.FACTORY_MODEL || 'claude-opus-5-5');
+    probeLine = `probe: ${result.ok ? 'ok' : result.limit ? 'usage limit' : 'runner broken'}`;
+    probeOk = result.ok;
+    if (result.ok) closeInfraIssue(repo);
+    else if (!result.limit) reportBrokenRunner(repo, result);
+    if (!result.ok) {
+      decisions = decisions.map((d) => {
+        if (d.action === 'update-retry') {
+          releasePlace();
+          return { ...d, action: 'none', busy: false, why: `${probeLine}; ${d.why}` };
+        }
+        return ['relaunch', 'repair'].includes(d.action) ? { ...d, action: 'none', why: `${probeLine}; ${d.why}` } : d;
+      });
+    }
+  };
+  if (!probed && decisions.some((d) => ['relaunch', 'repair', 'update-retry'].includes(d.action))) runProbe();
+
+  // The update retries start before the new issues are planned: a refused start gives its place back to this pass.
+  decisions = decisions.map((d) => {
+    if (dryRun || d.action !== 'update-retry') return d;
+    const failed = updateRetryIssue(repo, d);
+    if (!failed) return d;
+    releasePlace();
+    return { ...d, busy: false, failed };
+  });
+  const waits = waitsForPerson(decisions);
   const byNumber = (a, b) => a.number - b.number;
   let candidates = [];
   let left = [...listed.skipped, ...fresh.skipped].sort(byNumber);
@@ -1180,7 +1351,7 @@ function main() {
   const requestOrder = new Map();
   if (free > 0) {
     aiLines = aiRequestLines(open);
-    const requestOf = requestLookup(repo, open);
+    const requestOf = lookupRequests();
     const inFactory = issues.map((i) => i.number);
     const plan = planQueue({ candidates: fresh.candidates, requestOf, requestLabels: requestOf.labels, inFactory,
       blockers: blockersOf(repo, open), byRequest: (process.env.FACTORY_QUEUE_BY_REQUEST ?? '').trim() !== 'off', waits });
@@ -1197,18 +1368,10 @@ function main() {
   let queueLine = `queue: ${busy} of ${max} in development` +
     (limited ? ', waiting for the usage limit' : '');
 
-  const relaunches = decisions.filter((d) => ['relaunch', 'repair'].includes(d.action));
-  let probeLine = 'probe: not needed';
-  if (!dryRun && (relaunches.length > 0 || candidates.length > 0 || openInfraIssue(repo))) {
-    const result = probe(process.cwd(), process.env.FACTORY_MODEL || 'claude-opus-5-5');
-    probeLine = `probe: ${result.ok ? 'ok' : result.limit ? 'usage limit' : 'runner broken'}`;
-    if (result.ok) closeInfraIssue(repo);
-    else if (!result.limit) reportBrokenRunner(repo, result);
-    if (!result.ok) {
-      decisions = decisions.map((d) => (['relaunch', 'repair'].includes(d.action) ? { ...d, action: 'none', why: `${probeLine}; ${d.why}` } : d));
-      if (candidates.length) queueLine += `, nothing launched (${probeLine})`;
-      candidates = [];
-    }
+  if (!probed && (candidates.length > 0 || openInfraIssue(repo))) runProbe();
+  if (!probeOk) {
+    if (candidates.length) queueLine += `, nothing launched (${probeLine})`;
+    candidates = [];
   }
 
   let launches = [];
@@ -1226,7 +1389,7 @@ function main() {
     if (dryRun) continue;
     if (d.action === 'relaunch') relaunchIssue(repo, d.issue, d);
     if (d.action === 'repair') repairIssue(repo, d.issue, d);
-    if (d.action === 'give-up') giveUp(repo, d.issue, d);
+    if (d.action === 'give-up') giveUp(repo, d.issue, d, installed);
   }
   // A refused dispatch is reported and the pass goes on: the issue stays a candidate for the next pass.
   for (const l of launches) if (!dryRun) l.failed = launchIssue(repo, l);
@@ -1237,7 +1400,7 @@ function main() {
 
   const lines = [`supervisor ${now}${dryRun ? ' (dry run)' : ''}, ${probeLine}`,
     ...decisions.map((d) => `#${d.issue}\t${d.action}\t${d.busy ? 'busy' : 'free'}\t${d.reason ?? ''}\t${d.why}`),
-    queueLine, ...aiLines, ...focusLines,
+    ...updateRetryLines(decisions, retries, installed), queueLine, ...aiLines, ...focusLines,
     ...launches.map((l) => (l.failed ? `#${l.issue}\tlaunch failed\tlaunch of #${l.issue} failed: ${l.failed}` : `#${l.issue}\tlaunch\t${l.why}`)),
     ...left.map((l) => `#${l.number}\tnot launched\t${l.why}`), ...notes.map((l) => `#${l.number}\tnote\t${l.why}`), ...requestLines];
   console.log(lines.join('\n'));

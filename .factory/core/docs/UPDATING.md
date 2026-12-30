@@ -27,7 +27,7 @@ The `factory-update` workflow (installed with the other workflows) runs every da
 1. checks out the base branch with its whole history (the installed versions in it are the bases of the three-way merges);
 2. runs `factory update`, which downloads the release, checks it against the release's `SHA256SUMS`, and runs **that release's** installer;
 3. opens, or refreshes, an issue **"Agent factory vX.Y.Z is available"** (label `factory-update`) that tells you an update is coming and says whether a decision is yours: files to merge by hand, upgrade notes to act on, failing checks. Answer or act there; the update's pull request closes it when it merges. The supervisor never launches these issues into the factory;
-4. commits the result on `factory/update-vX.Y.Z` and opens, or refreshes, a pull request with the `factory-update` label. Its description holds the versions, the upgrade notes of every version in between, what the installer did, and the files left to merge by hand.
+4. commits the result on `factory/update-vX.Y.Z` and opens, or refreshes, a pull request with the `factory-update` label. Its description holds the versions, the upgrade notes and optional notes of every version in between, what the installer did, and the files left to merge by hand.
 
 When it opens or refreshes a newer release's pull request, the workflow closes the older update pull requests that hold only its own update commit, with their notices, each after a comment "Superseded by the update to vX.Y.Z: #<pull request>, #<notice>". It keeps open an older update pull request that holds your commits (your work on files to merge by hand or on upgrade notes), with its notice, and the new notice names it: "#<n> holds your changes: carry them over to this branch or close it". It never deletes a branch.
 
@@ -40,6 +40,8 @@ It needs `FACTORY_TOKEN` with **Workflows: read and write** when the update chan
 | `pr` (default) | the pull request waits for you: review it and merge it |
 | `auto` | the workflow merges it once its checks pass. It leaves it open for you, with a comment saying why, when files are left to merge by hand (`*.factory-new`), when a version in between has upgrade notes, or when the checks fail |
 | `off` | the workflow does nothing |
+
+With `auto`, only upgrade notes hold an update, not optional notes: upgrade notes are what you must do, optional notes what you may do or should know. Optional notes appear in the update pull request and its notice under their own heading, *Optional notes*, below the *Upgrade notes* of the same version.
 
 `auto` lets a release change `.factory/` and the factory's workflows, which decide what the agents may do, without a human reading the change first. Turn it on only for a factory repository you trust, ideally one whose releases are pinned to a source you control.
 
@@ -254,6 +256,8 @@ To resolve a `.factory-new`: open it beside the file, take what you want into th
 ## Changes in flight
 
 The workflows copy `.factory/` from the base branch at the start of each run, so a run that is going on when the update merges finishes with the old version, and its next run uses the new one. Within a major version the new version resumes any change the old one left: same stage names, the same `state.json` (new fields are optional), the same files in the change folder. A stage name the version does not know stops the run at once, saying how to fix `state.json`.
+
+The first supervisor passes after an update may resume issues the factory had stopped on: each issue it gave up on, or that stopped with a merge conflict, under an older version gets one more try with the new version, with a comment naming both versions. They take the free places before new issues. Stops that wait for your decision are not resumed.
 
 ## Versions and what they promise
 

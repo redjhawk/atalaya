@@ -409,11 +409,16 @@ issue_comment() { # issue_comment [marker line] < body
 
 # Every stop is reported on the issue with a machine-readable line that supervisor.mjs reads:
 #   <!-- factory-stop {"reason":"usage-limit","stage":"implement","round":1,"resets_at":"2026-11-20T23:10:00Z"} -->
+# The marker carries the installed factory version (core/VERSION), so the supervisor can try the stop again after an
+# update (docs/specifications/update-retry); it is left out when VERSION cannot be read.
 stop_marker() { # stop_marker <reason> [extra JSON object]
-  local extra=${2:-}
+  local extra=${2:-} version=""
   [ -n "$extra" ] || extra='{}'
+  if [ -n "${FACTORY_BIN:-}" ] && [ -r "$FACTORY_BIN/../VERSION" ]; then version=$(tr -d '[:space:]' <"$FACTORY_BIN/../VERSION"); fi
   jq -rcn --arg reason "$1" --arg stage "$(state_get stage)" --arg round "$(state_get round)" --argjson extra "$extra" \
-    '"<!-- factory-stop " + ({reason: $reason, stage: $stage, round: ($round | tonumber? // 0)} + $extra | tojson) + " -->"'
+    --arg version "$version" \
+    '"<!-- factory-stop " + ({reason: $reason, stage: $stage, round: ($round | tonumber? // 0)}
+      + (if $version == "" then {} else {version: $version} end) + $extra | tojson) + " -->"'
 }
 
 # limit_resets_at <usage-limit message>: the reset time as UTC ISO 8601, or nothing when it cannot be read.
