@@ -32,7 +32,7 @@ permission or API.
 | Locator foreground core (`foreground`) | `LocationServiceCore` computes the state, produces a sample at start and on change, checks the permission every 30 s, and hands the state to the one-shot. |
 | Locator queue (`queue`) | `QueuedSample` gains the optional `tracking` (wire and stored form). Send and retry rules unchanged. |
 | Locator Android adapters, manifest, UI | Not affected: `LocationService` keeps its wiring (`onReport` already enqueues); the status screen shows no state (functional Exclusiones). |
-| Agent (`agent/`) | Not affected. |
+| Agent | Not affected. |
 | CI | Not affected: the workflows already run the server tests (browser included) and the locator Gradle tasks. |
 
 ## Technical requirements

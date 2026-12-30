@@ -19,7 +19,7 @@ contains the first schema migration, so the merge is left to a human.
 | Server HTTP, panel | Not affected: still only `GET /healthz`. |
 | Server static files (`server/static/`) | Not affected: there is no panel UI in this change. |
 | Locator app (`apps/locator/`) | Not affected: certificate enrolment in the locator is blocked on the Keystore check (ADR 0003). |
-| Agent (`agent/`) | Not affected: the agent never holds the device key (ADR 0003). |
+| Agent | Not affected: the agent never holds the device key (ADR 0003). |
 
 No new dependency: argument parsing uses `std::env::args_os`, time uses `std::time::SystemTime`.
 
