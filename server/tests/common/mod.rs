@@ -10,6 +10,7 @@
 pub mod alerts;
 pub mod anti_theft;
 pub mod bursts;
+pub mod device_info;
 pub mod lock;
 pub mod notice;
 pub mod ws;
