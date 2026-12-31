@@ -1,5 +1,6 @@
 package com.jorge.locator.commands
 
+import com.jorge.locator.alarm.AlarmCommandHandler
 import com.jorge.locator.queue.Connectivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -99,6 +100,10 @@ class CommandChannel(
 
     @Volatile
     var antiTheft: AntiTheftCommandHandler? = null
+
+    /** Runs `SOUND_ALARM` and `STOP_ALARM`; without it both are acked `error`. */
+    @Volatile
+    var alarm: AlarmCommandHandler? = null
 
     private var running = false
     private var socket: WebSocket? = null

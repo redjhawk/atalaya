@@ -1,0 +1,4 @@
+79d3c950726b66cd6d990a814ceaa4df1c37d05f7590b5ad57fc80a0c93a6adb  apps/locator/app/src/test/java/com/jorge/locator/alarm/AlarmCommandTest.kt
+205e907899c3321ee8f58934742016327383a2fafeccb6a5ee680a6f6d3ae0d5  apps/locator/app/src/test/java/com/jorge/locator/alarm/AlarmHarness.kt
+5ec6cb17d2de852594604439509add177cc3671ea8d39571c7aa2298a1380b9b  apps/locator/app/src/test/java/com/jorge/locator/alarm/AlarmPrivacyTest.kt
+462ef2ea764bed11651322f3db0b703b2cb32bb009bed2a654e46dfe963d24db  apps/locator/app/src/test/java/com/jorge/locator/alarm/AlarmReportTest.kt
