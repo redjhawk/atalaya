@@ -45,6 +45,9 @@ activación vigente y hasta cuándo.
   > **Cambio (2026-12-31, #199):** la desactivación y la expiración anulan la orden de hacer sonar la alarma no
   > entregada o crean un `STOP_ALARM` si la alarma suena (FR-ALARM-019 a FR-ALARM-021); el objeto activación sigue con
   > sus seis campos.
+  > **Cambio (2026-12-31, #204):** una activación que crea una activación nueva (`201`) crea además una petición de
+  > información y su `REQUEST_DEVICE_INFO`, salvo que ya haya una petición pendiente (FR-DEVINFO-004); el objeto
+  > activación sigue con sus seis campos.
 - Renovar desde el móvil: el device solo activa (#150).
 - Desactivar desde el móvil: llega con #140, con la credencial de Android. Hasta entonces solo el panel desactiva, y
   el device API no tiene ninguna ruta de desactivar.
