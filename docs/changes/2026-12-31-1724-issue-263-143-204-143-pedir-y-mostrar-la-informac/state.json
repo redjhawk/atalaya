@@ -11,5 +11,6 @@
   "contract": "docs/specifications/device-info/contract.md",
   "parent_change": "docs/changes/2026-12-31-0844-issue-204-143-pedir-y-mostrar-la-informacion-del",
   "test_problem_returns": 1,
-  "reviewed_head": "ad68aa9945b08fc266444d05f7aa6315e3f5d21d"
+  "reviewed_head": "ad68aa9945b08fc266444d05f7aa6315e3f5d21d",
+  "update_suite_pending": 1
 }
