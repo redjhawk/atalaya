@@ -11,5 +11,5 @@
   "contract": "docs/specifications/burst-panel/contract.md",
   "parent_change": "docs/changes/2026-12-31-0900-issue-156-141-mostrar-las-capturas-registradas-en",
   "reviewed_head": "db3bab2ca4c1cf81c5fe936dba4471d6d180c138",
-  "update_suite_pending": 1
+  "update_suite_pending": 0
 }
