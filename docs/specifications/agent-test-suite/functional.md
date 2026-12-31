@@ -69,6 +69,10 @@ checks de alcance detectan de verdad un comando de red o de captura en el módul
 - **FR-AGENTTEST-009**: La sección de tests de `agent/README.md` dice que la suite corre con `sh` y con `busybox sh`,
   y que los falsos funcionan también con una busybox de applets autónomos.
 - **FR-AGENTTEST-010**: `shellcheck -x -s sh agent/tests/run.sh` pasa sin avisos.
+- **FR-AGENTTEST-011** (issue #217): La especificación técnica de esta suite
+  (`docs/specifications/agent-test-suite/technical.md`) nombra el fichero de ayudas de los tests por su ruta actual,
+  `agent/tests/support.sh`, y no menciona `agent/tests/support.inc`, que no existe. Solo cambia esa ruta: ni el
+  código ni los tests del agente cambian.
 
 ## Criterios de aceptación
 
