@@ -1,0 +1,13 @@
+{
+  "issue": 204,
+  "stage": "split",
+  "round": 0,
+  "series_start": 0,
+  "pr": 262,
+  "components": [
+    "server",
+    "locator",
+    "agent"
+  ],
+  "contract": "docs/specifications/device-info/contract.md"
+}

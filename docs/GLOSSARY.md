@@ -284,6 +284,20 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   alarma queda caducada sin entregar. No es la expiración del modo ni la retención. Evitar *timeout*, *TTL*.
 - **`SOUND_ALARM`** / **`STOP_ALARM`**: comandos de hacer sonar y parar la alarma, con su `alarm_id`. Evitar *ring*,
   *siren*.
+- **información del device** (*device info*): batería, red, operador, SIM (insertada, ICCID, número) e IMEI que el
+  device da al responder una petición de información; cada dato que no da es «no disponible». No es el estado del
+  device (último contacto y muestra) ni una muestra. Evitar *ficha*, *lectura* (eso es de la fuente de ubicación),
+  *telemetría* a secas.
+- **petición de información** (*device info request*): orden del server al device de que le dé su información, creada
+  al activarse el modo antirrobo (`server`) o con «Pedir información» (`panel`); `pending` hasta que el device responde
+  (`answered`) o confirma su comando con ack `error` (`error`); nunca caduca y no se duplica mientras hay una
+  pendiente. No es el estado del comando. Evitar *solicitud*, *consulta*.
+- **respuesta de información** (*device info reply*): lo que el device envía al responder una petición de información,
+  guardado con la hora en que el server lo recibe y la activación vigente en ese momento, o ninguna (historial general
+  del device). Evitar *lectura*, *informe* (eso es de la alarma).
+- **`REQUEST_DEVICE_INFO`**: comando de la petición de información, con su `request_id`. Evitar *GET_INFO*.
+- **historial general** (del device): las respuestas de información recibidas sin activación vigente del modo
+  antirrobo (`activation_id` `null`). No es el historial del modo.
 - **historial del modo**: registro en el panel de cada activación (quién, cuándo, cuánto duró y qué
   se capturó), del que se seleccionan capturas para descargarlas en un fichero (p. ej. para una denuncia).
 
