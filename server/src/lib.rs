@@ -1,6 +1,7 @@
 //! Atalaya server: the device API and the panel, on two separate listeners.
 
 pub mod anti_theft;
+pub mod anti_theft_alerts;
 pub mod bursts;
 pub mod call_policy;
 pub mod call_policy_panel;
@@ -123,6 +124,14 @@ fn device_routes(state: DeviceState) -> Router {
             "/anti-theft-status/{device}/activate",
             post(anti_theft::device_activate),
         )
+        .route(
+            "/anti-theft-alerts/{device}",
+            get(anti_theft_alerts::device_query),
+        )
+        .route(
+            "/anti-theft-alerts/{device}/results",
+            post(anti_theft_alerts::device_results),
+        )
         .route("/bursts/{device}", post(bursts::register))
         .route("/bursts/{device}/{burst}/{file}", put(bursts::upload))
         .with_state(state)
@@ -165,6 +174,18 @@ fn panel_routes(state: PanelState) -> Router {
         .route(
             "/anti-theft/{device}/deactivate",
             post(anti_theft::deactivate),
+        )
+        .route(
+            "/anti-theft/{device}/alert-numbers",
+            get(anti_theft_alerts::get_numbers).put(anti_theft_alerts::put_numbers),
+        )
+        .route(
+            "/anti-theft/{device}/alerts",
+            get(anti_theft_alerts::alerts),
+        )
+        .route(
+            "/anti-theft-mode/{device}",
+            get(panel_assets::anti_theft_mode_page),
         )
         .route("/static/{*path}", get(panel_assets::asset))
         .with_state(state)
@@ -341,10 +362,11 @@ impl Server {
             stopped.clone(),
         ));
         // Activations that ended while stopped, also before accepting.
-        anti_theft::tick(&self.pool, &self.clock).await;
+        anti_theft::tick(&self.pool, &self.clock, &connections).await;
         let expiring = tokio::spawn(anti_theft::tick_periodically(
             self.pool.clone(),
             self.clock.clone(),
+            connections.clone(),
             started,
             stopped.clone(),
         ));
