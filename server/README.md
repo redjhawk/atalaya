@@ -759,6 +759,61 @@ whole by «Guardar números»), a notice while the saved list is empty, and the 
 event and number. State and alerts are read again every 10 s while the tab is visible; the form is never reloaded.
 The page, `anti_theft.js` and `anti_theft.css` are compiled into the binary.
 
+## Información del device
+
+While the anti-theft mode is active the server asks the device for its battery, network, operator, SIM and IMEI. A
+request is created by every new activation (panel or device, `requested_by` `server`) and by «Pedir información» on the
+anti-theft mode page (`requested_by` `panel`). A device has at most one `pending` request: asking again while one is
+`pending` returns it and creates nothing. A request never expires, and ending the mode leaves it as it is; it ends
+`answered` (first reply) or `error` (the device acks its command `error`). Nothing here sends an SMS or makes a call.
+
+Each new request leaves one `REQUEST_DEVICE_INFO` command, delivered like any command (query, connection, ack), with
+the request's `request_id`:
+
+```json
+{"id": 12, "type": "REQUEST_DEVICE_INFO", "request_id": 9, "status": "sent", "created_at": 1700000000000}
+```
+
+An `ok` ack leaves the request `pending`; an `error` ack sets it `error`. A reply voids the command if it is still
+undelivered (its later ack is `404`).
+
+Device API (port 8080): `POST /device-info/{device}/replies` with the fingerprint header of `dev-a` (`fp-a`) and a JSON
+body of at most 64 KiB:
+
+```json
+{"request_id": 9, "battery": {"level": 57, "charging": true}, "network": {"type": "mobile", "generation": "4G"},
+ "operator": "Operador de ejemplo", "sim": {"inserted": true, "iccid": "8900000000000000000", "number": "+15555550101"},
+ "imei": "000000000000000"}
+```
+
+`request_id` is required (integer >= 1); every other datum may be absent or `null`. `battery.level` 0 to 100,
+`network.type` `wifi` or `mobile`, `network.generation` `2G` to `5G` only with `mobile`, `operator` 1 to 64 characters,
+`sim.iccid`, `sim.number` and `imei` 1 to 32 characters, no `iccid` or `number` when `inserted` is `false`. Unknown
+fields are ignored. The answer is the stored reply: `id`, `request_id`, `activation_id` (the activation vigente at the
+reception, `null` without one), `received_at` (server clock) and every datum, `null` when not given. The reply never
+changes the last contact, the status, the samples or the fixes.
+
+| Status | Meaning |
+| --- | --- |
+| `201` | The request was `pending`: reply stored, request `answered`. |
+| `200` | The request was already `answered`: the first stored reply, the body is ignored. |
+| `400` | `invalid reply`: not a valid body (checked before the request is looked up). |
+| `401` | Identity failure, as on telemetry. |
+| `404` | `request not found`: unknown request or another device's. |
+| `409` | `status conflict`: the request is in `error`. |
+| `503` | `database unavailable`; nothing is stored. |
+
+Panel listener (port 8081), none on the device API:
+
+- `POST /anti-theft/{device}/device-info/request`: `201` with the new request, `200` with the one already `pending`,
+  `409` `el modo antirrobo no está activo` without a vigente activation, `404` unknown device, `503`.
+- `GET /anti-theft/{device}/device-info`: `{"request": …, "reply": …}`, the newest request and the last reply, each
+  `null` when none; `404`, `503`.
+- `GET /anti-theft/{device}/device-info/replies`: `{"replies": [...]}`, newest first; `404`, `503`.
+
+A request is `{"id": 9, "status": "pending", "requested_by": "server", "requested_at": 1700000000000, "ended_at": null}`.
+The stored replies are personal data: the retention purge never removes them; deleting the device does.
+
 ## Lock page: GET /lock/{device}
 
 Panel listener only (port 8081, #130); it does not exist on the device API. Open

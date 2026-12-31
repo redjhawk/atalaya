@@ -18,6 +18,7 @@ use sqlx::{Row, SqlitePool};
 
 use crate::PanelState;
 use crate::command_connection::Delivery;
+use crate::device_info;
 use crate::identity::{
     self, DeviceState, Identity, database_unavailable, still_enrolled, unauthorized,
 };
@@ -36,10 +37,11 @@ pub(crate) enum CommandType {
     UpdateCallPolicy,
     AntiTheftChanged,
     ReloadAntiTheft,
+    RequestDeviceInfo,
 }
 
 impl CommandType {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::RequestLocation,
         Self::Lock,
         Self::Unlock,
@@ -47,6 +49,7 @@ impl CommandType {
         Self::UpdateCallPolicy,
         Self::AntiTheftChanged,
         Self::ReloadAntiTheft,
+        Self::RequestDeviceInfo,
     ];
 
     pub(crate) fn as_str(self) -> &'static str {
@@ -58,6 +61,7 @@ impl CommandType {
             Self::UpdateCallPolicy => "UPDATE_CALL_POLICY",
             Self::AntiTheftChanged => "ANTI_THEFT_CHANGED",
             Self::ReloadAntiTheft => "RELOAD_ANTI_THEFT",
+            Self::RequestDeviceInfo => "REQUEST_DEVICE_INFO",
         }
     }
 
@@ -105,12 +109,15 @@ pub(crate) struct Command {
     pub kind: CommandType,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<Reason>,
+    /// The information request a `REQUEST_DEVICE_INFO` carries.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<i64>,
     pub status: CommandStatus,
     pub created_at: i64,
 }
 
 impl Command {
-    /// Reads a row with `id`, `type`, `reason`, `status` and `created_at`. A stored value the server does
+    /// Reads a row with `id`, `type`, `reason`, `request_id`, `status` and `created_at`. A stored value the server does
     /// not know, or a `LOCK`/`UNLOCK` without a reason, is a database fault.
     pub(crate) fn from_row(row: &SqliteRow) -> Result<Self, sqlx::Error> {
         let kind: String = row.try_get("type")?;
@@ -127,6 +134,7 @@ impl Command {
             id: row.try_get("id")?,
             kind,
             reason,
+            request_id: row.try_get("request_id")?,
             status: CommandStatus::parse(&status).ok_or_else(|| unknown("status", &status))?,
             created_at: row.try_get("created_at")?,
         })
@@ -217,7 +225,7 @@ async fn request_location(
         return Ok(Refresh::NoDevice);
     }
     let pending = sqlx::query(
-        "SELECT id, type, reason, status, created_at FROM commands \
+        "SELECT id, type, reason, request_id, status, created_at FROM commands \
          WHERE device_id = ? AND type = 'REQUEST_LOCATION' AND status = 'pending' \
          ORDER BY created_at, id LIMIT 1",
     )
@@ -242,6 +250,7 @@ async fn request_location(
         id,
         kind: CommandType::RequestLocation,
         reason: None,
+        request_id: None,
         status: CommandStatus::Pending,
         created_at,
     }))
@@ -286,7 +295,7 @@ async fn deliver(
     }
     let rows = sqlx::query(
         "UPDATE commands SET status = 'sent' WHERE device_id = ? AND status = 'pending' \
-         RETURNING id, type, reason, status, created_at",
+         RETURNING id, type, reason, request_id, status, created_at",
     )
     .bind(&identity.device)
     .fetch_all(&mut *tx)
@@ -367,7 +376,8 @@ pub(crate) async fn apply_ack(
         return Ok(AckOutcome::NotEnrolled);
     }
     let row = sqlx::query(
-        "SELECT id, type, reason, status, created_at FROM commands WHERE id = ? AND device_id = ?",
+        "SELECT id, type, reason, request_id, status, created_at FROM commands \
+         WHERE id = ? AND device_id = ?",
     )
     .bind(ack.id)
     .bind(&identity.device)
@@ -392,6 +402,9 @@ pub(crate) async fn apply_ack(
         .await?;
     if target == CommandStatus::Ok && command.kind.is_lock() {
         lock::apply_lock_ack(&mut tx, &identity.device, &command, now).await?;
+    }
+    if let (CommandStatus::Error, Some(request_id)) = (target, command.request_id) {
+        device_info::apply_ack_error(&mut tx, request_id, now).await?;
     }
     tx.commit().await?;
     command.status = target;
