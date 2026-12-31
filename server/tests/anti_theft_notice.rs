@@ -35,8 +35,12 @@ async fn env() -> LockEnv {
 async fn confirmed_activation() -> LockEnv {
     let env = env().await;
     activated(&env, DEV_A).await;
-    let confirmed = confirm_all(&env, DEV_A, FP_A).await;
-    assert_eq!(confirmed, 1, "the activation leaves one notice to confirm");
+    confirm_all(&env, DEV_A, FP_A).await;
+    assert_eq!(
+        notices_in(&env, DEV_A, "ok").await.len(),
+        1,
+        "the activation leaves one notice to confirm"
+    );
     env
 }
 
@@ -50,7 +54,7 @@ async fn tc_001_a_panel_activation_gives_the_device_one_notice_with_four_fields(
     let env = env().await;
     activated(&env, DEV_A).await;
 
-    let commands = commands_of(&env.commands(DEV_A, FP_A).await);
+    let commands = only_notices(&commands_of(&env.commands(DEV_A, FP_A).await));
     let seen: Vec<(Vec<String>, Value, Value, Value)> = commands
         .iter()
         .map(|command| {
@@ -177,7 +181,7 @@ async fn tc_005_once_confirmed_the_next_change_creates_a_new_pending_notice() {
     activated(&env, DEV_A).await;
     at(&env, T_10M);
     ok(renew(&env, DEV_A).await).await;
-    let confirmed = confirm_all(&env, DEV_A, FP_A).await;
+    confirm_all(&env, DEV_A, FP_A).await;
     at(&env, T_20M);
     ok(renew(&env, DEV_A).await).await;
 
@@ -187,10 +191,7 @@ async fn tc_005_once_confirmed_the_next_change_creates_a_new_pending_notice() {
         .map(|command| command.status)
         .collect();
 
-    assert_eq!(
-        (confirmed, stored),
-        (1, vec!["ok".to_string(), "pending".to_string()])
-    );
+    assert_eq!(stored, vec!["ok".to_string(), "pending".to_string()]);
 }
 
 /// TC-006
@@ -325,7 +326,7 @@ async fn tc_011_with_the_connection_open_the_notice_arrives_within_one_second() 
     let mut client = env.connect(DEV_A, FP_A).await;
 
     activated(&env, DEV_A).await;
-    let arrived = client.recv_command(SECOND).await;
+    let arrived = recv_notice(&mut client).await;
     let stored = notices(&env, DEV_A).await;
 
     assert_eq!(
@@ -349,8 +350,7 @@ async fn tc_011_an_ok_ack_over_the_connection_confirms_the_notice() {
     let env = env().await;
     let mut client = env.connect(DEV_A, FP_A).await;
     activated(&env, DEV_A).await;
-    let arrived = client
-        .recv_command(SECOND)
+    let arrived = recv_notice(&mut client)
         .await
         .expect("the notice arrives on the connection");
     let id = arrived["id"].as_i64().unwrap_or_default();
@@ -369,7 +369,7 @@ async fn tc_012_a_pending_notice_arrives_when_the_connection_opens() {
     let id = only_notice(&env, DEV_A).await;
 
     let mut client = env.connect(DEV_A, FP_A).await;
-    let arrived = client.recv_command(SECOND).await;
+    let arrived = recv_notice(&mut client).await;
     // The server commits `sent` after writing the message; wait for that commit.
     let sent = eventually(|| async { notices_in(&env, DEV_A, "sent").await.len() == 1 }).await;
 
@@ -388,7 +388,7 @@ async fn tc_012_a_pending_notice_is_listed_sent_and_an_http_ok_confirms_it() {
     let env = env().await;
     activated(&env, DEV_A).await;
 
-    let listed = commands_of(&env.commands(DEV_A, FP_A).await);
+    let listed = only_notices(&commands_of(&env.commands(DEV_A, FP_A).await));
     let id = listed
         .first()
         .and_then(|command| command["id"].as_i64())
@@ -544,7 +544,7 @@ async fn tc_073_a_device_activation_sends_one_notice_within_one_second() {
     let mut client = env.connect(DEV_A, FP_A).await;
 
     let created = device_activate(&env, DEV_A, FP_A).await.status;
-    let arrived = client.recv_command(SECOND).await;
+    let arrived = recv_notice(&mut client).await;
 
     assert_eq!(
         (
@@ -562,8 +562,11 @@ async fn tc_073_a_repeated_device_activation_creates_no_command() {
     let env = env().await;
     let mut client = env.connect(DEV_A, FP_A).await;
     device_activate(&env, DEV_A, FP_A).await;
-    let first = client.recv_command(SECOND).await;
-    assert!(first.is_some(), "the first activation sends its notice");
+    // The first activation sends its notice and, since #242, its
+    // `RELOAD_ANTI_THEFT`.
+    let first = client.received_within(SECOND).await;
+    assert!(!first.is_empty(), "the first activation sends its notice");
+    let before = env.db.commands(DEV_A).await.len();
     at(&env, T + HOUR / 6);
 
     let again = device_activate(&env, DEV_A, FP_A).await.status;
@@ -571,6 +574,6 @@ async fn tc_073_a_repeated_device_activation_creates_no_command() {
 
     assert_eq!(
         (again, env.db.commands(DEV_A).await.len()),
-        (StatusCode::OK, 1)
+        (StatusCode::OK, before)
     );
 }

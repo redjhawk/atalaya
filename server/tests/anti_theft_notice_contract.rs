@@ -14,8 +14,7 @@ use common::anti_theft::{
 };
 use common::lock::{DEV_A, DEV_GONE, LockEnv, commands_of, eventually};
 use common::notice::*;
-use common::ws::Event;
-use common::{FP_A, FP_B, FP_F, SECOND, ack_body, listed_last_contact};
+use common::{FP_A, FP_B, FP_F, ack_body, listed_last_contact};
 use serde_json::{Value, json};
 
 /// The contract's example time.
@@ -154,13 +153,7 @@ async fn tc_078_the_connection_message_has_exactly_the_four_fields_in_order() {
     let mut client = env.connect(DEV_A, FP_A).await;
 
     activated(&env, DEV_A).await;
-    let text = loop {
-        match client.next_message(SECOND).await {
-            Event::Ping => continue,
-            Event::Text(text) => break Some(text),
-            _ => break None,
-        }
-    };
+    let text = recv_notice_text(&mut client).await;
     let id = notice_ids(&env, DEV_A).await.first().copied().unwrap_or(0);
 
     assert_eq!(
@@ -184,10 +177,12 @@ async fn tc_079_the_http_list_holds_the_notice_in_sent() {
     let reply = env.commands(DEV_A, FP_A).await;
 
     assert_eq!(
-        (reply.status, reply.json()),
+        (reply.status, only_notices(&commands_of(&reply))),
         (
             StatusCode::OK,
-            json!({"commands": [{"id": id, "type": "ANTI_THEFT_CHANGED", "status": "sent", "created_at": 1800000100000_i64}]})
+            vec![
+                json!({"id": id, "type": "ANTI_THEFT_CHANGED", "status": "sent", "created_at": 1800000100000_i64})
+            ]
         )
     );
 }
@@ -289,7 +284,7 @@ async fn tc_081_sent_ok_and_error_notices_do_not_block_a_new_one() {
     let after_sent = notice_ids(&env, DEV_A).await;
     let first = after_sent.first().copied().unwrap_or(0);
     env.ack(DEV_A, FP_A, first, "ok").await;
-    let delivered = commands_of(&env.commands(DEV_A, FP_A).await);
+    let delivered = only_notices(&commands_of(&env.commands(DEV_A, FP_A).await));
     let second = delivered
         .first()
         .and_then(|command| command["id"].as_i64())
@@ -311,7 +306,7 @@ async fn tc_082_a_query_right_after_the_notice_sees_the_committed_renewal() {
     let env = env().await;
     let mut client = env.connect(DEV_A, FP_A).await;
     activated(&env, DEV_A).await;
-    let first = client.recv_command(SECOND).await;
+    let first = recv_notice(&mut client).await;
     assert!(first.is_some(), "the activation notice arrives");
     client
         .send_text(&ack_body(only_notice(&env, DEV_A).await, "ok"))
@@ -321,7 +316,7 @@ async fn tc_082_a_query_right_after_the_notice_sees_the_committed_renewal() {
     at(&env, T + 600_000);
 
     ok(renew(&env, DEV_A).await).await;
-    let arrived = client.recv_command(SECOND).await;
+    let arrived = recv_notice(&mut client).await;
     let state = status(&env, DEV_A, Some(FP_A)).await.json();
 
     assert_eq!(
@@ -340,7 +335,7 @@ async fn tc_083_the_ack_rules_apply_to_the_notice() {
     let env = env().await;
     let mut client = env.connect(DEV_A, FP_A).await;
     activated(&env, DEV_A).await;
-    let arrived = client.recv_command(SECOND).await.unwrap_or(Value::Null);
+    let arrived = recv_notice(&mut client).await.unwrap_or(Value::Null);
     let id = arrived["id"].as_i64().unwrap_or(0);
 
     client.send_text(&ack_body(id, "ok")).await;

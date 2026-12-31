@@ -5,10 +5,14 @@
 //! The environment is `LockEnv` (both routers, manual clock, `dev-a` with
 //! `FP_A`, `dev-b` with `FP_B`).
 
+use std::time::Instant;
+
 use axum::http::Method;
+use serde_json::Value;
 
 use super::lock::LockEnv;
-use super::{CommandRow, HEADER, Reply, request};
+use super::ws::{Event, WsClient};
+use super::{CommandRow, HEADER, Reply, SECOND, request};
 
 /// The command type of the notice.
 pub const NOTICE: &str = "ANTI_THEFT_CHANGED";
@@ -74,6 +78,42 @@ pub async fn device_activate(env: &LockEnv, device: &str, fingerprint: &str) -> 
         "",
     ))
     .await
+}
+
+/// The notices among `commands`, in order. Since #242 every anti-theft event
+/// also leaves a `RELOAD_ANTI_THEFT`, which the notice cases leave aside.
+pub fn only_notices(commands: &[Value]) -> Vec<Value> {
+    commands
+        .iter()
+        .filter(|command| command["type"] == NOTICE)
+        .cloned()
+        .collect()
+}
+
+/// The text of the next notice message on `client` within one second,
+/// skipping the other commands; `None` when none comes.
+pub async fn recv_notice_text(client: &mut WsClient) -> Option<String> {
+    let deadline = Instant::now() + SECOND;
+    loop {
+        let wait = deadline.saturating_duration_since(Instant::now());
+        match client.next_message(wait).await {
+            Event::Ping => continue,
+            Event::Text(text) => {
+                let command: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+                if command["type"] == NOTICE {
+                    return Some(text);
+                }
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// The next notice on `client` within one second, other commands skipped.
+pub async fn recv_notice(client: &mut WsClient) -> Option<Value> {
+    recv_notice_text(client)
+        .await
+        .and_then(|text| serde_json::from_str(&text).ok())
 }
 
 /// Takes the commands of `dev-a` over HTTP and acks each `ok`; returns how

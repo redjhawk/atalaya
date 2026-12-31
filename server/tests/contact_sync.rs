@@ -642,6 +642,8 @@ async fn tc_015_the_schema_has_only_the_known_tables() {
 
     let expected: BTreeSet<String> = [
         "anti_theft_activations",
+        "anti_theft_alert_numbers",
+        "anti_theft_event_recipients",
         "anti_theft_events",
         "burst_files",
         "bursts",
@@ -669,9 +671,12 @@ async fn tc_015_no_column_is_about_calls_or_attempts() {
     )
     .await
     .unwrap();
+    // The recipients of an anti-theft alert (#242) keep the result of the
+    // alert's own call to an alert number, not a call log of the device.
     let columns: Vec<String> = sqlx::query_scalar(
         "SELECT p.name FROM sqlite_master m, pragma_table_info(m.name) p \
-         WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND m.name NOT LIKE '_sqlx%'",
+         WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND m.name NOT LIKE '_sqlx%' \
+         AND m.name <> 'anti_theft_event_recipients'",
     )
     .fetch_all(&mut connection)
     .await

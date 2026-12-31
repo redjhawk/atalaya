@@ -1,0 +1,15 @@
+{
+  "issue": 242,
+  "stage": "merge",
+  "round": 2,
+  "series_start": 0,
+  "pr": 257,
+  "components": [
+    "server"
+  ],
+  "split_parent": 151,
+  "contract": "docs/specifications/anti-theft-alerts/contract.md",
+  "parent_change": "docs/changes/2026-12-26-2339-issue-151-122-avisar-por-sms-con-ubicacion-y-llam",
+  "test_problem_returns": 1,
+  "reviewed_head": "096184d2a167df7aea3211c9c5dd976019bfbfbb"
+}

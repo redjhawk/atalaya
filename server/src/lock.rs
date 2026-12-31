@@ -285,7 +285,7 @@ async fn pending_lock(
     row.as_ref().map(Command::from_row).transpose()
 }
 
-async fn insert_command(
+pub(crate) async fn insert_command(
     conn: &mut SqliteConnection,
     device: &str,
     kind: CommandType,
