@@ -1,0 +1,34 @@
+[
+  {
+    "file": "server/src/commands.rs",
+    "line": 120,
+    "category": "nit",
+    "body": "The edited doc comment on `Command::from_row` runs past the 100-column width the surrounding code keeps (rustfmt does not wrap comments). Re-wrap it over two lines.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/device_info.rs",
+    "line": 331,
+    "category": "simplify",
+    "body": "`show` and `replies` repeat the same shape: path rejection, acquire, `device_exists`, query, `read_response`. Consider one helper that takes the read as a closure, so a third read does not copy it a third time. This is a judgement call.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/device_info.rs",
+    "line": 532,
+    "category": "simplify",
+    "body": "`object` clones the nested map (`object.clone()`) only to hand back an owned map. Returning `Option<&Map>` with a static empty map, or taking the value by ownership, avoids the copy. Minor.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/src/device_info.rs",
+    "line": 434,
+    "category": "readability",
+    "body": "`store_reply` matches the request status on string literals (`\"error\"`, `\"answered\"`), and `ensure_request` and `apply_ack_error` use `\"pending\"` and `\"error\"` the same way. This is a repeated switch over a primitive. A small `RequestStatus` enum, like `CommandStatus` in commands.rs, would follow the neighbouring code.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]
