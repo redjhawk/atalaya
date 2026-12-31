@@ -20,8 +20,6 @@ import kotlinx.coroutines.launch
  * balanced every 15 min, the stop point balanced, and the no-movement count is 30 min, re-armed by every stored point.
  * Points go only to [onPoint]. [stillSince] is the instant the current stop began, set when the stop-point request
  * opens and cleared on resume or stop; each change while running is told to [onStillChange].
- * In high-frequency tracking (anti-theft) one request of 30 s, 0 m, high accuracy (GPS provider without Play services)
- * stores every reading, quiet or moving, until [setHighFrequency] leaves it.
  */
 class Tracker(
     private val location: TrackingLocation,
@@ -37,11 +35,10 @@ class Tracker(
     var stillSince: Long? = null
         private set
 
-    private enum class State { OFF, MOVING, STOPPING, STILL, HIGH_FREQ }
+    private enum class State { OFF, MOVING, STOPPING, STILL }
 
     private val kind = if (playServices) RequestKind.BALANCED else RequestKind.NETWORK
     private val moveKind = if (playServices) RequestKind.HIGH else RequestKind.NETWORK
-    private val highKind = if (playServices) RequestKind.HIGH else RequestKind.GPS
     private var state = State.OFF
     private var active: Subscription? = null
     private var passive: Subscription? = null
@@ -51,7 +48,6 @@ class Tracker(
     private var recognitionCheck: Job? = null
     private var last: Fix? = null
     private var reduced = false
-    private var highFrequency = false
 
     /** Starts tracking; when already started, only tries recognition again (a late grant). */
     fun start() {
@@ -59,16 +55,11 @@ class Tracker(
             tryRecognition()
             return
         }
+        state = State.MOVING
+        openMoving()
         passive = subscribe(location::listenPassive, { passive }, ::onFarReading)
-        if (highFrequency) {
-            state = State.HIGH_FREQ
-            openHighFrequency()
-        } else {
-            state = State.MOVING
-            openMoving()
-        }
         tryRecognition()
-        if (!highFrequency) armNoMovement()
+        armNoMovement()
         if (!recognizing && playServices) launchRecognitionCheck()
     }
 
@@ -106,50 +97,6 @@ class Tracker(
         }
     }
 
-    /**
-     * Enters or leaves high-frequency tracking (anti-theft). Leaving opens the moving request and starts the
-     * no-movement count at that instant; one request is open at every moment.
-     */
-    fun setHighFrequency(on: Boolean) {
-        if (on == highFrequency) return
-        highFrequency = on
-        when {
-            state == State.OFF -> Unit
-            on -> enterHighFrequency()
-            state == State.HIGH_FREQ -> {
-                active?.close()
-                state = State.MOVING
-                openMoving()
-                armNoMovement()
-            }
-        }
-    }
-
-    private fun enterHighFrequency() {
-        noMovement?.cancel()
-        noMovement = null
-        stopTimeout?.cancel()
-        stopTimeout = null
-        active?.close()
-        state = State.HIGH_FREQ
-        openHighFrequency()
-        if (stillSince != null) {
-            stillSince = null
-            onStillChange()
-        }
-    }
-
-    private fun openHighFrequency() {
-        val request = ActiveRequest(highKind, HIGH_FREQUENCY_INTERVAL_MS, 0.0)
-        active = subscribe({ location.request(request, it) }, { active }, ::onHighFrequencyReading)
-    }
-
-    /** Every valid reading of the high-frequency request is a point, also within 50 m of the last one. */
-    private fun onHighFrequencyReading(reading: Reading) {
-        if (state != State.HIGH_FREQ || !reading.isValidPoint()) return
-        store(reading)
-    }
-
     fun stop() {
         recognitionCheck?.cancel()
         recognitionCheck = null
@@ -164,7 +111,6 @@ class Tracker(
         passive?.close()
         passive = null
         reduced = false
-        highFrequency = false
         stillSince = null
         state = State.OFF
     }
@@ -286,6 +232,5 @@ class Tracker(
         const val REDUCED_INTERVAL_MS = 900_000L
         const val REDUCED_NO_MOVEMENT_MS = 1_800_000L
         const val RECOGNITION_CHECK_MS = 300_000L
-        const val HIGH_FREQUENCY_INTERVAL_MS = 30_000L
     }
 }

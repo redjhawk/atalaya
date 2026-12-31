@@ -23,3 +23,12 @@ Lo que hay que corregir es el test TC-078: no debe depender de por qué vía lle
 Continúa desde `tests`.
 
 
+### redjhawk at 2026-12-31T07:54:21Z
+
+Decisión: al abrirse la conexión, el locator consulta primero el estado antirrobo, espera a que termine la consulta (también si falla) y **después** ejecuta los comandos pendientes. El orden es `acks.flush`, consulta, `acks.pending`.
+
+He corregido yo la especificación técnica en esta rama (TS-ATTRACK-005 y el apartado de `CommandChannel`). Es un cambio del dueño: no hay que revertirlo, y sustituye a lo que pedían R1-01 y R2-01 sobre ese orden. Los comandos pendientes se siguen ejecutando en paralelo con `execute`, sin `carryOutAndAck`.
+
+Los tests TC-075, TC-076, TC-078 y TC-079 ya esperan este orden. Lo que falta es que el código lo siga.
+
+

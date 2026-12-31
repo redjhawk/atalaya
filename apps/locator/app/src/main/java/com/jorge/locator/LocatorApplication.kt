@@ -14,8 +14,6 @@ import com.jorge.locator.alerts.LastFix
 import com.jorge.locator.antitheft.AntiTheftHttp
 import com.jorge.locator.antitheft.AntiTheftNetwork
 import com.jorge.locator.antitheft.AntiTheftReply
-import com.jorge.locator.antitheft.AntiTheftStore
-import com.jorge.locator.antitheft.AntiTheftTracking
 import com.jorge.locator.calls.AndroidCallRole
 import com.jorge.locator.calls.AndroidContactBook
 import com.jorge.locator.calls.AndroidEmergencyNumbers
@@ -81,8 +79,6 @@ class LocatorApplication : Application() {
     lateinit var contactSync: ContactSync
         private set
     lateinit var antiTheftNetwork: AntiTheftNetwork
-        private set
-    lateinit var antiTheftTracking: AntiTheftTracking
         private set
     lateinit var alerts: AlertEngine
         private set
@@ -221,17 +217,6 @@ class LocatorApplication : Application() {
                 if (api == null || id == null) null else callPolicy.fetch(api, id)
             }
         }
-        antiTheftTracking = AntiTheftTracking(
-            AntiTheftStore(filesDir),
-            {
-                withContext(Dispatchers.IO) {
-                    val api = enrolment.sendingApi()
-                    val id = deviceId()
-                    if (api == null || id == null) null else antiTheftHttp.fetch(api, id)
-                }
-            },
-            scope,
-        )
     }
 
     /** Enrolment changed (#28): send and connect now instead of waiting for the next trigger. */
