@@ -17,7 +17,6 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqlitePool};
 
 use crate::PanelState;
-use crate::anti_theft_alarm;
 use crate::command_connection::Delivery;
 use crate::identity::{
     self, DeviceState, Identity, database_unavailable, still_enrolled, unauthorized,
@@ -37,12 +36,10 @@ pub(crate) enum CommandType {
     UpdateCallPolicy,
     AntiTheftChanged,
     ReloadAntiTheft,
-    SoundAlarm,
-    StopAlarm,
 }
 
 impl CommandType {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 7] = [
         Self::RequestLocation,
         Self::Lock,
         Self::Unlock,
@@ -50,8 +47,6 @@ impl CommandType {
         Self::UpdateCallPolicy,
         Self::AntiTheftChanged,
         Self::ReloadAntiTheft,
-        Self::SoundAlarm,
-        Self::StopAlarm,
     ];
 
     pub(crate) fn as_str(self) -> &'static str {
@@ -63,8 +58,6 @@ impl CommandType {
             Self::UpdateCallPolicy => "UPDATE_CALL_POLICY",
             Self::AntiTheftChanged => "ANTI_THEFT_CHANGED",
             Self::ReloadAntiTheft => "RELOAD_ANTI_THEFT",
-            Self::SoundAlarm => "SOUND_ALARM",
-            Self::StopAlarm => "STOP_ALARM",
         }
     }
 
@@ -74,10 +67,6 @@ impl CommandType {
 
     pub(crate) fn is_lock(self) -> bool {
         matches!(self, Self::Lock | Self::Unlock)
-    }
-
-    pub(crate) fn is_alarm(self) -> bool {
-        matches!(self, Self::SoundAlarm | Self::StopAlarm)
     }
 }
 
@@ -108,8 +97,7 @@ impl CommandStatus {
 }
 
 /// A command as every route returns it, and as the command connection sends
-/// it: these fields, in this order; `reason` only on `LOCK`/`UNLOCK`,
-/// `alarm_id` only on `SOUND_ALARM`/`STOP_ALARM`.
+/// it: these fields, in this order; `reason` only on `LOCK`/`UNLOCK`.
 #[derive(Debug, Serialize)]
 pub(crate) struct Command {
     pub id: i64,
@@ -117,17 +105,13 @@ pub(crate) struct Command {
     pub kind: CommandType,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<Reason>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub alarm_id: Option<i64>,
     pub status: CommandStatus,
     pub created_at: i64,
 }
 
 impl Command {
-    /// Reads a row with `id`, `type`, `reason`, `alarm_id`, `status` and
-    /// `created_at`. A stored value the server does not know, a
-    /// `LOCK`/`UNLOCK` without a reason, or an alarm command without its
-    /// alarm, is a database fault.
+    /// Reads a row with `id`, `type`, `reason`, `status` and `created_at`. A stored value the server does
+    /// not know, or a `LOCK`/`UNLOCK` without a reason, is a database fault.
     pub(crate) fn from_row(row: &SqliteRow) -> Result<Self, sqlx::Error> {
         let kind: String = row.try_get("type")?;
         let status: String = row.try_get("status")?;
@@ -139,17 +123,10 @@ impl Command {
         } else {
             None
         };
-        let alarm_id: Option<i64> = row.try_get("alarm_id")?;
-        let alarm_id = if kind.is_alarm() {
-            Some(alarm_id.ok_or_else(|| unknown("alarm_id", ""))?)
-        } else {
-            None
-        };
         Ok(Self {
             id: row.try_get("id")?,
             kind,
             reason,
-            alarm_id,
             status: CommandStatus::parse(&status).ok_or_else(|| unknown("status", &status))?,
             created_at: row.try_get("created_at")?,
         })
@@ -240,7 +217,7 @@ async fn request_location(
         return Ok(Refresh::NoDevice);
     }
     let pending = sqlx::query(
-        "SELECT id, type, reason, alarm_id, status, created_at FROM commands \
+        "SELECT id, type, reason, status, created_at FROM commands \
          WHERE device_id = ? AND type = 'REQUEST_LOCATION' AND status = 'pending' \
          ORDER BY created_at, id LIMIT 1",
     )
@@ -265,7 +242,6 @@ async fn request_location(
         id,
         kind: CommandType::RequestLocation,
         reason: None,
-        alarm_id: None,
         status: CommandStatus::Pending,
         created_at,
     }))
@@ -289,7 +265,7 @@ pub async fn query(
         Ok(identity) => identity,
         Err(rejection) => return rejection.into_response(),
     };
-    match deliver(&state.pool, &identity, state.clock.now_ms()).await {
+    match deliver(&state.pool, &identity).await {
         Ok(Some(commands)) => Json(CommandList { commands }).into_response(),
         Ok(None) => unauthorized(),
         Err(_) => database_unavailable(),
@@ -303,16 +279,14 @@ pub async fn query(
 async fn deliver(
     pool: &SqlitePool,
     identity: &Identity,
-    now: i64,
 ) -> Result<Option<Vec<Command>>, sqlx::Error> {
-    anti_theft_alarm::expire_device(pool, &identity.device, now).await?;
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     if !still_enrolled(&mut tx, identity).await? {
         return Ok(None);
     }
     let rows = sqlx::query(
         "UPDATE commands SET status = 'sent' WHERE device_id = ? AND status = 'pending' \
-         RETURNING id, type, reason, alarm_id, status, created_at",
+         RETURNING id, type, reason, status, created_at",
     )
     .bind(&identity.device)
     .fetch_all(&mut *tx)
@@ -388,14 +362,12 @@ pub(crate) async fn apply_ack(
     ack: &Ack,
     now: i64,
 ) -> Result<AckOutcome, sqlx::Error> {
-    anti_theft_alarm::expire_device(pool, &identity.device, now).await?;
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     if !still_enrolled(&mut tx, identity).await? {
         return Ok(AckOutcome::NotEnrolled);
     }
     let row = sqlx::query(
-        "SELECT id, type, reason, alarm_id, status, created_at FROM commands \
-         WHERE id = ? AND device_id = ?",
+        "SELECT id, type, reason, status, created_at FROM commands WHERE id = ? AND device_id = ?",
     )
     .bind(ack.id)
     .bind(&identity.device)
@@ -420,9 +392,6 @@ pub(crate) async fn apply_ack(
         .await?;
     if target == CommandStatus::Ok && command.kind.is_lock() {
         lock::apply_lock_ack(&mut tx, &identity.device, &command, now).await?;
-    }
-    if command.alarm_id.is_some() {
-        anti_theft_alarm::apply_ack(&mut tx, &command, target, now).await?;
     }
     tx.commit().await?;
     command.status = target;

@@ -351,17 +351,19 @@ async fn tc_028_the_expiry_of_a_ringing_alarm_creates_a_stop_alarm_and_no_anti_t
 /// TC-028
 #[tokio::test]
 async fn tc_028_the_alarm_commands_add_no_reload_anti_theft() {
+    // The activation and the expiry each record one RELOAD_ANTI_THEFT (the
+    // activation's is delivered by `ringing` first); sounding and stopping
+    // the alarm add none.
     let env = LockEnv::new(T0).await;
     let reloads_before = rows_of(&env, DEV_A, RELOAD).await.len();
     common::anti_theft::activated(&env, DEV_A).await;
-    let reloads_on_activation = rows_of(&env, DEV_A, RELOAD).await.len() - reloads_before;
     ringing(&env, DEV_A, T0 + HOUR - 120_000, T0 + HOUR - 60_000).await;
     at(&env, T0 + HOUR);
     expire(&env).await;
 
     let reloads = rows_of(&env, DEV_A, RELOAD).await.len() - reloads_before;
 
-    assert_eq!(reloads, reloads_on_activation);
+    assert_eq!(reloads, 2);
 }
 
 // ---------------------------------------------------------------------------

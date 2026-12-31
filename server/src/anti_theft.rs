@@ -25,7 +25,6 @@ use sqlx::{Row, SqliteConnection, SqlitePool};
 use tokio::sync::watch;
 
 use crate::PanelState;
-use crate::anti_theft_alarm;
 use crate::anti_theft_alerts;
 use crate::command_connection::Connections;
 use crate::commands::device_not_found;
@@ -170,17 +169,14 @@ async fn insert_event(
     anti_theft_alerts::record_alert(conn, device, event, now).await
 }
 
-/// Expires the due sound orders, then closes every unclosed activation due
-/// at `now`, of `device` or of every device, at its end. Returns the
-/// `(device, command id)` of every `STOP_ALARM` and `RELOAD_ANTI_THEFT`
-/// created.
+/// Closes every unclosed activation due at `now`, of `device` or of every
+/// device, at its end. Returns the `(device, command id)` of every
+/// `RELOAD_ANTI_THEFT` created.
 async fn expire_rows(
     conn: &mut SqliteConnection,
     device: Option<&str>,
     now: i64,
 ) -> Result<Vec<(String, i64)>, sqlx::Error> {
-    // Sound orders expire at their own time, before any closing.
-    anti_theft_alarm::expire_in(conn, device, now).await?;
     let due: Vec<(i64, String, i64)> = sqlx::query_as(
         "SELECT id, device_id, ends_at FROM anti_theft_activations \
          WHERE ended_at IS NULL AND ends_at <= ?1 AND (?2 IS NULL OR device_id = ?2)",
@@ -198,9 +194,6 @@ async fn expire_rows(
         .bind(id)
         .execute(&mut *conn)
         .await?;
-        if let Some(command) = anti_theft_alarm::on_close(conn, &owner, id, ends_at, now).await? {
-            created.push((owner.clone(), command));
-        }
         if let Some(command) =
             insert_event(conn, &owner, id, EXPIRED, "server", ends_at, now).await?
         {
@@ -274,14 +267,13 @@ enum Outcome {
     NoDevice,
     NoActive,
     /// The answer, the activation and the commands created by the change
-    /// (`ANTI_THEFT_CHANGED`, `RELOAD_ANTI_THEFT`, `STOP_ALARM`), to push
-    /// after the commit.
-    Done(StatusCode, Activation, Vec<i64>),
+    /// (`ANTI_THEFT_CHANGED`, `RELOAD_ANTI_THEFT`), to push after the commit.
+    Done(StatusCode, Activation, [Option<i64>; 2]),
 }
 
 /// Pushes the commands a change created.
-async fn deliver(connections: &Connections, device: &str, commands: Vec<i64>) {
-    for id in commands {
+async fn deliver(connections: &Connections, device: &str, commands: [Option<i64>; 2]) {
+    for id in commands.into_iter().flatten() {
         connections.deliver(device, id).await;
     }
 }
@@ -349,14 +341,13 @@ async fn change(
     if !device_exists(&mut tx, device).await? {
         return Ok(Outcome::NoDevice);
     }
-    anti_theft_alarm::expire_in(&mut tx, Some(device), now).await?;
-    let mut created = Vec::new();
+    let mut reload = None;
     if let Action::Activate = action {
-        created = expire_rows(&mut tx, Some(device), now)
+        reload = expire_rows(&mut tx, Some(device), now)
             .await?
             .into_iter()
             .map(|(_, command)| command)
-            .collect();
+            .next();
     }
     let current = vigente(&mut tx, device, now).await?.map(|(id, _)| id);
     let (code, id, event) = match (action, current) {
@@ -397,12 +388,11 @@ async fn change(
             .bind(id)
             .execute(&mut *tx)
             .await?;
-            created.extend(anti_theft_alarm::on_close(&mut tx, device, id, now, now).await?);
             let event = insert_event(&mut tx, device, id, "DEACTIVATED", PANEL, now, now).await?;
             (StatusCode::OK, id, event)
         }
     };
-    created.extend(event);
+    let reload = reload.or(event);
     // An activate that finds a vigente one (`200`) changes nothing.
     let changed = !matches!(action, Action::Activate) || code == StatusCode::CREATED;
     let notice = if changed {
@@ -412,8 +402,7 @@ async fn change(
     };
     let activation = load(&mut tx, id).await?;
     tx.commit().await?;
-    let commands = notice.into_iter().chain(created).collect();
-    Ok(Outcome::Done(code, activation, commands))
+    Ok(Outcome::Done(code, activation, [notice, reload]))
 }
 
 /// Creates a pending `ANTI_THEFT_CHANGED` for the device unless one is
