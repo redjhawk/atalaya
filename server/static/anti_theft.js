@@ -38,6 +38,7 @@
   const base = '/anti-theft/' + encodeURIComponent(deviceId);
   byId('device').textContent = deviceId;
   byId('map-link').href = '/map/' + encodeURIComponent(deviceId);
+  byId('captures-link').href = '/anti-theft-captures/' + encodeURIComponent(deviceId);
 
   const pad = (n) => String(n).padStart(2, '0');
 

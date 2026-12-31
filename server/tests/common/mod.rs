@@ -9,6 +9,7 @@
 
 pub mod alerts;
 pub mod anti_theft;
+pub mod burst_panel;
 pub mod bursts;
 pub mod lock;
 pub mod notice;

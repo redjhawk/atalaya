@@ -140,6 +140,40 @@ Both routes answer `200` with the burst state, `{"id": "burst-0001", "files": ["
 | `415` | Missing `Content-Type`, or not the one of `{file}`. Do not repeat it unchanged. |
 | `503` | The database fails; nothing of the request is stored. Repeat later. |
 
+## Burst captures in the panel: GET /anti-theft/{device}/bursts, …/{burst}/{file} and GET /anti-theft-captures/{device}
+
+Served on the panel listener (8081) only; the device listener answers `404` to all three. The fingerprint header is
+ignored. All three are read-only.
+
+`GET /anti-theft/{device}/bursts` answers `200` with `Cache-Control: no-store` and every burst of the device, also a
+revoked one, whether or not the anti-theft mode is active:
+
+```json
+{"bursts":[{"id":"burst-0001","ts":1700000000000,"received_at":1700000001000,"fix":{"lat":40.0,"lon":-3.0,"acc":12.5,"ts":1700000000000,"prov":"gps"},"files":["front_photo","audio"]}]}
+```
+
+- `id`: the burst id; `ts`: capture time; `received_at`: when the server registered it (epoch milliseconds).
+- `fix`: `lat`, `lon`, `acc`, `ts`, `prov` as registered.
+- `files`: the received files only, in the order `front_photo`, `back_photo`, `audio`.
+- Order: `ts` descending, then `received_at` descending, then `id` descending. No bursts: `{"bursts":[]}`.
+
+`GET /anti-theft/{device}/bursts/{burst}/{file}` answers `200` with the stored bytes unchanged, `Content-Type`
+`image/jpeg` (`front_photo`, `back_photo`) or `audio/mp4` (`audio`), `Cache-Control: no-store` and
+`X-Content-Type-Options: nosniff`.
+
+`GET /anti-theft-captures/{device}` is the captures page, linked from the anti-theft mode page, with the headers of the
+other panel pages; its policy also allows `media-src 'self'` for the audio player.
+
+| Code | Cause |
+|---|---|
+| `200` | The device exists (list), or the file was received for a burst of the device (file). |
+| `404` | List: unknown device. File: unknown device, burst not registered for the device, unknown file name, or file not yet received (one identical response). |
+| `503` | The database fails. |
+
+Login and the redirect to login without a session belong to the edge: the server has no sessions. Deployment check: an
+unauthenticated request to the captures page or to a file URL on the panel hostname must be redirected to the login by
+the edge and does not reach the server.
+
 ## Fixes by range: GET /locations/{device}
 
 Panel listener only; the device API has no such route (`404`). The panel has no login of its own: the edge's interactive login protects it, so the panel listener must only be reachable through that hostname.

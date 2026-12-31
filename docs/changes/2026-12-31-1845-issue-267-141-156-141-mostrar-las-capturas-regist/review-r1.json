@@ -1,0 +1,34 @@
+[
+  {
+    "file": "server/static/captures.js",
+    "line": 83,
+    "category": "spec",
+    "body": "FR-BURSTPANEL-013 lists what each entry shows: the date and time of `ts`, the fix location, and «Foto frontal», «Foto trasera» and «Audio». The burst id is not on that list, but the script adds `element('p', burst.id)` to every entry. This is small unrequested behaviour. Suggested fix: remove the line, or get the owner to add the id to FR-BURSTPANEL-013.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/burst_panel.rs",
+    "line": 43,
+    "category": "readability",
+    "body": "Primitive obsession: `BurstRow` is an 8-field positional tuple, destructured by position in the `.map` closure. Swapping two same-typed columns (lat/lon/acc) would compile. Derive `sqlx::FromRow` on a named struct, or build `Burst` directly from it.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/burst_panel.rs",
+    "line": 97,
+    "category": "simplify",
+    "body": "Filtering `FILES` against `stored` is an O(n*m) scan done per burst. Fine for 3 files, but a `HashSet<String>` per burst, or a short comment saying this keeps the canonical order, would make the intent clear.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/static/captures.js",
+    "line": 47,
+    "category": "simplify",
+    "body": "`photo` and `audio` repeat the same shape: a `div.file`, a 'not received' fallback, a label paragraph, then the media element. Extract a helper like `fileBlock(burst, file, label, missingText, media)` so the two stay in step.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]

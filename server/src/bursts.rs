@@ -28,7 +28,7 @@ const FILE_LIMIT: usize = 10 * 1024 * 1024;
 
 /// The file names of a burst, in the order `files` lists them, with the
 /// content type each one requires.
-const FILES: [(&str, &str); 3] = [
+pub(crate) const FILES: [(&str, &str); 3] = [
     ("front_photo", "image/jpeg"),
     ("back_photo", "image/jpeg"),
     ("audio", "audio/mp4"),
@@ -274,7 +274,7 @@ fn status(id: &str, files: Vec<&'static str>) -> Response {
     Json(Status { id, files }).into_response()
 }
 
-fn not_found() -> Response {
+pub(crate) fn not_found() -> Response {
     (StatusCode::NOT_FOUND, "not found\n").into_response()
 }
 

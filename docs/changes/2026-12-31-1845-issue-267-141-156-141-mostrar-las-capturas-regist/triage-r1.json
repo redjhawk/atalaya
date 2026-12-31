@@ -1,0 +1,6 @@
+[
+  {"id": "R1-01", "blocking": false, "reason": "Confirmed: captures.js:83 renders burst.id, which FR-BURSTPANEL-013 does not list. It is a harmless extra line (the id is already in the file URLs), not a contract violation or risk.", "followup": "note", "todo": "**Problem:** each entry shows the burst id (`server/static/captures.js:83`), which FR-BURSTPANEL-013 does not ask for.\n\n**Work:** remove the line, or have the owner add the id to FR-BURSTPANEL-013."},
+  {"id": "R1-02", "blocking": false, "reason": "Positional tuple is a readability concern; the current mapping is correct and tested, so no bug.", "followup": "note", "todo": "**Problem:** `BurstRow` in `server/src/burst_panel.rs:43` is an 8-field positional tuple.\n\n**Work:** use a named struct deriving `sqlx::FromRow`."},
+  {"id": "R1-03", "blocking": false, "reason": "Three fixed files; the scan cost is negligible and keeps canonical order.", "followup": "none"},
+  {"id": "R1-04", "blocking": false, "reason": "Small duplication in the view code; behaviour is correct.", "followup": "note", "todo": "**Problem:** the `photo` and `audio` builders in `server/static/captures.js:47` repeat the same structure.\n\n**Work:** extract a shared `fileBlock` helper."}
+]
