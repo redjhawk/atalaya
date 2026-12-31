@@ -1,7 +1,7 @@
 {
   "issue": 261,
-  "stage": "review",
-  "round": 0,
+  "stage": "triage",
+  "round": 1,
   "series_start": 0,
   "pr": 272,
   "components": [
@@ -9,5 +9,6 @@
   ],
   "split_parent": 199,
   "contract": "docs/specifications/anti-theft-alarm/contract.md",
-  "parent_change": "docs/changes/2026-12-31-0827-issue-199-142-hacer-sonar-y-parar-la-alarma-desde"
+  "parent_change": "docs/changes/2026-12-31-0827-issue-199-142-hacer-sonar-y-parar-la-alarma-desde",
+  "reviewed_head": "14a0877859aa667312605ed9b3937f206145c67a"
 }
