@@ -2,6 +2,7 @@
 
 pub mod anti_theft;
 pub mod anti_theft_alerts;
+pub mod burst_panel;
 pub mod bursts;
 pub mod call_policy;
 pub mod call_policy_panel;
@@ -183,9 +184,18 @@ fn panel_routes(state: PanelState) -> Router {
             "/anti-theft/{device}/alerts",
             get(anti_theft_alerts::alerts),
         )
+        .route("/anti-theft/{device}/bursts", get(burst_panel::list))
+        .route(
+            "/anti-theft/{device}/bursts/{burst}/{file}",
+            get(burst_panel::file),
+        )
         .route(
             "/anti-theft-mode/{device}",
             get(panel_assets::anti_theft_mode_page),
+        )
+        .route(
+            "/anti-theft-captures/{device}",
+            get(panel_assets::captures_page),
         )
         .route("/static/{*path}", get(panel_assets::asset))
         .with_state(state)

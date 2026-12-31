@@ -11,6 +11,7 @@ const DEVICES_PAGE: &[u8] = include_bytes!("../static/devices.html");
 const CALL_POLICY_PAGE: &[u8] = include_bytes!("../static/call_policy.html");
 const LOCK_PAGE: &[u8] = include_bytes!("../static/lock.html");
 const ANTI_THEFT_PAGE: &[u8] = include_bytes!("../static/anti_theft.html");
+const CAPTURES_PAGE: &[u8] = include_bytes!("../static/captures.html");
 
 const JS: &str = "text/javascript; charset=utf-8";
 const CSS: &str = "text/css; charset=utf-8";
@@ -33,6 +34,12 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
         "anti_theft.css",
         CSS,
         include_bytes!("../static/anti_theft.css"),
+    ),
+    ("captures.js", JS, include_bytes!("../static/captures.js")),
+    (
+        "captures.css",
+        CSS,
+        include_bytes!("../static/captures.css"),
     ),
     (
         "call_policy.js",
@@ -82,11 +89,12 @@ const ASSETS: &[(&str, &str, &[u8])] = &[
 ];
 
 /// Scripts, styles and fetches from the panel only; images also from the
-/// OpenStreetMap tile server. Inline styles are allowed for the markup
-/// Leaflet inserts; the page has no inline script or `<style>`.
+/// OpenStreetMap tile server; media (the capture audio) from the panel.
+/// Inline styles are allowed for the markup Leaflet inserts; the page has no
+/// inline script or `<style>`.
 const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; \
     style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; \
-    connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+    media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /// The same page for every device: the script reads the id from the URL.
 pub async fn map_page(Path(_device): Path<String>) -> Response {
@@ -106,6 +114,11 @@ pub async fn lock_page(Path(_device): Path<String>) -> Response {
 /// The anti-theft mode page of a device (#151), the same for every id.
 pub async fn anti_theft_mode_page(Path(_device): Path<String>) -> Response {
     page(ANTI_THEFT_PAGE)
+}
+
+/// The captures page of a device (#156), the same for every id.
+pub async fn captures_page(Path(_device): Path<String>) -> Response {
+    page(CAPTURES_PAGE)
 }
 
 /// The panel's root: the list of devices (#65).
