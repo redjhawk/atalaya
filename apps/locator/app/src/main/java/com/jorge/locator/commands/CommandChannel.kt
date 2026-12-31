@@ -8,6 +8,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -212,6 +214,7 @@ class CommandChannel(
                 RELOAD_LOCK_SCHEDULES -> kiosk?.reloadSchedules() ?: false
                 UPDATE_CALL_POLICY -> calls?.updatePolicy() ?: false
                 RELOAD_ANTI_THEFT -> antiTheft?.reload() ?: false
+                REQUEST_DEVICE_INFO -> validRequestId(command)?.let { deviceInfo?.reply(it) } ?: false
                 else -> false
             }
             val status = if (carried) OK else ERROR
@@ -220,6 +223,13 @@ class CommandChannel(
         } finally {
             synchronized(inProgress) { inProgress.remove(command.id) }
         }
+    }
+
+    /** The command's `request_id` when it is an integer >= 1 (contract); `null` otherwise. */
+    private fun validRequestId(command: WireCommand): Long? {
+        val raw = command.requestId as? JsonPrimitive ?: return null
+        if (raw.isString) return null
+        return raw.longOrNull?.takeIf { it >= 1 }
     }
 
     private inner class Listener(private val mine: Int, private val base: HttpUrl, private val id: String) :

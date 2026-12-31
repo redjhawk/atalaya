@@ -31,6 +31,9 @@ import com.jorge.locator.contacts.ContactSync
 import com.jorge.locator.contacts.ContactsHttp
 import com.jorge.locator.contacts.ContactsNetwork
 import com.jorge.locator.contacts.SyncStore
+import com.jorge.locator.deviceinfo.AndroidDeviceInfoSource
+import com.jorge.locator.deviceinfo.DeviceInfo
+import com.jorge.locator.deviceinfo.DeviceInfoHttp
 import com.jorge.locator.enrolment.AndroidKeyStoreDeviceKey
 import com.jorge.locator.enrolment.Enrolment
 import com.jorge.locator.enrolment.mutualTlsHttp
@@ -81,6 +84,8 @@ class LocatorApplication : Application() {
     lateinit var antiTheftNetwork: AntiTheftNetwork
         private set
     lateinit var alerts: AlertEngine
+        private set
+    lateinit var deviceInfo: DeviceInfo
         private set
     private lateinit var deviceIds: DeviceIdStore
 
@@ -209,6 +214,7 @@ class LocatorApplication : Application() {
             },
         )
         connectivity.onAvailable { scope.launch { alerts.networkAvailable() } }
+        deviceInfo = DeviceInfo(AndroidDeviceInfoSource(this), DeviceInfoHttp(http), enrolment::sendingApi, ::deviceId)
         val callPolicy = CallPolicyHttp(http)
         callPolicies = CallPolicies(callScreener) {
             withContext(Dispatchers.IO) {

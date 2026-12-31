@@ -596,3 +596,26 @@ Late grant of activity recognition (Google Play services):
     the device on a table. After 10 min, `su -c dumpsys location` lists no active request of `com.jorge.locator` (a
     passive one may appear), today's map shows a stop point near the table, and only one notification of the locator
     is visible, still «Rastreo activo».
+
+## Device information
+
+The locator sends the phone's state only when the server asks for it with the `REQUEST_DEVICE_INFO` command, which
+carries the `request_id` of the information request. It reads the data at that moment and posts them once to
+`POST {api}/device-info/{device id}/replies` over the mutual TLS client (no token, no device id header):
+
+```json
+{"request_id":9,"battery":{"level":57,"charging":true},"network":{"type":"mobile","generation":"4G"},
+ "operator":"Operador de ejemplo","sim":{"inserted":true,"iccid":"8900000000000000000","number":"+15555550101"},
+ "imei":"000000000000000"}
+```
+
+- Battery level (0 to 100) and charging; network type (`wifi` or `mobile`) and generation (`2G` to `5G`, mobile
+  only); operator name; SIM inserted, ICCID and number (never with no SIM); IMEI.
+- A datum that Android does not give (no SIM, `READ_PHONE_STATE`/`READ_PHONE_NUMBERS` not granted, a privileged-only
+  value such as the IMEI or ICCID, a read that fails) or that is out of the contract's limits is left out; with
+  nothing available only `request_id` is sent. The manifest does not request the phone permissions, so the
+  generation, ICCID, number and IMEI stay out until they are added.
+- The command is acked `ok` when the server answers `201` or `200` (already answered), `error` on any other answer, no
+  answer in 15 s or no enrolment. A command with a missing or invalid `request_id` is acked `error` without a reply. A
+  redelivered command repeats its ack without posting again.
+- Nothing of the reply is kept on the device or logged; it makes no fix and no telemetry.
