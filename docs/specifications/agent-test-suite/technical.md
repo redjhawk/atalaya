@@ -65,11 +65,16 @@ Replace the two `grep -r --include` checks with a helper `scan <i|""> <ERE> <fin
 | TS-AGENTTEST-002 | FR-AGENTTEST-004, 005, 006, 007 |
 | TS-AGENTTEST-003 | FR-AGENTTEST-009 |
 | TS-AGENTTEST-004 | FR-AGENTTEST-008, 010 |
+| TS-AGENTTEST-005 | FR-AGENTTEST-011 |
+
+### TS-AGENTTEST-005 — helper path in this document (FR-AGENTTEST-011, issue #217)
+
+The helper file is `agent/tests/support.sh`; this document names it by that path only. Documentation-only change: no file under `agent/` changes. Checks (TC-001 to TC-004 of issue #217): search this file for the full path and for the old name, and check the file exists in the repository.
 
 ## Files to change
 
 - `agent/tests/run.sh` (calls `use_fakes_as_functions` in `setup()`, the scope checks).
-- `agent/tests/support.inc` (sourced by `run.sh`): `use_fakes_as_functions`, `scan`, `network_hits`, `capture_hits`. The function body holds the fake's full path, expanded when `setup` defines it; each `setup` redefines it with the new `$WORK`.
+- `agent/tests/support.sh` (sourced by `run.sh`): `use_fakes_as_functions`, `scan`, `network_hits`, `capture_hits`. The function body holds the fake's full path, expanded when `setup` defines it; each `setup` redefines it with the new `$WORK`.
 - `agent/README.md` (tests section).
 
 ## Tests per TC
