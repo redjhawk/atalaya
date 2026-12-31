@@ -1770,6 +1770,48 @@ for term in 'anti-theft-alerts' 'RELOAD_ANTI_THEFT' 'pending' 'activation_id' 'n
         "$(cat "$module"/*.sh "$module"/lib/*.sh | grep -F -- "$term" || true)"
 done
 
+# ---- burst panel (#156, #269): the agent is not a party of docs/specifications/burst-panel/contract.md ----
+
+# TC-001 (contract): no script line (comments aside) names a route fragment of the contract, lib scripts included.
+for term in 'anti-theft' 'bursts' 'front_photo' 'back_photo' 'captures'; do
+    check "TC-001 burst panel: the module scripts never name the route fragment $term" "" \
+        "$(cat "$module"/*.sh "$module"/lib/*.sh | grep -vE '^[[:space:]]*#' | grep -F -- "$term" || true)"
+done
+
+# TC-002 (contract): no network, no listener.
+check "TC-002 burst panel: the module never talks to the network" "" "$(network_hits "$module")"
+copy_module
+plant lib/nested.sh 'curl https://x'
+check "TC-002 burst panel: a curl planted in a nested lib script fails the network check" "fails" \
+    "$(verdict "$(network_hits "$copy")")"
+drop_copy
+
+# TC-003: showing the captures in the panel adds no capture command to the agent.
+check "TC-003 burst panel: the module never captures" "" "$(capture_hits "$module")"
+
+# TC-004: the permission grant is exactly the eight permissions granted before this change.
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+fake_permissions "$ALL" ""
+check_once "" > /dev/null
+check "TC-004 burst panel: the grant calls are exactly the eight permissions" \
+    "pm grant com.jorge.locator android.permission.ACCESS_BACKGROUND_LOCATION
+pm grant com.jorge.locator android.permission.ACCESS_COARSE_LOCATION
+pm grant com.jorge.locator android.permission.ACCESS_FINE_LOCATION
+pm grant com.jorge.locator android.permission.ACTIVITY_RECOGNITION
+pm grant com.jorge.locator android.permission.ANSWER_PHONE_CALLS
+pm grant com.jorge.locator android.permission.CALL_PHONE
+pm grant com.jorge.locator android.permission.POST_NOTIFICATIONS
+pm grant com.jorge.locator android.permission.SEND_SMS" \
+    "$(grep '^pm grant' "$WORK/calls" | LC_ALL=C sort)"
+teardown
+
+# TC-005: no new fake Android command was needed; the suite under sh and busybox sh and shellcheck are gate commands.
+setup
+check "TC-005 burst panel: the fake Android commands are the existing ones" "am cmd dumpsys getprop input pidof pm settings svc wm" \
+    "$(for f in "$WORK"/bin/*; do printf '%s\n' "${f##*/}"; done | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+teardown
+
 # ---- documentation (#215) ----
 
 check "TC-023 the README says the suite runs under busybox sh, also with standalone applets" "yes" \
