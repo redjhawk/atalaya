@@ -8,5 +8,6 @@
     "server",
     "locator",
     "agent"
-  ]
+  ],
+  "contract": "docs/specifications/device-info/contract.md"
 }
