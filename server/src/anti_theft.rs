@@ -9,6 +9,9 @@
 //! Activating (a new activation), renewing and deactivating also leave one
 //! `ANTI_THEFT_CHANGED` command in the same transaction, unless one is
 //! already pending, and push it after the commit; the expiry creates none.
+//!
+//! Every registered event (the expiry's included) also records its alert
+//! (#151): the recipients and a `RELOAD_ANTI_THEFT`, in the same transaction.
 
 use std::time::Duration;
 
@@ -22,6 +25,7 @@ use sqlx::{Row, SqliteConnection, SqlitePool};
 use tokio::sync::watch;
 
 use crate::PanelState;
+use crate::anti_theft_alerts;
 use crate::command_connection::Connections;
 use crate::commands::device_not_found;
 use crate::identity::{self, DeviceState, database_unavailable};
@@ -79,7 +83,10 @@ fn view(mut activation: Activation, now: i64) -> Activation {
 // Store
 // ---------------------------------------------------------------------------
 
-async fn device_exists(conn: &mut SqliteConnection, device: &str) -> Result<bool, sqlx::Error> {
+pub(crate) async fn device_exists(
+    conn: &mut SqliteConnection,
+    device: &str,
+) -> Result<bool, sqlx::Error> {
     let found: Option<i64> = sqlx::query_scalar("SELECT 1 FROM devices WHERE id = ?")
         .bind(device)
         .fetch_optional(conn)
@@ -122,7 +129,7 @@ async fn load(conn: &mut SqliteConnection, id: i64) -> Result<Activation, sqlx::
 
 /// The `(id, ends_at)` of the device's vigente activation at `now`, if any.
 /// The only place that states the vigente rule.
-async fn vigente(
+pub(crate) async fn vigente(
     conn: &mut SqliteConnection,
     device: &str,
     now: i64,
@@ -137,39 +144,49 @@ async fn vigente(
     .await
 }
 
+/// Registers an event of `device`'s activation with its alert: the
+/// recipients and a `RELOAD_ANTI_THEFT` (#151). Returns the id of the new
+/// command, if one was created, to push after the commit.
 async fn insert_event(
     conn: &mut SqliteConnection,
+    device: &str,
     activation: i64,
     kind: &str,
     by: &str,
     at: i64,
-) -> Result<(), sqlx::Error> {
-    sqlx::query("INSERT INTO anti_theft_events (activation_id, type, by, at) VALUES (?, ?, ?, ?)")
-        .bind(activation)
-        .bind(kind)
-        .bind(by)
-        .bind(at)
-        .execute(conn)
-        .await?;
-    Ok(())
+    now: i64,
+) -> Result<Option<i64>, sqlx::Error> {
+    let event: i64 = sqlx::query_scalar(
+        "INSERT INTO anti_theft_events (activation_id, type, by, at) VALUES (?, ?, ?, ?) \
+         RETURNING id",
+    )
+    .bind(activation)
+    .bind(kind)
+    .bind(by)
+    .bind(at)
+    .fetch_one(&mut *conn)
+    .await?;
+    anti_theft_alerts::record_alert(conn, device, event, now).await
 }
 
 /// Closes every unclosed activation due at `now`, of `device` or of every
-/// device, at its end.
+/// device, at its end. Returns the `(device, command id)` of every
+/// `RELOAD_ANTI_THEFT` created.
 async fn expire_rows(
     conn: &mut SqliteConnection,
     device: Option<&str>,
     now: i64,
-) -> Result<usize, sqlx::Error> {
-    let due: Vec<(i64, i64)> = sqlx::query_as(
-        "SELECT id, ends_at FROM anti_theft_activations \
+) -> Result<Vec<(String, i64)>, sqlx::Error> {
+    let due: Vec<(i64, String, i64)> = sqlx::query_as(
+        "SELECT id, device_id, ends_at FROM anti_theft_activations \
          WHERE ended_at IS NULL AND ends_at <= ?1 AND (?2 IS NULL OR device_id = ?2)",
     )
     .bind(now)
     .bind(device)
     .fetch_all(&mut *conn)
     .await?;
-    for (id, ends_at) in &due {
+    let mut created = Vec::new();
+    for (id, owner, ends_at) in due {
         sqlx::query(
             "UPDATE anti_theft_activations SET ended_at = ends_at, end_reason = 'EXPIRED' \
              WHERE id = ? AND ended_at IS NULL",
@@ -177,24 +194,48 @@ async fn expire_rows(
         .bind(id)
         .execute(&mut *conn)
         .await?;
-        insert_event(conn, *id, EXPIRED, "server", *ends_at).await?;
+        if let Some(command) =
+            insert_event(conn, &owner, id, EXPIRED, "server", ends_at, now).await?
+        {
+            created.push((owner, command));
+        }
     }
-    Ok(due.len())
+    Ok(created)
+}
+
+/// Closes every unclosed activation whose end is at or before `now`;
+/// returns the `(device, command id)` of the commands created.
+async fn expire_all(pool: &SqlitePool, now: i64) -> Result<Vec<(String, i64)>, sqlx::Error> {
+    let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
+    let created = expire_rows(&mut tx, None, now).await?;
+    tx.commit().await?;
+    Ok(created)
 }
 
 /// Closes every unclosed activation whose end is at or before `now`.
 pub async fn expire_due(pool: &SqlitePool, now: i64) -> Result<usize, sqlx::Error> {
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
-    let expired = expire_rows(&mut tx, None, now).await?;
+    let due: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM anti_theft_activations WHERE ended_at IS NULL AND ends_at <= ?",
+    )
+    .bind(now)
+    .fetch_one(&mut *tx)
+    .await?;
+    expire_rows(&mut tx, None, now).await?;
     tx.commit().await?;
-    Ok(expired)
+    Ok(usize::try_from(due).unwrap_or_default())
 }
 
 /// One expiry pass at the clock's "now"; a failure is logged to stderr.
 /// The commands it creates are pushed through `connections`.
-pub async fn tick(pool: &SqlitePool, clock: &Clock, _connections: &Connections) {
-    if let Err(error) = expire_due(pool, clock.now_ms()).await {
-        eprintln!("atalaya-server: anti-theft expiry failed: {error}");
+pub async fn tick(pool: &SqlitePool, clock: &Clock, connections: &Connections) {
+    match expire_all(pool, clock.now_ms()).await {
+        Ok(created) => {
+            for (device, command) in created {
+                connections.deliver(&device, command).await;
+            }
+        }
+        Err(error) => eprintln!("atalaya-server: anti-theft expiry failed: {error}"),
     }
 }
 
@@ -225,9 +266,16 @@ pub(crate) async fn tick_periodically(
 enum Outcome {
     NoDevice,
     NoActive,
-    /// The answer, the activation and the `ANTI_THEFT_CHANGED` notice created
-    /// by the change, to push after the commit.
-    Done(StatusCode, Activation, Option<i64>),
+    /// The answer, the activation and the commands created by the change
+    /// (`ANTI_THEFT_CHANGED`, `RELOAD_ANTI_THEFT`), to push after the commit.
+    Done(StatusCode, Activation, [Option<i64>; 2]),
+}
+
+/// Pushes the commands a change created.
+async fn deliver(connections: &Connections, device: &str, commands: [Option<i64>; 2]) {
+    for id in commands.into_iter().flatten() {
+        connections.deliver(device, id).await;
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -269,10 +317,8 @@ async fn act(
         return device_not_found();
     };
     match change(&state.pool, &device, action, PANEL, now).await {
-        Ok(Outcome::Done(code, activation, notice)) => {
-            if let Some(id) = notice {
-                state.connections.deliver(&device, id).await;
-            }
+        Ok(Outcome::Done(code, activation, commands)) => {
+            deliver(&state.connections, &device, commands).await;
             (code, Json(view(activation, now))).into_response()
         }
         Ok(Outcome::NoActive) => {
@@ -295,12 +341,17 @@ async fn change(
     if !device_exists(&mut tx, device).await? {
         return Ok(Outcome::NoDevice);
     }
+    let mut reload = None;
     if let Action::Activate = action {
-        expire_rows(&mut tx, Some(device), now).await?;
+        reload = expire_rows(&mut tx, Some(device), now)
+            .await?
+            .into_iter()
+            .map(|(_, command)| command)
+            .next();
     }
     let current = vigente(&mut tx, device, now).await?.map(|(id, _)| id);
-    let (code, id) = match (action, current) {
-        (Action::Activate, Some(id)) => (StatusCode::OK, id),
+    let (code, id, event) = match (action, current) {
+        (Action::Activate, Some(id)) => (StatusCode::OK, id, None),
         (Action::Activate, None) => {
             let id: i64 = sqlx::query_scalar(
                 "INSERT INTO anti_theft_activations (device_id, started_at, ends_at) \
@@ -311,8 +362,8 @@ async fn change(
             .bind(now + HOUR_MS)
             .fetch_one(&mut *tx)
             .await?;
-            insert_event(&mut tx, id, "ACTIVATED", by, now).await?;
-            (StatusCode::CREATED, id)
+            let event = insert_event(&mut tx, device, id, "ACTIVATED", by, now, now).await?;
+            (StatusCode::CREATED, id, event)
         }
         (_, None) => return Ok(Outcome::NoActive),
         (Action::Renew, Some(id)) => {
@@ -325,8 +376,8 @@ async fn change(
             .bind(now)
             .execute(&mut *tx)
             .await?;
-            insert_event(&mut tx, id, "RENEWED", "panel", now).await?;
-            (StatusCode::OK, id)
+            let event = insert_event(&mut tx, device, id, "RENEWED", PANEL, now, now).await?;
+            (StatusCode::OK, id, event)
         }
         (Action::Deactivate, Some(id)) => {
             sqlx::query(
@@ -337,10 +388,11 @@ async fn change(
             .bind(id)
             .execute(&mut *tx)
             .await?;
-            insert_event(&mut tx, id, "DEACTIVATED", "panel", now).await?;
-            (StatusCode::OK, id)
+            let event = insert_event(&mut tx, device, id, "DEACTIVATED", PANEL, now, now).await?;
+            (StatusCode::OK, id, event)
         }
     };
+    let reload = reload.or(event);
     // An activate that finds a vigente one (`200`) changes nothing.
     let changed = !matches!(action, Action::Activate) || code == StatusCode::CREATED;
     let notice = if changed {
@@ -350,7 +402,7 @@ async fn change(
     };
     let activation = load(&mut tx, id).await?;
     tx.commit().await?;
-    Ok(Outcome::Done(code, activation, notice))
+    Ok(Outcome::Done(code, activation, [notice, reload]))
 }
 
 /// Creates a pending `ANTI_THEFT_CHANGED` for the device unless one is
@@ -517,10 +569,8 @@ pub async fn device_activate(
     };
     let now = state.clock.now_ms();
     match change(&state.pool, &identity.device, Action::Activate, DEVICE, now).await {
-        Ok(Outcome::Done(code, activation, notice)) => {
-            if let Some(id) = notice {
-                state.connections.deliver(&identity.device, id).await;
-            }
+        Ok(Outcome::Done(code, activation, commands)) => {
+            deliver(&state.connections, &identity.device, commands).await;
             (
                 code,
                 Json(DeviceStatus {
