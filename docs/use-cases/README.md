@@ -26,6 +26,18 @@ Recepción de ráfagas de captura (`docs/specifications/burst-intake/functional.
 
 FR-BURST-021 (documentación en `server/README.md`) no tiene comportamiento visible y no pertenece a ningún caso de uso.
 
+## burst-panel
+
+Capturas del modo antirrobo en el panel (`docs/specifications/burst-panel/functional.md`, `FR-BURSTPANEL`, #156, parte de #141).
+
+- [UC-BURSTPANEL-001](burst-panel/UC-BURSTPANEL-001-consultar-las-rafagas-de-un-device.md): consultar las ráfagas de un device, de la más reciente a la más antigua.
+- [UC-BURSTPANEL-002](burst-panel/UC-BURSTPANEL-002-ver-una-foto-o-reproducir-el-audio.md): ver una foto o reproducir el audio de una ráfaga; `404` y `503`.
+- [UC-BURSTPANEL-003](burst-panel/UC-BURSTPANEL-003-rutas-de-capturas-solo-en-el-panel.md): las rutas y la página dan `404` en el device API.
+- [UC-BURSTPANEL-004](burst-panel/UC-BURSTPANEL-004-ver-las-capturas-en-la-pagina.md): ver las capturas en la página, con sus estados.
+- [UC-BURSTPANEL-005](burst-panel/UC-BURSTPANEL-005-suprimir-un-device-con-rafagas.md): tras suprimir un device no queda ninguna captura suya.
+
+FR-BURSTPANEL-017 y FR-BURSTPANEL-018 (documentación y datos de ejemplo) no tienen comportamiento visible y no pertenecen a ningún caso de uso.
+
 ## telemetry-batch
 
 Especificación: [telemetry-batch](../specifications/telemetry-batch/functional.md).
