@@ -1,0 +1,9 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "Android property names are lowercase (e.g. ril.iccid, persist.radio.imei), so the case-sensitive pattern covers real reads; a `sim` substring false positive would only fail the test loudly, never hide a read. The guard proves TC-002 as written.",
+    "followup": "note",
+    "todo": "agent/tests/run.sh:1780: consider `grep -riE` with a tighter alternation for the getprop IMEI/ICCID/SIM guard to avoid substring matches like `simple`."
+  }
+]
