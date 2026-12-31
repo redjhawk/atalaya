@@ -1,6 +1,7 @@
 //! Atalaya server: the device API and the panel, on two separate listeners.
 
 pub mod anti_theft;
+pub mod anti_theft_alarm;
 pub mod anti_theft_alerts;
 pub mod bursts;
 pub mod call_policy;
@@ -132,6 +133,10 @@ fn device_routes(state: DeviceState) -> Router {
             "/anti-theft-alerts/{device}/results",
             post(anti_theft_alerts::device_results),
         )
+        .route(
+            "/anti-theft-alarm/{device}/reports",
+            post(anti_theft_alarm::device_report),
+        )
         .route("/bursts/{device}", post(bursts::register))
         .route("/bursts/{device}/{burst}/{file}", put(bursts::upload))
         .with_state(state)
@@ -175,6 +180,16 @@ fn panel_routes(state: PanelState) -> Router {
             "/anti-theft/{device}/deactivate",
             post(anti_theft::deactivate),
         )
+        .route(
+            "/anti-theft/{device}/alarm/sound",
+            post(anti_theft_alarm::sound),
+        )
+        .route(
+            "/anti-theft/{device}/alarm/stop",
+            post(anti_theft_alarm::stop),
+        )
+        .route("/anti-theft/{device}/alarm", get(anti_theft_alarm::show))
+        .route("/anti-theft/{device}/alarms", get(anti_theft_alarm::list))
         .route(
             "/anti-theft/{device}/alert-numbers",
             get(anti_theft_alerts::get_numbers).put(anti_theft_alerts::put_numbers),
