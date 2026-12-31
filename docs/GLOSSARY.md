@@ -232,6 +232,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **archivo de la ráfaga** (*burst file*): cada uno de los tres de una ráfaga, `front_photo` (foto frontal),
   `back_photo` (foto trasera) y `audio`; llegan después del registro de la ráfaga, cada uno en su petición. Evitar
   *adjunto*, *media*.
+- **orden de captura** (*capture order*, comando `CAPTURE_BURST`): comando del server que pide al device una sola
+  ráfaga; solo lo crean el flujo del modo antirrobo y el del SOS, nunca una acción a mano (#158). Evitar *disparo*,
+  *captura remota*, *trigger*.
 - **página de capturas** (*captures page*): página del panel de un device (`/anti-theft-captures/{device}`, título
   «Capturas») con todas sus ráfagas registradas, de la más reciente a la más antigua, con fecha, hora, ubicación, fotos
   y audio (#156). No es el historial del modo (por activación, con selección y descarga). Evitar *galería*, *media*.
