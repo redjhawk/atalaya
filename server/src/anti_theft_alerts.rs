@@ -565,10 +565,18 @@ struct ResultsBody {
 struct ResultBody {
     name: String,
     number: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present_object")]
     sms: Option<StatusBody>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "present_object")]
     call: Option<StatusBody>,
+}
+
+/// An optional key that, when present, must be an object (`null` is refused).
+fn present_object<'de, D>(deserializer: D) -> Result<Option<StatusBody>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    StatusBody::deserialize(deserializer).map(Some)
 }
 
 #[derive(Deserialize)]
