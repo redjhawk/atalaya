@@ -8,5 +8,6 @@
     "server",
     "locator",
     "agent"
-  ]
+  ],
+  "contract": "docs/specifications/anti-theft-alarm/contract.md"
 }
