@@ -11,6 +11,7 @@ data class TrackingState(val state: String, val since: Long? = null) {
         const val STILL = "still"
         const val REDUCED = "reduced"
         const val NO_PERMISSION = "no_permission"
+        const val ANTI_THEFT = "anti_theft"
     }
 }
 
