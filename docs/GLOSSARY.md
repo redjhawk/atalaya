@@ -272,6 +272,18 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   Evitar *panel antirrobo*, *ajustes de aviso*.
 - **`RELOAD_ANTI_THEFT`**: comando que avisa al device de que cambiaron sus números de aviso o sus avisos pendientes;
   no lleva datos, el device consulta. No es `ANTI_THEFT_CHANGED`, que mueve el rastreo de alta frecuencia (#146). Evitar *push de avisos*.
+- **alarma** (del modo antirrobo, *alarm*): la sirena a todo volumen que la persona del panel hace sonar en el device
+  con una activación vigente, y cada petición que crea una orden nueva; dura 15 min desde que empieza a sonar. No es el
+  SOS ni la activación del modo. Evitar *sirena* en el código, *alerta*, *aviso* (eso es el SMS y la llamada).
+- **estado de la alarma** (*alarm status*): `pending` (pendiente, sin confirmar por el device), `ringing` (sonando,
+  ack `ok`), `stopped` (parada, con motivo) o `error` (ack `error` al hacerla sonar). Es lo que confirma el device, no
+  lo que el server supone. No es el estado del comando.
+- **motivo de parada** (*stop reason*): `panel`, `timeout` (a los 15 min), `pin`, `mode_ended` (fin del modo) o
+  `expired_undelivered` (caducada sin entregar). Evitar *causa*, *resultado*.
+- **caducidad de la orden** (de la alarma): una `SOUND_ALARM` no entregada a los 15 min de pedirla ya no se entrega y la
+  alarma queda caducada sin entregar. No es la expiración del modo ni la retención. Evitar *timeout*, *TTL*.
+- **`SOUND_ALARM`** / **`STOP_ALARM`**: comandos de hacer sonar y parar la alarma, con su `alarm_id`. Evitar *ring*,
+  *siren*.
 - **historial del modo**: registro en el panel de cada activación (quién, cuándo, cuánto duró y qué
   se capturó), del que se seleccionan capturas para descargarlas en un fichero (p. ej. para una denuncia).
 

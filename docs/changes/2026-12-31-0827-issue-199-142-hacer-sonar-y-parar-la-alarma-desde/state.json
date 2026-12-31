@@ -1,0 +1,13 @@
+{
+  "issue": 199,
+  "stage": "split",
+  "round": 0,
+  "series_start": 0,
+  "pr": 258,
+  "components": [
+    "server",
+    "locator",
+    "agent"
+  ],
+  "contract": "docs/specifications/anti-theft-alarm/contract.md"
+}
