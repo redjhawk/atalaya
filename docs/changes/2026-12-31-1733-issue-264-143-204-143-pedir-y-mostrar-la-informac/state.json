@@ -1,0 +1,14 @@
+{
+  "issue": 264,
+  "stage": "merge",
+  "round": 1,
+  "series_start": 0,
+  "pr": 274,
+  "components": [
+    "locator"
+  ],
+  "split_parent": 204,
+  "contract": "docs/specifications/device-info/contract.md",
+  "parent_change": "docs/changes/2026-12-31-0844-issue-204-143-pedir-y-mostrar-la-informacion-del",
+  "reviewed_head": "72606f55d7be9d6ea184d753cb5fd29cf11fe255"
+}

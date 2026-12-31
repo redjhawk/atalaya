@@ -98,6 +98,7 @@ class LocationService : Service() {
             kiosk = app.kiosk
             calls = app.callPolicies
             antiTheft = app.alerts
+            deviceInfo = app.deviceInfo
             start()
         }
         scope.launch(Dispatchers.IO) { app.alerts.onServiceStarted() }
@@ -127,6 +128,7 @@ class LocationService : Service() {
             kiosk = null
             calls = null
             antiTheft = null
+            deviceInfo = null
         }
         contactObserver?.unregister()
         contactObserver = null

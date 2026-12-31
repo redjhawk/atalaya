@@ -1,0 +1,4 @@
+1b6c2d6785e1094486a26e9e49a4f219bf56e898fadbab7d2aa3f0ea19efa40c  apps/locator/app/src/test/java/com/jorge/locator/deviceinfo/DeviceInfoCommandTest.kt
+79344d267e2020c5eeb41ec2be4dd8bab77e4047ba64028bdf334a83fb7ab895  apps/locator/app/src/test/java/com/jorge/locator/deviceinfo/DeviceInfoDocsTest.kt
+a2a4834e9c0901798c44e3d8a19519de53244cef7fdf257aefd1256f6ea93362  apps/locator/app/src/test/java/com/jorge/locator/deviceinfo/DeviceInfoHarness.kt
+b24ee8ca8cbcde3a75b3f8a223870f3933cf2f2d2bfdebc7cefeec902777392f  apps/locator/app/src/test/java/com/jorge/locator/deviceinfo/DeviceInfoReplyTest.kt

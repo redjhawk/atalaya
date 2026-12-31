@@ -7,6 +7,9 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -46,6 +49,11 @@ interface AntiTheftCommandHandler {
     suspend fun reload(): Boolean
 }
 
+/** Runs `REQUEST_DEVICE_INFO` for the request [requestId]; `true` when the server took the reply. */
+interface DeviceInfoCommandHandler {
+    suspend fun reply(requestId: Long): Boolean
+}
+
 fun interface Cancellable {
     fun cancel()
 }
@@ -58,6 +66,8 @@ data class WireCommand(
     val status: String? = null,
     val reason: String? = null,
     @SerialName("created_at") val createdAt: Long? = null,
+    /** Only `REQUEST_DEVICE_INFO` carries it; kept raw so a malformed value is acked `error`, not dropped. */
+    @SerialName("request_id") val requestId: JsonElement? = null,
 )
 
 /** The ack the device sends: `ok` when carried out, `error` when not. */
@@ -99,6 +109,9 @@ class CommandChannel(
 
     @Volatile
     var antiTheft: AntiTheftCommandHandler? = null
+
+    @Volatile
+    var deviceInfo: DeviceInfoCommandHandler? = null
 
     private var running = false
     private var socket: WebSocket? = null
@@ -201,6 +214,7 @@ class CommandChannel(
                 RELOAD_LOCK_SCHEDULES -> kiosk?.reloadSchedules() ?: false
                 UPDATE_CALL_POLICY -> calls?.updatePolicy() ?: false
                 RELOAD_ANTI_THEFT -> antiTheft?.reload() ?: false
+                REQUEST_DEVICE_INFO -> validRequestId(command)?.let { deviceInfo?.reply(it) } ?: false
                 else -> false
             }
             val status = if (carried) OK else ERROR
@@ -209,6 +223,13 @@ class CommandChannel(
         } finally {
             synchronized(inProgress) { inProgress.remove(command.id) }
         }
+    }
+
+    /** The command's `request_id` when it is an integer >= 1 (contract); `null` otherwise. */
+    private fun validRequestId(command: WireCommand): Long? {
+        val raw = command.requestId as? JsonPrimitive ?: return null
+        if (raw.isString) return null
+        return raw.longOrNull?.takeIf { it >= 1 }
     }
 
     private inner class Listener(private val mine: Int, private val base: HttpUrl, private val id: String) :
@@ -264,6 +285,7 @@ class CommandChannel(
         const val RELOAD_LOCK_SCHEDULES = "RELOAD_LOCK_SCHEDULES"
         const val UPDATE_CALL_POLICY = "UPDATE_CALL_POLICY"
         const val RELOAD_ANTI_THEFT = "RELOAD_ANTI_THEFT"
+        const val REQUEST_DEVICE_INFO = "REQUEST_DEVICE_INFO"
         const val OK = "ok"
         const val ERROR = "error"
         private const val NORMAL_CLOSURE = 1000
