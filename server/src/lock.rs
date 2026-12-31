@@ -275,7 +275,7 @@ async fn pending_lock(
     device: &str,
 ) -> Result<Option<Command>, sqlx::Error> {
     let row = sqlx::query(
-        "SELECT id, type, reason, request_id, status, created_at FROM commands \
+        "SELECT id, type, reason, status, created_at FROM commands \
          WHERE device_id = ? AND status = 'pending' AND type IN ('LOCK', 'UNLOCK') \
          ORDER BY created_at, id LIMIT 1",
     )
@@ -306,7 +306,6 @@ pub(crate) async fn insert_command(
         id,
         kind,
         reason,
-        request_id: None,
         status: CommandStatus::Pending,
         created_at: now,
     })
@@ -694,7 +693,7 @@ async fn load_last_command(
     device: &str,
 ) -> Result<Option<LastCommand>, sqlx::Error> {
     let row = sqlx::query(
-        "SELECT id, type, reason, request_id, status, created_at, acked_at FROM commands \
+        "SELECT id, type, reason, status, created_at, acked_at FROM commands \
          WHERE device_id = ? AND type IN ('LOCK', 'UNLOCK') \
          ORDER BY created_at DESC, id DESC LIMIT 1",
     )

@@ -28,7 +28,6 @@ use crate::PanelState;
 use crate::anti_theft_alerts;
 use crate::command_connection::Connections;
 use crate::commands::device_not_found;
-use crate::device_info::{self, Ensured};
 use crate::identity::{self, DeviceState, database_unavailable};
 use crate::retention::Clock;
 
@@ -268,13 +267,12 @@ enum Outcome {
     NoDevice,
     NoActive,
     /// The answer, the activation and the commands created by the change
-    /// (`ANTI_THEFT_CHANGED`, `RELOAD_ANTI_THEFT`, `REQUEST_DEVICE_INFO`), to
-    /// push after the commit.
-    Done(StatusCode, Activation, [Option<i64>; 3]),
+    /// (`ANTI_THEFT_CHANGED`, `RELOAD_ANTI_THEFT`), to push after the commit.
+    Done(StatusCode, Activation, [Option<i64>; 2]),
 }
 
 /// Pushes the commands a change created.
-async fn deliver(connections: &Connections, device: &str, commands: [Option<i64>; 3]) {
+async fn deliver(connections: &Connections, device: &str, commands: [Option<i64>; 2]) {
     for id in commands.into_iter().flatten() {
         connections.deliver(device, id).await;
     }
@@ -352,7 +350,6 @@ async fn change(
             .next();
     }
     let current = vigente(&mut tx, device, now).await?.map(|(id, _)| id);
-    let mut info = None;
     let (code, id, event) = match (action, current) {
         (Action::Activate, Some(id)) => (StatusCode::OK, id, None),
         (Action::Activate, None) => {
@@ -366,11 +363,6 @@ async fn change(
             .fetch_one(&mut *tx)
             .await?;
             let event = insert_event(&mut tx, device, id, "ACTIVATED", by, now, now).await?;
-            if let Ensured::Created { command, .. } =
-                device_info::ensure_request(&mut tx, device, "server", now).await?
-            {
-                info = Some(command);
-            }
             (StatusCode::CREATED, id, event)
         }
         (_, None) => return Ok(Outcome::NoActive),
@@ -410,7 +402,7 @@ async fn change(
     };
     let activation = load(&mut tx, id).await?;
     tx.commit().await?;
-    Ok(Outcome::Done(code, activation, [notice, reload, info]))
+    Ok(Outcome::Done(code, activation, [notice, reload]))
 }
 
 /// Creates a pending `ANTI_THEFT_CHANGED` for the device unless one is

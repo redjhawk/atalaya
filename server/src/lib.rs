@@ -11,7 +11,6 @@ pub mod commands;
 pub mod config;
 pub mod contact_sync;
 pub mod device_deletion;
-pub mod device_info;
 pub mod device_list;
 pub mod devices;
 pub mod identity;
@@ -133,10 +132,6 @@ fn device_routes(state: DeviceState) -> Router {
             "/anti-theft-alerts/{device}/results",
             post(anti_theft_alerts::device_results),
         )
-        .route(
-            "/device-info/{device}/replies",
-            post(device_info::post_reply),
-        )
         .route("/bursts/{device}", post(bursts::register))
         .route("/bursts/{device}/{burst}/{file}", put(bursts::upload))
         .with_state(state)
@@ -187,15 +182,6 @@ fn panel_routes(state: PanelState) -> Router {
         .route(
             "/anti-theft/{device}/alerts",
             get(anti_theft_alerts::alerts),
-        )
-        .route(
-            "/anti-theft/{device}/device-info/request",
-            post(device_info::request),
-        )
-        .route("/anti-theft/{device}/device-info", get(device_info::show))
-        .route(
-            "/anti-theft/{device}/device-info/replies",
-            get(device_info::replies),
         )
         .route(
             "/anti-theft-mode/{device}",

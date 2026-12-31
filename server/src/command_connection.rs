@@ -422,7 +422,7 @@ async fn try_send_command(
     let row = sqlx::query(
         "UPDATE commands SET status = 'sent' \
          WHERE id = ? AND device_id = ? AND status = 'pending' \
-         RETURNING id, type, reason, request_id, status, created_at",
+         RETURNING id, type, reason, status, created_at",
     )
     .bind(command_id)
     .bind(&identity.device)

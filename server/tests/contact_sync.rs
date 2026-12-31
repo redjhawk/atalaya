@@ -650,6 +650,8 @@ async fn tc_015_the_schema_has_only_the_known_tables() {
         "call_policies",
         "commands",
         "contacts",
+        "device_info_replies",
+        "device_info_requests",
         "devices",
         "fixes",
         "lock_control",
