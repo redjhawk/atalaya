@@ -1,0 +1,42 @@
+[
+  {
+    "file": "server/src/anti_theft_alarm.rs",
+    "line": 90,
+    "category": "bug",
+    "body": "FR-ALARM-001 says `stop_request.status` is \"el estado de su comando `STOP_ALARM`\", and FR-ALARM-022 says a `STOP_ALARM` still `pending` is annulled (its row is deleted) when the alarm ends. When both happen, the LEFT JOIN finds no command and `COALESCE(c.status, 'pending')` reports `pending` for an order that no longer exists. Example: the panel stops the alarm while the device is offline, then the device reports `STOPPED`/`timeout`. The alarm is now `stopped`, but `stop_request.status` reads `pending` forever. The panel only shows «Parada pedida» while the alarm is active, so it does not show the wrong text, but the API returns a stale value. Suggested fix: keep the stop row's last known status in the alarm row, or don't delete a pending `STOP_ALARM`. Either way, add a test for stop-request-pending followed by a STOPPED report.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/anti_theft_alarm.rs",
+    "line": 260,
+    "category": "simplify",
+    "body": "Duplicated knowledge: the DUE_ORDERS SQL hardcodes `900000` while `ALARM_MS` (line 28) holds the same 15-minute value. Changing one silently desyncs the other. Bind `ALARM_MS` as a parameter (e.g. `a.requested_at + ?3 <= ?1`) instead of the literal.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/anti_theft_alarm.rs",
+    "line": 63,
+    "category": "readability",
+    "body": "Primitive obsession: alarm and stop-request status are `String` compared against `&str` constants (PENDING/RINGING/STOPPED/ERROR) and repeated as SQL literals ('pending', 'ringing') in several queries. The surrounding code (commands.rs `CommandStatus`, `CommandType`) uses enums with `parse`/`as_str`. Consider an `AlarmStatus` enum for consistency and to avoid typos.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/src/command_connection.rs",
+    "line": 315,
+    "category": "nit",
+    "body": "`let _ = anti_theft_alarm::expire_device(...)` discards a database error silently, while `try_send_command` propagates the same call with `?`. Add a short comment saying the failure is deliberately ignored (the list query below follows the same fault policy), or handle it the same way.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "server/src/anti_theft.rs",
+    "line": 352,
+    "category": "simplify",
+    "body": "`anti_theft_alarm::expire_in` is called in `change` and again inside `expire_rows` on the Activate path, so it runs twice in that case. Keep one call (e.g. only in `change`, and keep `expire_rows` for the sweeper) to avoid redundant queries and confusing ordering.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]
