@@ -88,8 +88,11 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
   *bulk*.
 - **retención** (*retention*): tiempo que el server conserva un fix o una muestra, contado desde su `ts`; por defecto
   168 horas (7 días). Evitar: *caducidad*, *TTL*, *expiración*.
-- **purga** (*purge*): borrado, por el server, de los fixes y las muestras que superan la retención. Evitar:
-  *limpieza*, *cleanup*, *GC*.
+- **purga** (*purge*): borrado, por el server, de los fixes y las muestras que superan la retención y, desde #157, de
+  las ráfagas que superan la retención de las ráfagas, con sus archivos. Evitar: *limpieza*, *cleanup*, *GC*.
+- **retención de las ráfagas** (*burst retention*): tiempo que el server conserva una ráfaga y sus archivos, contado
+  desde el `ts` de la ráfaga; fijo, 30 días, independiente de `ATALAYA_RETENTION_HOURS`. Evitar *caducidad de
+  capturas*, *TTL*.
 - **track / traza**: secuencia ordenada de fixes que dibuja el recorrido.
 - **estado del device** (*device status*): último contacto y última muestra (batería y red) de un device, como los
   muestra el panel junto al mapa. El último contacto se guarda aparte de los fixes. Evitar *salud*, *health*,

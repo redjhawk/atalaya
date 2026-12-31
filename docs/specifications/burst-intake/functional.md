@@ -30,7 +30,8 @@ no lleguen; cada archivo llega después en su propia petición.
   lista las ráfagas y sirve sus archivos (`burst-panel`, `FR-BURSTPANEL`).
 - Cómo y cuándo captura el locator la ráfaga, y su reenvío: es del cambio del locator.
 - Retención y purga de las ráfagas: la purga de fixes y muestras (`FR-RETENTION`) no las toca; se conservan hasta la
-  supresión del device.
+  supresión del device. Desde #157 la purga borra las ráfagas con más de 30 días y sus archivos (`burst-retention`,
+  `FR-BURSTRET`).
 - Comprobar el contenido de los archivos (que sea de verdad una imagen o un audio, o que el audio dure 30 s).
 - La captura del entorno del SOS.
 

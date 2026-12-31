@@ -26,6 +26,8 @@ contacto y sus comandos) se conserva.
 ## Exclusiones
 
 - No se borra ningún otro dato: ni el alta de los devices, ni su último contacto, ni los comandos (en ningún estado).
+  Desde #157 la misma purga borra también las ráfagas con más de 30 días y sus archivos, con su propia retención fija
+  que `ATALAYA_RETENTION_HOURS` no cambia (`burst-retention`, `FR-BURSTRET`).
 - No se rechaza al recibirlos un fix o una muestra que ya superan la retención: se guardan y se confirman como
   cualquier otro (`telemetry-batch`), y los borra la siguiente purga.
 - Sin retención distinta por device, por tipo de dato ni para el SOS.

@@ -39,7 +39,8 @@ server.
 - El historial del modo (activaciones con lo que se capturó en cada una), seleccionar capturas y descargarlas en un
   fichero (#153 y otras partes de #141): aquí las ráfagas se listan todas juntas, sin agrupar por activación.
 - Borrar una ráfaga o un archivo desde el panel: solo la supresión del device los borra (FR-BURST-018).
-- Retención o purga de ráfagas, paginación o filtro por fechas.
+- Retención o purga de ráfagas, paginación o filtro por fechas. Desde #157 la purga borra las ráfagas con más de 30
+  días y sus archivos, que dejan de listarse y de servirse (`burst-retention`, `FR-BURSTRET`).
 - Mostrar la ubicación de una ráfaga en el mapa: su fix sigue fuera de la traza (FR-BURST-007).
 - Comprobar o convertir el contenido de los archivos: se sirven tal como llegaron.
 - Login, sesiones o control de acceso en el server.
