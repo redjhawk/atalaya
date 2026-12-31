@@ -1,12 +1,17 @@
 package com.jorge.locator.commands
 
+import com.jorge.locator.alarm.AlarmCommandHandler
+import com.jorge.locator.alarm.StopOutcome
 import com.jorge.locator.queue.Connectivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -58,7 +63,16 @@ data class WireCommand(
     val status: String? = null,
     val reason: String? = null,
     @SerialName("created_at") val createdAt: Long? = null,
-)
+    /** The alarm of `SOUND_ALARM` and `STOP_ALARM`; kept raw so an invalid one is acked `error`. */
+    @SerialName("alarm_id") val alarmId: JsonElement? = null,
+) {
+    /** [alarmId] when it is a positive integer number, else `null`. */
+    fun validAlarmId(): Long? {
+        val primitive = alarmId as? JsonPrimitive ?: return null
+        if (primitive.isString) return null
+        return primitive.content.toLongOrNull()?.takeIf { it > 0 }
+    }
+}
 
 /** The ack the device sends: `ok` when carried out, `error` when not. */
 @Serializable
@@ -99,6 +113,14 @@ class CommandChannel(
 
     @Volatile
     var antiTheft: AntiTheftCommandHandler? = null
+
+    /** Runs `SOUND_ALARM` and `STOP_ALARM`; without it both are acked `error`. */
+    @Volatile
+    var alarm: AlarmCommandHandler? = null
+
+    /** Runs, off the main thread, each time a connection opens: kept alarm reports are resent. */
+    @Volatile
+    var onOpened: (() -> Unit)? = null
 
     private var running = false
     private var socket: WebSocket? = null
@@ -201,6 +223,7 @@ class CommandChannel(
                 RELOAD_LOCK_SCHEDULES -> kiosk?.reloadSchedules() ?: false
                 UPDATE_CALL_POLICY -> calls?.updatePolicy() ?: false
                 RELOAD_ANTI_THEFT -> antiTheft?.reload() ?: false
+                SOUND_ALARM, STOP_ALARM -> runAlarm(command)
                 else -> false
             }
             val status = if (carried) OK else ERROR
@@ -208,6 +231,19 @@ class CommandChannel(
             return status
         } finally {
             synchronized(inProgress) { inProgress.remove(command.id) }
+        }
+    }
+
+    /** `true` when the siren did what [command] asks; a missing siren, an invalid alarm or a failure is `false`. */
+    private suspend fun runAlarm(command: WireCommand): Boolean {
+        val siren = alarm ?: return false
+        val alarmId = command.validAlarmId() ?: return false
+        return try {
+            if (command.type == SOUND_ALARM) siren.sound(alarmId) else siren.stop(alarmId) != StopOutcome.FAILED
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
         }
     }
 
@@ -230,6 +266,7 @@ class CommandChannel(
                 state = ChannelState.CONNECTED
                 failures = 0
             }
+            scope.launch { onOpened?.invoke() }
             scope.launch {
                 acks.flush(base, id)
                 // Commands left pending while the connection was down (#32). The server also sends its pending
@@ -264,6 +301,8 @@ class CommandChannel(
         const val RELOAD_LOCK_SCHEDULES = "RELOAD_LOCK_SCHEDULES"
         const val UPDATE_CALL_POLICY = "UPDATE_CALL_POLICY"
         const val RELOAD_ANTI_THEFT = "RELOAD_ANTI_THEFT"
+        const val SOUND_ALARM = "SOUND_ALARM"
+        const val STOP_ALARM = "STOP_ALARM"
         const val OK = "ok"
         const val ERROR = "error"
         private const val NORMAL_CLOSURE = 1000

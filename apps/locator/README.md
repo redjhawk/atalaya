@@ -399,6 +399,22 @@ Manual checklist on the reference device, with fake numbers such as `+3460000000
    panel shows the results.
 3. Revoke `ANSWER_PHONE_CALLS`: the call is not hung up and the panel still shows it `done`.
 
+## Anti-theft alarm
+
+The command connection runs `SOUND_ALARM` and `STOP_ALARM`, each carrying the positive integer `alarm_id` of the
+alarm. Each is run once and acked `ok` when the siren sounded or stopped (or nothing was ringing), and acked `error`
+when the siren is missing, the `alarm_id` is missing or invalid, or the siren failed. Alarm commands do not wait for
+a running `LOCK`. A stop ordered by the panel is told by its ack only.
+
+The device reports with `POST /anti-theft-alarm/{device}/reports` (JSON, mutual TLS, no token):
+
+- `STOPPED` with `alarm_id` and `reason`: `timeout`, `pin` or `mode_ended`, when the device ends the alarm itself.
+- `PIN_FAILED` with `alarm_id` and `at`, the device time in milliseconds of a wrong PIN.
+
+A report answered `400`, `404` or `409` is dropped. Any other answer, no network or no enrolment keeps it on disk
+(`files/alarm-reports`); kept reports are sent again in order when the network comes back or on `flush`. Limits: the
+alarm sends no SMS and places no call, and it does not touch the anti-theft alerts.
+
 ## Commands
 
 From the repository root (no device or emulator needed):

@@ -1,6 +1,7 @@
 package com.jorge.locator
 
 import android.app.Application
+import com.jorge.locator.alarm.AlarmReports
 import com.jorge.locator.alerts.AlertCallGuard
 import com.jorge.locator.alerts.AlertEngine
 import com.jorge.locator.alerts.AlertStore
@@ -57,6 +58,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** Holds the single offline queue, sender and enrolment of the process. */
 class LocatorApplication : Application() {
@@ -81,6 +83,8 @@ class LocatorApplication : Application() {
     lateinit var antiTheftNetwork: AntiTheftNetwork
         private set
     lateinit var alerts: AlertEngine
+        private set
+    lateinit var alarmReports: AlarmReports
         private set
     private lateinit var deviceIds: DeviceIdStore
 
@@ -154,6 +158,8 @@ class LocatorApplication : Application() {
             CommandHttp(http),
             DoneCommands(filesDir),
         )
+        alarmReports = AlarmReports(http, enrolment::sendingApi, ::deviceId, connectivity, filesDir)
+        commands.onOpened = { alarmReports.flush() }
         kioskController = kioskController(
             filesDir,
             WallClock,
@@ -223,5 +229,6 @@ class LocatorApplication : Application() {
     fun enrolmentChanged() {
         sender.wake()
         commands.connectNow()
+        thread(name = "alarm-reports") { alarmReports.flush() }
     }
 }
