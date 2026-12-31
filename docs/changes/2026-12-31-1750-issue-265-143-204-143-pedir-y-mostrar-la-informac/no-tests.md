@@ -1,0 +1,3 @@
+No red tests are possible for this change: the contract `docs/specifications/device-info/contract.md` and the technical specification say the `agent` component takes no part in `REQUEST_DEVICE_INFO` and is "not affected". There is no new behaviour to implement in `agent/`, so nothing can fail before an implementation.
+
+The test cases (TC-001..TC-004) are boundary guards that must hold both before and after the change. They are added to `agent/tests/run.sh` as non-regression checks (network scan, `/device-info/` route, capture scan, IMEI/ICCID/SIM reads, `REQUEST_DEVICE_INFO`/`request_id` mentions), and they pass on the base branch by design. The full suite passes under `sh` and `busybox sh` (348 tests, 0 failures).
