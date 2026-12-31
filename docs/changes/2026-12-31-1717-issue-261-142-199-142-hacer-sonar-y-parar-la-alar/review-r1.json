@@ -1,0 +1,26 @@
+[
+  {
+    "file": "agent/tests/run.sh",
+    "line": 1810,
+    "category": "test",
+    "body": "TC-103 asserts the absence of calls ('no alarm/sound call') after running cycles. The grep patterns (e.g. 'audio') and the '^(settings|input) ' count are a negative check on the fake call log. They pass trivially on the current code, so the test is not red-first and would not catch a different spelling of the call. Consider keeping it as a regression guard but say so in the comment.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "agent/tests/run.sh",
+    "line": 1773,
+    "category": "simplify",
+    "body": "TC-101/TC-102/TC-106/TC-107 repeat 'cat \"$module\"/*.sh \"$module\"/lib/*.sh | grep ...' five times. Extract a helper such as module_grep() to avoid duplication, as the neighbouring tests would also benefit.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "agent/tests/run.sh",
+    "line": 1837,
+    "category": "test",
+    "body": "TC-106 checks README wording with grep -F on exact sentences ('eight in all', 'never touches the emergency call, ...'). This couples the test to prose, so a harmless rewording breaks it. Prefer asserting the boundary only where the README already has a standard phrase.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

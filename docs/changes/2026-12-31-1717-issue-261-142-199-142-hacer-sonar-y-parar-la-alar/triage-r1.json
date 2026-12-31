@@ -1,0 +1,5 @@
+[
+  {"id": "R1-01", "blocking": false, "reason": "TC-103 is a negative regression guard by design (the agent must not sound or touch audio); a passing absence check on current code is expected and not a defect.", "followup": "note", "todo": "In `agent/tests/run.sh` around line 1810 (TC-103), add a comment stating the check is a regression guard on the fake call log and lists the call spellings it covers."},
+  {"id": "R1-02", "blocking": false, "reason": "Duplication of the module grep pipeline is a readability matter, with no behavioural consequence.", "followup": "note", "todo": "In `agent/tests/run.sh` around line 1773, extract a `module_grep()` helper for `cat \"$module\"/*.sh \"$module\"/lib/*.sh | grep ...` and reuse it in TC-101/102/106/107."},
+  {"id": "R1-03", "blocking": false, "reason": "Exact-sentence README checks are brittle against rewording but still prove the documented boundary today; not a correctness issue.", "followup": "note", "todo": "In `agent/tests/run.sh` around line 1837 (TC-106), loosen README assertions to key terms instead of full sentences."}
+]

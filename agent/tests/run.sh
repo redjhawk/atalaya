@@ -1770,6 +1770,104 @@ for term in 'anti-theft-alerts' 'RELOAD_ANTI_THEFT' 'pending' 'activation_id' 'n
         "$(cat "$module"/*.sh "$module"/lib/*.sh | grep -F -- "$term" || true)"
 done
 
+# ---- anti-theft alarm (#261, part of #199): the agent is not a party of the alarm contract ----
+
+# TC-101 (contract): no network command or URL, none of the contract's routes; a planted report post fails it.
+check "TC-101 the module with the alarm contract never talks to the network" "" "$(network_hits "$module")"
+for term in '/commands/' '/anti-theft-alarm/' '/ack' '/reports'; do
+    check "TC-101 the module never mentions the contract route $term" "" \
+        "$(cat "$module"/*.sh "$module"/lib/*.sh | grep -F -- "$term" || true)"
+done
+copy_module
+plant service.sh 'curl http://x/anti-theft-alarm/dev-a/reports'
+check "TC-101 a planted alarm report post fails the network check" "fails" "$(verdict "$(network_hits "$copy")")"
+drop_copy
+
+# TC-102 (contract): no capture, no sound or siren playback; planted audio and record still fail.
+check "TC-102 the module with the alarm contract never captures" "" "$(capture_hits "$module")"
+check "TC-102 the module never plays a sound or a siren" "" \
+    "$(cat "$module"/*.sh "$module"/lib/*.sh | grep -iE 'siren|ringtone|SOUND_ALARM|STOP_ALARM|cmd media|media play|keyevent|volume' || true)"
+for line in 'audio' 'record'; do
+    copy_module
+    plant service.sh "$line"
+    check "TC-102 '$line' in a script still fails the capture check" "fails" "$(verdict "$(capture_hits "$copy")")"
+    drop_copy
+done
+
+# TC-103 (contract): full watchdog cycles (locator present, removed and reinstalled, kiosk applied and restored) never
+# issue an alarm, sound, volume or key call.
+alarm_calls() {
+    grep -iE 'SOUND_ALARM|STOP_ALARM|ringtone|audio|cmd media|settings put system volume|input keyevent' \
+        "$WORK/calls" || true
+}
+setup
+fixture
+install_fake_locator
+out=$(check_once "")
+touch "$WORK/running"
+out=$(check_once "$out")
+rm -f "$WORK/apk" "$WORK/app/base.apk"
+out=$(check_once "$out")
+kstate LOCKED
+ticks 10
+kiosk_maintain
+check_once "$out" > /dev/null
+kstate NORMAL
+ticks 10
+check "TC-103 watchdog and kiosk cycles make no alarm, sound, volume or key call" "" "$(alarm_calls)"
+check "TC-103 the cycles touch no settings or input" "0" "$(grep -cE '^(settings|input) ' "$WORK/calls" || true)"
+teardown
+
+# TC-104 (contract): only the declared ones among the eight are granted; no permission is added for the alarm.
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+fake_permissions "$FIVE SEND_SMS" ""
+check_once "" > /dev/null
+check "TC-104 a locator declaring six of the eight gets exactly those six grants" \
+    "$(for p in $FIVE SEND_SMS; do echo "pm grant com.jorge.locator android.permission.$p"; done | sort)" \
+    "$(grep '^pm grant' "$WORK/calls" | sort)"
+teardown
+setup
+echo /data/app/locator-1/base.apk > "$WORK/apk"
+: > "$WORK/granted"
+check_once "" > /dev/null
+check "TC-104 unreadable permission state: exactly the eight are granted, nothing for the alarm" \
+    "$(for p in $ALL; do echo "pm grant com.jorge.locator android.permission.$p"; done | sort)" \
+    "$(grep '^pm grant' "$WORK/calls" | sort)"
+teardown
+
+# TC-105: with the kiosk applied, the alarm screen, the emergency dialer and an incoming call stay in front.
+setup
+fixture
+kstate LOCKED
+ticks 10
+given_hardened TC-105
+for screen in com.example.clock/com.example.clock.alarms.AlarmActivity \
+    com.example.dialer/com.android.phone.EmergencyDialer com.example.dialer/.InCallActivity; do
+    r=$(calls 'am start')
+    echo "$screen" > "$WORK/dev/fg"
+    ticks 2
+    check "TC-105 the alarm-related screen is left in front: $screen" "$r $screen" "$(calls 'am start') $(fg)"
+done
+teardown
+
+# TC-106 (contract): the README keeps its boundaries and does not mention the alarm commands.
+check "TC-106 agent/README.md says the module never talks to the network" "yes" \
+    "$(yes_no grep -qiE 'never (talks to|reaches) the network|no network' "$readme")"
+check "TC-106 agent/README.md says the agent never touches an alarm, the volume or power keys" "yes" \
+    "$(yes_no grep -qF 'never touches the emergency call, SOS, an alarm, the volume or power keys' "$readme")"
+check "TC-106 agent/README.md says eight permissions" "yes" "$(yes_no grep -qF 'eight in all' "$readme")"
+check "TC-106 agent/README.md does not mention SOUND_ALARM or STOP_ALARM" "" \
+    "$(grep -E 'SOUND_ALARM|STOP_ALARM' "$readme" || true)"
+
+# TC-107: no real-looking fingerprint, hostname, token or coordinates in the agent's files.
+check "TC-107 the agent's files hold no fingerprint, token or coordinates" "" \
+    "$(cat "$module"/*.sh "$module"/lib/*.sh "$readme" |
+        grep -iE '([0-9a-f]{2}:){15,}[0-9a-f]{2}|[0-9a-f]{40,}|bearer [a-z0-9]|-?[0-9]{1,3}\.[0-9]{5,}, *-?[0-9]{1,3}\.[0-9]{5,}' || true)"
+check "TC-107 the agent's files name no real hostname" "" \
+    "$(cat "$module"/*.sh "$module"/lib/*.sh | grep -iE '[a-z0-9-]+\.(com|net|org|io|dev)(/|$|[^a-z.])' |
+        grep -viE 'com\.(jorge|example|android)' || true)"
+
 # ---- documentation (#215) ----
 
 check "TC-023 the README says the suite runs under busybox sh, also with standalone applets" "yes" \
