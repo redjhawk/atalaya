@@ -1,0 +1,42 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/alarm/Alarm.kt",
+    "line": 91,
+    "category": "spec",
+    "body": "TC-116/TC-118 (FR-ALARM-029): a kept report is 'resent when the command connection opens or the network returns' and 'sent after enrolment completes'. `AlarmReports.flush()` is documented for exactly that, but nothing in `src/main` constructs `AlarmReports` or calls `flush()` (grep finds `AlarmReports` only in Alarm.kt): no hook on CommandChannel open or on enrolment completion. Only the connectivity callback would resend, so a report kept because the device was not enrolled stays on disk until a network change happens. Suggested fix: wire `AlarmReports` where the other device-API clients are built (mutual TLS client, api/deviceId providers, files dir) and call `flush()` when the command connection opens and when enrolment completes.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/alarm/Alarm.kt",
+    "line": 58,
+    "category": "nit",
+    "body": "Primitive obsession: ReportOutcome.Taken carries `status: String`, which the server contract limits to a few values. A small enum would avoid stringly-typed comparisons later, once the next use cases of #142 consume it.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/alarm/Alarm.kt",
+    "line": 73,
+    "category": "readability",
+    "body": "The `init` block registers a callback that can call `flush()` on a background thread while `kept` is still being set up. The `@Synchronized` methods guard `kept`, but `connectivity.onAvailable` is only safe because it fires later. Declare `file` and `kept` before `init`, as is done now, and add a short comment saying the callback never fires during construction.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/alarm/Alarm.kt",
+    "line": 105,
+    "category": "nit",
+    "body": "`keptCount()` is public and only the tests appear to use it. If so, it is test-only surface. Consider `internal`, or drop it and check through the server and the file.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/alarm/Alarm.kt",
+    "line": 112,
+    "category": "nit",
+    "body": "Comment says '[body] is the last one kept' and `report` builds `text` from `body` only to append it. Take a String or an already-serialised report, which would simplify the signature.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]
