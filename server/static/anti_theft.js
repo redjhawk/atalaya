@@ -2,9 +2,9 @@
 
 // The anti-theft mode page of a device (#151): its state and the actions
 // activate, renew and deactivate; its alert numbers (a form sent whole);
-// and the alerts of the most recent activation. State and alerts are
-// refreshed every 10 s while the tab is visible; the form is never touched
-// by a refresh. Built with DOM nodes and textContent only.
+// the alerts of the most recent activation; and its alarm (#199). State,
+// alerts and alarm are refreshed every 10 s while the tab is visible; the
+// form is never touched by a refresh. Built with DOM nodes and textContent only.
 (() => {
   const REFRESH_EVERY = 10000;
   const MAX_NUMBERS = 5;
@@ -90,6 +90,7 @@
   }
 
   function renderState(body) {
+    showAlarmButtons(body.activation !== null);
     show('state', body.activation === null
       ? 'Inactivo'
       : 'Activo hasta ' + formatTime(body.activation.ends_at));
@@ -135,10 +136,118 @@
     } catch {
       // The failure message is already set.
     }
-    if (done) await Promise.all([loadState(), loadAlerts()]);
+    if (done) await Promise.all([loadState(), loadAlerts(), loadAlarm()]);
     show('action-status', message);
     acting = false;
     for (const id of ACTIONS) byId(id).disabled = false;
+  }
+
+  // Alarm (#199): the current alarm, and sound and stop while the mode is
+  // active.
+
+  const STOP_REASON_TEXT = {
+    panel: 'desde el panel',
+    timeout: 'a los 15 minutos',
+    pin: 'con el PIN en el móvil',
+    mode_ended: 'por fin del modo',
+    expired_undelivered: 'caducada sin entregar',
+  };
+  const ALARM_BUTTONS = ['alarm-sound', 'alarm-stop'];
+  let alarmActing = false;
+
+  /** The lines that describe `alarm` at `nowMs`: its state, then the stop request. */
+  function alarmText(alarm, nowMs) {
+    if (alarm === null) return ['Sin alarma', ''];
+    let state;
+    switch (alarm.status) {
+      case 'pending':
+        state = 'Pendiente: esperando a que el device la reciba';
+        break;
+      case 'ringing':
+        state = alarm.ends_at > nowMs
+          ? 'Sonando, quedan ' + Math.ceil((alarm.ends_at - nowMs) / 60000) + ' min'
+          : 'Sonando: debía pararse a las ' + formatTime(alarm.ends_at);
+        break;
+      case 'stopped':
+        state = 'Parada: ' + (STOP_REASON_TEXT[alarm.stop_reason] ?? alarm.stop_reason) +
+          ' · ' + formatTime(alarm.ended_at);
+        break;
+      case 'error':
+        state = 'Error: el device no pudo hacerla sonar';
+        break;
+      default:
+        state = String(alarm.status);
+    }
+    const active = alarm.status === 'pending' || alarm.status === 'ringing';
+    const stop = alarm.stop_request && alarm.stop_request.status;
+    let extra = '';
+    if (active && (stop === 'pending' || stop === 'sent')) {
+      extra = 'Parada pedida, esperando al device';
+    } else if (stop === 'error') {
+      extra = 'El device no pudo pararla';
+    }
+    return [state, extra];
+  }
+
+  function isAlarm(alarm) {
+    return alarm === null || (alarm && typeof alarm === 'object' &&
+      typeof alarm.status === 'string');
+  }
+
+  function renderAlarm(alarm) {
+    const [state, extra] = alarmText(alarm, Date.now());
+    show('alarm-state', state);
+    show('alarm-stop-state', extra);
+  }
+
+  function showAlarmButtons(active) {
+    for (const id of ALARM_BUTTONS) byId(id).hidden = !active;
+  }
+
+  /** Loads the current alarm; returns whether it was shown. The block is
+   * shown only after its first load, so its first view is never empty. */
+  async function loadAlarm() {
+    const result = await read(base + '/alarm');
+    if (unknown) return false;
+    if (result.kind === 'unknown') {
+      setUnknown();
+      return false;
+    }
+    byId('alarm').hidden = false;
+    if (result.kind === 'ok' && result.body && isAlarm(result.body.alarm)) {
+      renderAlarm(result.body.alarm);
+      if (!alarmActing) show('alarm-status', '');
+      return true;
+    }
+    show('alarm-status', 'No se pudo cargar la alarma');
+    return false;
+  }
+
+  async function actAlarm(action, failure) {
+    if (alarmActing) return;
+    alarmActing = true;
+    for (const id of ALARM_BUTTONS) byId(id).disabled = true;
+    show('alarm-status', '');
+    let message = failure;
+    try {
+      const response = await fetch(base + '/alarm/' + action, { method: 'POST' });
+      if (response.status === 200 || response.status === 201) {
+        const alarm = await response.json();
+        if (isAlarm(alarm) && alarm !== null) {
+          renderAlarm(alarm);
+          message = '';
+        }
+      } else if (response.status === 409) {
+        message = (await response.text()).trim();
+      } else if (response.status === 404) {
+        setUnknown();
+      }
+    } catch {
+      // The failure message is already set.
+    }
+    show('alarm-status', message);
+    alarmActing = false;
+    for (const id of ALARM_BUTTONS) byId(id).disabled = false;
   }
 
   // Alert numbers: the saved list, and the rows the form edits.
@@ -355,7 +464,8 @@
   async function refresh() {
     if (refreshing || unknown || document.visibilityState !== 'visible') return;
     refreshing = true;
-    const [state, alerts] = await Promise.all([loadState(), loadAlerts()]);
+    // A failed alarm load says so in its own block only.
+    const [state, alerts] = await Promise.all([loadState(), loadAlerts(), loadAlarm()]);
     refreshing = false;
     if (unknown) return;
     show('refresh-status', state && alerts ? '' : 'No se pudo actualizar la página.');
@@ -368,8 +478,12 @@
   for (const id of ACTIONS) byId(id).addEventListener('click', () => act(id));
   byId('add-number').addEventListener('click', addNumber);
   byId('save-numbers').addEventListener('click', save);
+  byId('alarm-sound').addEventListener('click', () => actAlarm('sound', 'No se pudo hacer sonar'));
+  byId('alarm-stop').addEventListener('click', () => actAlarm('stop', 'No se pudo parar'));
 
-  Promise.all([loadState(), loadNumbers(), loadAlerts()]).then(() => {
+  // The alarm is shown once the state has set its buttons.
+  const stateThenAlarm = loadState().then(loadAlarm);
+  Promise.all([stateThenAlarm, loadNumbers(), loadAlerts()]).then(() => {
     if (unknown) return;
     byId('loading').hidden = true;
     timer = setInterval(refresh, REFRESH_EVERY);

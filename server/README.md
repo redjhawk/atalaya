@@ -759,6 +759,73 @@ whole by «Guardar números»), a notice while the saved list is empty, and the 
 event and number. State and alerts are read again every 10 s while the tab is visible; the form is never reloaded.
 The page, `anti_theft.js` and `anti_theft.css` are compiled into the binary.
 
+## Alarma del modo antirrobo
+
+While the anti-theft mode of a device is vigente, the panel makes the phone ring at full volume (the alarm) and stops
+it (#199). The server never assumes the alarm rings or stopped until the device says so, except when the sound order
+was never delivered. The alarm sends no SMS and makes no call to the alert numbers; it creates no
+`ANTI_THEFT_CHANGED`, no `RELOAD_ANTI_THEFT` and no event of the mode.
+
+| Route | Listener |
+| --- | --- |
+| `POST /anti-theft/{device}/alarm/sound` | panel (port 8081) only |
+| `POST /anti-theft/{device}/alarm/stop` | panel (port 8081) only |
+| `GET /anti-theft/{device}/alarm` | panel (port 8081) only: `{"alarm": <alarm or null>}`, the current alarm |
+| `GET /anti-theft/{device}/alarms` | panel (port 8081) only: `{"alarms": [...]}`, newest first |
+| `POST /anti-theft-alarm/{device}/reports` | device API (port 8080) only, identity as on telemetry |
+
+Each route answers `404` on the other listener. The panel routes read no body and no fingerprint header.
+
+Alarm object, fields in this order:
+
+```json
+{"id":3,"activation_id":7,"status":"ringing","requested_by":"panel","requested_at":1700000001000,
+ "started_at":1700000005000,"ends_at":1700000905000,"ended_at":null,"stop_reason":null,
+ "stop_request":{"by":"panel","at":1700000300000,"status":"sent"},"pin_failures":[{"at":1700000100000}]}
+```
+
+- `status`: `pending` (the sound order exists, not yet confirmed), `ringing` (the device acked `ok`), `stopped`, or
+  `error` (the device acked `error` to the sound order). A `stopped` or `error` alarm never changes again, except for
+  new PIN failures.
+- `stop_reason` (only with `stopped`): `panel`, `timeout`, `pin`, `mode_ended`, `expired_undelivered`.
+- `ends_at` is `started_at` + 15 minutes: the siren lasts 15 minutes, counted by the device.
+- `stop_request`: the latest stop order, `by` `panel` or `server`, with the status of its `STOP_ALARM`.
+
+Commands `SOUND_ALARM` and `STOP_ALARM` are delivered and acked like any command, with exactly `id`, `type`, `alarm_id`,
+`status` and `created_at`. An `ok` ack of `SOUND_ALARM` makes the alarm `ringing`; an `error` ack makes it `error`. An
+`ok` ack of `STOP_ALARM` makes it `stopped` (`panel`, or `mode_ended` when the server asked); an `error` ack leaves it
+unchanged. A `SOUND_ALARM` still undelivered 15 minutes after `requested_at` (the instant included, also across a
+restart) is annulled and never delivered (its ack gets `404`); the alarm becomes `stopped` with `expired_undelivered`
+and `ended_at` = `requested_at` + 15 minutes. When an alarm stops, its pending alarm commands are annulled.
+
+When the activation closes (deactivation or expiry), an undelivered sound order is annulled and the alarm is `stopped`
+with `mode_ended`; a ringing or delivered alarm gets a `STOP_ALARM` from `server`.
+
+Sound: `201` with a new `pending` alarm and its `SOUND_ALARM`; `200` with the current alarm when it is already
+`pending` or `ringing`. Stop: `200`; an undelivered alarm is stopped at once (`panel`), otherwise one `STOP_ALARM` is
+created (a repeat while it is `pending` or `sent` creates nothing).
+
+Reports from the device (JSON, at most 64 KiB):
+
+```json
+{"type": "STOPPED", "alarm_id": 3, "reason": "timeout"}
+{"type": "PIN_FAILED", "alarm_id": 3, "at": 1700000100000}
+```
+
+`STOPPED` takes `reason` `timeout`, `pin` or `mode_ended`; `PIN_FAILED` is stored once per `at`. The answer is
+`200 {"alarm_id": 3, "status": "stopped"}` with the alarm status after the report. Example:
+`POST /anti-theft-alarm/dev-a/reports` with the header of `fp-a`.
+
+| Code | Cause |
+| --- | --- |
+| `200` | Sound with an active alarm, stop, queries, and an accepted or repeated report. |
+| `201` | Sound created a new alarm. |
+| `400` | Report body `invalid report`: not JSON, unknown `type`, missing or mistyped field, other `reason`, `alarm_id < 1`, `at < 0`. |
+| `401` | Report identity failure, as on telemetry, before the body is read. |
+| `404` | Panel: `device not found`. Report: `alarm not found` (unknown or another device's alarm). |
+| `409` | Sound or stop: `el modo antirrobo no está activo`; stop: `no hay alarma que parar`; report: `status conflict` (`STOPPED` on `error`, or any report on an undelivered alarm). |
+| `503` | `database unavailable`; nothing is half written. |
+
 ## Lock page: GET /lock/{device}
 
 Panel listener only (port 8081, #130); it does not exist on the device API. Open
