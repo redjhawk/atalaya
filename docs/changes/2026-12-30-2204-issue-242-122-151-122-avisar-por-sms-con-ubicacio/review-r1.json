@@ -1,0 +1,42 @@
+[
+  {
+    "file": "server/src/anti_theft_alerts.rs",
+    "line": 569,
+    "category": "spec",
+    "body": "Contract §2: a result element has 'exactly these keys, with at least one of sms and call', where sms/call is an optional *status object*, and a '400' is due for 'a missing, extra or wrongly typed key'. `ResultBody.sms`/`call` are `#[serde(default)] Option<StatusBody>`, so `\"sms\": null` deserialises as absent and is accepted (e.g. `{\"name\":..,\"number\":..,\"sms\":null,\"call\":{...}}` returns 200). A null is a wrongly typed key and must be rejected with `400 invalid result: ...`. Suggested fix: use a custom deserializer that distinguishes absent from null (e.g. `Option<Option<StatusBody>>` with `deserialize_with` and reject `Some(None)`), and add a test case for `sms: null`.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "server/src/anti_theft_alerts.rs",
+    "line": 753,
+    "category": "simplify",
+    "body": "Duplicated code: the SMS and call UPDATE statements in store_outcome differ only in the column prefix. Fold them into one helper taking the column prefix (from a fixed 'sms'/'call' pair, never user input), or one UPDATE with COALESCE on bound values.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "server/src/anti_theft_alerts.rs",
+    "line": 726,
+    "category": "readability",
+    "body": "Primitive obsession: statuses ('pending', 'sent', 'done', 'failed', 'not_sent_offline'), event types (EVENT_TYPES) and reasons are bare strings matched in several places (checked_status, store_outcome, read_alerts compares e.kind == \"EXPIRED\"). Consider a small enum with as_str/parse so the vocabulary lives in one place.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "server/src/anti_theft_alerts.rs",
+    "line": 647,
+    "category": "nit",
+    "body": "ok_or(format!(...)) builds the message eagerly even on success. Use ok_or_else, as the surrounding code does for the name check.",
+    "axis": "standards",
+    "id": "R1-04"
+  },
+  {
+    "file": "server/src/anti_theft_alerts.rs",
+    "line": 132,
+    "category": "nit",
+    "body": "parse_numbers returns Spanish problem text while parse_results returns English text. Mixed languages inside one module; keep one convention for user-facing error text, or note why the panel text is Spanish.",
+    "axis": "standards",
+    "id": "R1-05"
+  }
+]
