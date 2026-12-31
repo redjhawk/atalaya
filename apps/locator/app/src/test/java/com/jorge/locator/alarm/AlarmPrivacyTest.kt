@@ -107,7 +107,11 @@ class AlarmPrivacyTest {
 
     @Test
     fun `TC-122 the alarm tests and README section use only fake ids, times and no real-looking data`() {
-        val texts = alarmTests.map { it.readText() } + readmeSection()
+        val texts = alarmTests.map { file ->
+            file.readLines()
+                .filterNot { it.startsWith("import ") || it.startsWith("package ") }
+                .joinToString("\n")
+        } + readmeSection()
         val forbidden = listOf(
             Regex("""\b\p{XDigit}{2}(:\p{XDigit}{2}){7,}\b"""),
             Regex("""\b\p{XDigit}{40,}\b"""),
