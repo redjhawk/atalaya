@@ -23,6 +23,7 @@ use sqlx::SqlitePool;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep_until, timeout};
 
+use crate::anti_theft_alarm;
 use crate::commands::{self, AckOutcome, Command, CommandStatus};
 use crate::identity::{self, DeviceState, Identity, still_enrolled};
 use crate::retention::Clock;
@@ -276,7 +277,7 @@ async fn run(
         keep_alive,
         _registration,
     } = session;
-    let end = match flush_pending(&mut socket, &pool, &identity).await {
+    let end = match flush_pending(&mut socket, &pool, &clock, &identity).await {
         Ok(()) => {
             serve(
                 &mut socket,
@@ -307,8 +308,11 @@ async fn run(
 async fn flush_pending(
     socket: &mut WebSocket,
     pool: &SqlitePool,
+    clock: &Clock,
     identity: &Identity,
 ) -> Result<(), End> {
+    // An expired order must not be listed: its row is gone after this.
+    let _ = anti_theft_alarm::expire_device(pool, &identity.device, clock.now_ms()).await;
     let ids: Vec<i64> = sqlx::query_scalar(
         "SELECT id FROM commands WHERE device_id = ? AND status = 'pending' \
          ORDER BY created_at, id",
@@ -318,7 +322,7 @@ async fn flush_pending(
     .await
     .unwrap_or_default();
     for id in ids {
-        send_command(socket, pool, identity, id).await?;
+        send_command(socket, pool, clock, identity, id).await?;
     }
     Ok(())
 }
@@ -362,7 +366,7 @@ async fn serve(
                 let Some(Deliver { command_id, reply }) = request else {
                     return End::Close(NORMAL);
                 };
-                match send_command(socket, pool, identity, command_id).await {
+                match send_command(socket, pool, clock, identity, command_id).await {
                     Ok(delivery) => {
                         let _ = reply.send(delivery);
                     }
@@ -400,11 +404,12 @@ async fn receive_ack(pool: &SqlitePool, identity: &Identity, text: &[u8], now: i
 async fn send_command(
     socket: &mut WebSocket,
     pool: &SqlitePool,
+    clock: &Clock,
     identity: &Identity,
     command_id: i64,
 ) -> Result<Delivery, End> {
     // A database fault sends nothing and keeps the connection.
-    try_send_command(socket, pool, identity, command_id)
+    try_send_command(socket, pool, identity, command_id, clock.now_ms())
         .await
         .unwrap_or(Ok(Delivery::NotSent))
 }
@@ -414,7 +419,9 @@ async fn try_send_command(
     pool: &SqlitePool,
     identity: &Identity,
     command_id: i64,
+    now: i64,
 ) -> Result<Result<Delivery, End>, sqlx::Error> {
+    anti_theft_alarm::expire_device(pool, &identity.device, now).await?;
     let mut tx = pool.begin_with("BEGIN IMMEDIATE").await?;
     if !still_enrolled(&mut tx, identity).await? {
         return Ok(Err(End::Close(POLICY)));
@@ -422,7 +429,7 @@ async fn try_send_command(
     let row = sqlx::query(
         "UPDATE commands SET status = 'sent' \
          WHERE id = ? AND device_id = ? AND status = 'pending' \
-         RETURNING id, type, reason, status, created_at",
+         RETURNING id, type, reason, alarm_id, status, created_at",
     )
     .bind(command_id)
     .bind(&identity.device)

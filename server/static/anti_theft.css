@@ -65,6 +65,10 @@ button {
   background: #fff6e0;
 }
 
+#alarm-state {
+  font-weight: 600;
+}
+
 .recipients {
   padding-left: 1.25rem;
 }
