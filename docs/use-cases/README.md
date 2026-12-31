@@ -38,6 +38,17 @@ Capturas del modo antirrobo en el panel (`docs/specifications/burst-panel/functi
 
 FR-BURSTPANEL-017 y FR-BURSTPANEL-018 (documentación y datos de ejemplo) no tienen comportamiento visible y no pertenecen a ningún caso de uso.
 
+## burst-retention
+
+Retención de 30 días de las ráfagas (`docs/specifications/burst-retention/functional.md`, `FR-BURSTRET`, #157, parte de #141).
+
+- [UC-BURSTRET-001](burst-retention/UC-BURSTRET-001-purgar-las-rafagas-con-mas-de-30-dias.md): la purga borra las ráfagas con más de 30 días y sus archivos y conserva lo demás.
+- [UC-BURSTRET-002](burst-retention/UC-BURSTRET-002-purgar-las-rafagas-al-arrancar.md): la purga del arranque, antes de la primera petición.
+- [UC-BURSTRET-003](burst-retention/UC-BURSTRET-003-registrar-una-rafaga-antigua-o-purgada.md): registrar una ráfaga ya antigua o un ID purgado.
+- [UC-BURSTRET-004](burst-retention/UC-BURSTRET-004-fallo-al-purgar-las-rafagas.md): si la purga falla, el server sigue y no deja ráfagas parciales.
+
+FR-BURSTRET-008 y FR-BURSTRET-009 (documentación y pruebas) no tienen comportamiento visible y no pertenecen a ningún caso de uso.
+
 ## telemetry-batch
 
 Especificación: [telemetry-batch](../specifications/telemetry-batch/functional.md).
