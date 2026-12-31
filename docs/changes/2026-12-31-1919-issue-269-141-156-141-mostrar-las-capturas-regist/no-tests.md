@@ -1,0 +1,3 @@
+The `agent` component is not affected by #156 (technical specification and `docs/specifications/burst-panel/contract.md`): the module never talks to the network, never captures and consumes no burst-panel route. There is no new behaviour to implement in `agent/`, so no test can fail before an implementation: a red phase is impossible.
+
+The test cases TC-001..TC-005 of `testcases.md` are non-regression guards. They are written in `agent/tests/run.sh` (section "burst panel (#156, #269)") and pass on the base branch, as they must: they prove the module stays unaffected (no contract route fragment, no network, no capture, the same eight permission grants, no new fake Android command).

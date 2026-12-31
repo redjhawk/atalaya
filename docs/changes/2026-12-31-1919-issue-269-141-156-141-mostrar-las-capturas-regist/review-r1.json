@@ -1,0 +1,26 @@
+[
+  {
+    "file": "agent/tests/run.sh",
+    "line": 1777,
+    "category": "test",
+    "body": "TC-001 corner case: 'Nested lib scripts included'. The search uses `cat \"$module\"/*.sh \"$module\"/lib/*.sh`, which only reads one level of lib/; a route fragment in agent/module/lib/sub/x.sh would pass unnoticed. Suggested fix: search with `find \"$module\" -name '*.sh'` (as network_hits does for TC-002), and optionally add a planted-fragment mutation case like the one for TC-002.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "agent/tests/run.sh",
+    "line": 1812,
+    "category": "test",
+    "body": "TC-005 asserts the exact list of fake binaries in $WORK/bin. It verifies the test harness, not module behaviour, and breaks whenever any later change legitimately adds a fake command (factory-testing-rules: tests coupled to setup, not public behaviour). Suggested fix: drop it; the suite already fails if the module calls a command with no fake.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "agent/tests/run.sh",
+    "line": 1777,
+    "category": "readability",
+    "body": "TC-001 greps for generic words ('captures', 'bursts') in every non-comment script line. It can fail on unrelated future text such as a log message or variable name. Suggested fix: narrow the terms to route-shaped strings (for example '/captures/', 'anti-theft/') or comment why the broad match is deliberate.",
+    "axis": "standards",
+    "id": "R1-03"
+  }
+]

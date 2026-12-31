@@ -1,0 +1,14 @@
+{
+  "issue": 269,
+  "stage": "merge",
+  "round": 1,
+  "series_start": 0,
+  "pr": 281,
+  "components": [
+    "agent"
+  ],
+  "split_parent": 156,
+  "contract": "docs/specifications/burst-panel/contract.md",
+  "parent_change": "docs/changes/2026-12-31-0900-issue-156-141-mostrar-las-capturas-registradas-en",
+  "reviewed_head": "821fce512eeb812ad0c4a24c743c62a07ceb19ba"
+}
