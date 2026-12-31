@@ -1,7 +1,7 @@
 {
   "issue": 263,
-  "stage": "review",
-  "round": 0,
+  "stage": "triage",
+  "round": 1,
   "series_start": 0,
   "pr": 278,
   "components": [
@@ -10,5 +10,6 @@
   "split_parent": 204,
   "contract": "docs/specifications/device-info/contract.md",
   "parent_change": "docs/changes/2026-12-31-0844-issue-204-143-pedir-y-mostrar-la-informacion-del",
-  "test_problem_returns": 1
+  "test_problem_returns": 1,
+  "reviewed_head": "ad68aa9945b08fc266444d05f7aa6315e3f5d21d"
 }
