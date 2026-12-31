@@ -1,0 +1,7 @@
+[
+  {"id": "R1-01", "blocking": true, "fix": "code", "reason": "Confirmed: AlarmReports is never constructed in src/main and nothing calls its flush() on command connection open or enrolment completion, so FR-ALARM-029 (TC-116/TC-118) is unmet in the running app.", "followup": "none"},
+  {"id": "R1-02", "blocking": false, "reason": "Stringly-typed status is a style concern with no current consumer comparing it.", "followup": "note", "todo": "Consider an enum for `ReportOutcome.Taken.status` in `apps/locator/app/src/main/java/com/jorge/locator/alarm/Alarm.kt:58` once later #142 use cases consume it."},
+  {"id": "R1-03", "blocking": false, "reason": "Reviewer agrees the current declaration order is already safe; only a clarifying comment is suggested.", "followup": "note", "todo": "Add a comment in `apps/locator/app/src/main/java/com/jorge/locator/alarm/Alarm.kt:73` that the connectivity callback never fires during construction."},
+  {"id": "R1-04", "blocking": false, "reason": "Test-only public accessor; harmless surface.", "followup": "note", "todo": "Consider making `keptCount()` in `apps/locator/app/src/main/java/com/jorge/locator/alarm/Alarm.kt:105` internal."},
+  {"id": "R1-05", "blocking": false, "reason": "Signature simplification only; no behaviour impact.", "followup": "note", "todo": "Simplify the `report` signature near `apps/locator/app/src/main/java/com/jorge/locator/alarm/Alarm.kt:112` to take the serialised report."}
+]
