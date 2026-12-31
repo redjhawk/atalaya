@@ -361,6 +361,23 @@ Desde #146 (aviso al device):
 FR-ANTITHEFT-030, FR-ANTITHEFT-042 y FR-ANTITHEFT-051 (documentación en `server/README.md`) no tienen comportamiento visible y no
 pertenecen a ningún caso de uso.
 
+## anti-theft-alarm
+
+Alarma del modo antirrobo desde el panel (`docs/specifications/anti-theft-alarm/functional.md`, `FR-ALARM`, #199, parte de #142). Cambio sensible (adyacente al SOS y al modo antirrobo): requiere revisión humana.
+
+- [UC-ALARM-001](anti-theft-alarm/UC-ALARM-001-hacer-sonar-la-alarma.md): hacer sonar la alarma; pendiente, sonando o error según el ack.
+- [UC-ALARM-002](anti-theft-alarm/UC-ALARM-002-parar-la-alarma-desde-el-panel.md): parar la alarma desde el panel.
+- [UC-ALARM-003](anti-theft-alarm/UC-ALARM-003-caducar-la-orden-no-entregada.md): caducar a los 15 min la orden no entregada.
+- [UC-ALARM-004](anti-theft-alarm/UC-ALARM-004-parar-la-alarma-al-cerrarse-el-modo.md): anular o parar la alarma al cerrarse el modo.
+- [UC-ALARM-005](anti-theft-alarm/UC-ALARM-005-informar-la-parada-y-los-intentos-de-pin.md): el device informa de la parada y de los intentos de PIN fallidos.
+- [UC-ALARM-006](anti-theft-alarm/UC-ALARM-006-consultar-la-alarma-y-su-historial.md): consultar la alarma actual y el registro de alarmas.
+- [UC-ALARM-007](anti-theft-alarm/UC-ALARM-007-usar-el-bloque-alarma-de-la-pagina.md): usar el bloque «Alarma» de la página del modo antirrobo.
+- [UC-ALARM-008](anti-theft-alarm/UC-ALARM-008-rutas-de-la-alarma-solo-en-su-listener.md): las rutas existen solo en su listener.
+- [UC-ALARM-009](anti-theft-alarm/UC-ALARM-009-suprimir-un-device-con-alarmas.md): la supresión borra las alarmas; la purga no.
+
+FR-ALARM-048 y FR-ALARM-049 (documentación y datos de ejemplo) no tienen comportamiento visible y no pertenecen a ningún
+caso de uso.
+
 ## locator-anti-theft-button
 
 Botón del modo antirrobo en la pantalla del locator (`docs/specifications/locator-anti-theft-button/functional.md`, `FR-LOCANTITHEFT`, #150, parte de #122). Cambio sensible (adyacente al SOS): requiere revisión humana.
