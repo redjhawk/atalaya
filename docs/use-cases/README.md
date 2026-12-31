@@ -378,6 +378,23 @@ Alarma del modo antirrobo desde el panel (`docs/specifications/anti-theft-alarm/
 FR-ALARM-048 y FR-ALARM-049 (documentación y datos de ejemplo) no tienen comportamiento visible y no pertenecen a ningún
 caso de uso.
 
+## device-info
+
+Información del device en el modo antirrobo (`docs/specifications/device-info/functional.md`, `FR-DEVINFO`, #204, parte de #143). Cambio sensible (adyacente al modo antirrobo): requiere revisión humana.
+
+- [UC-DEVINFO-001](device-info/UC-DEVINFO-001-pedir-la-informacion-al-activar-el-modo.md): pedir la información al activar el modo.
+- [UC-DEVINFO-002](device-info/UC-DEVINFO-002-pedir-la-informacion-desde-el-panel.md): «Pedir información» desde el panel, sin duplicar la pendiente.
+- [UC-DEVINFO-003](device-info/UC-DEVINFO-003-entregar-el-comando-y-conservar-la-peticion-pendiente.md): entregar el comando; la petición pendiente no caduca.
+- [UC-DEVINFO-004](device-info/UC-DEVINFO-004-responder-con-la-informacion-del-device.md): el device responde; historial del modo o general.
+- [UC-DEVINFO-005](device-info/UC-DEVINFO-005-confirmar-con-error-la-peticion-de-informacion.md): ack `error` del comando.
+- [UC-DEVINFO-006](device-info/UC-DEVINFO-006-consultar-la-informacion-y-sus-respuestas.md): consultar la información actual y todas las respuestas.
+- [UC-DEVINFO-007](device-info/UC-DEVINFO-007-ver-y-pedir-la-informacion-en-la-pagina.md): ver y pedir la información en la página del modo antirrobo.
+- [UC-DEVINFO-008](device-info/UC-DEVINFO-008-rutas-de-la-informacion-solo-en-su-listener.md): las rutas existen solo en su listener.
+- [UC-DEVINFO-009](device-info/UC-DEVINFO-009-suprimir-un-device-con-informacion.md): la supresión borra la información; la purga no.
+
+FR-DEVINFO-039 y FR-DEVINFO-040 (documentación y datos de ejemplo) no tienen comportamiento visible y no pertenecen a
+ningún caso de uso.
+
 ## locator-anti-theft-button
 
 Botón del modo antirrobo en la pantalla del locator (`docs/specifications/locator-anti-theft-button/functional.md`, `FR-LOCANTITHEFT`, #150, parte de #122). Cambio sensible (adyacente al SOS): requiere revisión humana.
