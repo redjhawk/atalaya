@@ -26,7 +26,8 @@ no lleguen; cada archivo llega después en su propia petición.
 
 - Activar, renovar o desactivar el modo antirrobo, los avisos a los números de aviso y el historial del modo en el
   panel (ver, seleccionar o descargar capturas): son otras partes de #141. En este cambio el server acepta una ráfaga
-  del device sin comprobar el estado del modo antirrobo, y ninguna ruta del panel la muestra.
+  del device sin comprobar el estado del modo antirrobo, y ninguna ruta del panel la muestra. Desde #156 el panel
+  lista las ráfagas y sirve sus archivos (`burst-panel`, `FR-BURSTPANEL`).
 - Cómo y cuándo captura el locator la ráfaga, y su reenvío: es del cambio del locator.
 - Retención y purga de las ráfagas: la purga de fixes y muestras (`FR-RETENTION`) no las toca; se conservan hasta la
   supresión del device.
