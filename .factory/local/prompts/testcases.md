@@ -1,0 +1,1 @@
+- Number every case `TC-` followed by exactly three digits (`TC-001`, `TC-002`), with no component or subject in the ID: the gate only recognises that form. In a component part of a split change, number from `TC-001` again and name the component in the heading, not in the ID; a contract case keeps the word "contract" on the same line as its `TC-NNN`.
