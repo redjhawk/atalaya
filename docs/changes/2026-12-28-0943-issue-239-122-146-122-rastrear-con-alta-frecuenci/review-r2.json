@@ -1,0 +1,10 @@
+[
+  {
+    "file": "docs/specifications/locator-anti-theft-tracking/technical.md",
+    "line": 38,
+    "category": "spec",
+    "body": "R1-01 is only partly fixed. Triage asked the code stage to revert its edit of technical.md (TS-ATTRACK-005 and the CommandChannel section). Round 2 reverted the CommandChannel section and the sequential `carryOutAndAck`, but the TS-ATTRACK-005 row is still rewritten in the PR diff. The original row says the query runs in `Listener.onOpen` \"after `acks.flush` and `acks.pending`\", and the rewrite says \"after `acks.flush` and before `acks.pending`\". The two sections of the same file now disagree too: the restored CommandChannel section still says the query comes after the pending `forEach`. The code (CommandChannel.kt onOpen) calls `antiTheftStatus?.statusChanged()` before `acks.pending`. That matches the edited row, not the specified one. Fix: restore the TS-ATTRACK-005 row to its main version, which is outside the editable paths. Then make the code follow it by moving the query after `acks.pending(...)?.forEach { execute(...) }`. If the earlier order really is needed, send the change back to the technical-specification stage.",
+    "axis": "spec",
+    "id": "R2-01"
+  }
+]

@@ -15,6 +15,11 @@ import com.jorge.locator.FakeLocationSource
 import com.jorge.locator.FakeNotificationSurface
 import com.jorge.locator.FakePermissionState
 import com.jorge.locator.FakeTrackingLocation
+import com.jorge.locator.TrackingEvent
+import com.jorge.locator.antitheft.AntiTheftHttp
+import com.jorge.locator.antitheft.AntiTheftStore
+import com.jorge.locator.antitheft.AntiTheftTracking
+import com.jorge.locator.antitheft.NoAntiTheft
 import com.jorge.locator.foreground.BOOT
 import com.jorge.locator.foreground.DISMISSAL
 import com.jorge.locator.foreground.LocationServiceCore
@@ -32,9 +37,11 @@ import com.jorge.locator.queue.QueueSender
 import com.jorge.locator.queue.Recorded
 import com.jorge.locator.queue.ScriptedServer
 import com.jorge.locator.queue.TelemetryClient
+import com.jorge.locator.queue.statusBody
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -45,6 +52,7 @@ import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
@@ -116,6 +124,7 @@ class TrackingHarness(
     private val playServices: Boolean = true,
     var source: FakeLocationSource = hiAfter5s(),
     prev: String? = PREV_JSON,
+    private val withAntiTheft: Boolean = false,
 ) {
     private val clock = test.clockAtT0()
     val responses = ScriptedServer(clock).also { server.dispatcher = it }
@@ -137,6 +146,17 @@ class TrackingHarness(
         private set
     private lateinit var core: LocationServiceCore
     private var process = Job()
+    private lateinit var scope: CoroutineScope
+
+    /**
+     * The real anti-theft state of this process (#146) when built with `withAntiTheft`: saved in [dir], asked to the
+     * test server with a real OkHttp client; without network the query fails as an unreachable server does.
+     */
+    lateinit var antiTheft: AntiTheftTracking
+        private set
+
+    /** The result of every notice and connection open this harness ran, in order. */
+    val refreshResults = mutableListOf<Boolean>()
 
     init {
         dir.mkdirs()
@@ -146,8 +166,14 @@ class TrackingHarness(
 
     private fun open() {
         process = Job(test.backgroundScope.coroutineContext[Job])
-        val scope = CoroutineScope(test.backgroundScope.coroutineContext + process)
+        scope = CoroutineScope(test.backgroundScope.coroutineContext + process)
         queue = OfflineQueue(dir, clock)
+        val statusHttp = AntiTheftHttp(OkHttpClient())
+        antiTheft = AntiTheftTracking(
+            AntiTheftStore(dir),
+            { if (connectivity.isAvailable()) address.current()?.let { statusHttp.fetch(it, STATUS_DEVICE) } else null },
+            scope,
+        )
         val sender = QueueSender(
             queue,
             TelemetryClient(OkHttpClient()),
@@ -172,6 +198,7 @@ class TrackingHarness(
             recognition,
             playServices,
             battery,
+            antiTheft = if (withAntiTheft) antiTheft else NoAntiTheft,
             onReport = { sender.enqueue(it) },
             onPoint = { sender.enqueue(it) },
         )
@@ -340,7 +367,77 @@ class TrackingHarness(
 
     /** `last.json` as text, or null when it does not exist. */
     fun cache(): String? = File(dir, "last.json").takeIf { it.exists() }?.readText()
+
+    // Anti-theft (#146). Times are milliseconds after T0, as in [at].
+
+    /** The `GET /anti-theft-status/` queries the server received. */
+    val statusQueries: Int get() = responses.statusRequests.size
+
+    /** The saved known state, as bytes, or null when there is none. */
+    fun savedState(): List<Byte>? = File(dir, "anti-theft.json").takeIf { it.exists() }?.readBytes()?.toList()
+
+    /** Queues the server's next status answer: `200` with `active` true and `ends_at` T0+[endsAt]. */
+    fun answerActive(endsAt: Long) =
+        responses.answerStatus(statusBody("""{"active": true, "ends_at": ${T0 + endsAt}}"""))
+
+    /** Queues the server's next status answer: `200` with `active` false. */
+    fun answerInactive() = responses.answerStatus(statusBody("""{"active": false, "ends_at": null}"""))
+
+    /** Queues the server's next status answer as it is. */
+    fun answerStatus(code: Int, body: String) =
+        responses.answerStatus(MockResponse().setResponseCode(code).setBody(body))
+
+    /** Every later status query without a queued answer gets `active` true until T0+[endsAt]. */
+    fun alwaysActive(endsAt: Long) {
+        responses.statusOtherwise = { statusBody("""{"active": true, "ends_at": ${T0 + endsAt}}""") }
+    }
+
+    /** An `ANTI_THEFT_CHANGED` reaches the device: its handler runs, as the command channel runs it. */
+    fun notice() {
+        scope.launch { refreshResults += antiTheft.statusChanged() }
+        test.runCurrent()
+    }
+
+    /** The command connection opens: the query it makes. */
+    fun connectionOpens() {
+        scope.launch { refreshResults += antiTheft.refresh() }
+        test.runCurrent()
+    }
+
+    /** The panel activates until T0+[endsAt]: the server answers so and the notice arrives. */
+    fun activate(endsAt: Long) {
+        answerActive(endsAt)
+        notice()
+    }
+
+    /** The panel deactivates: the server answers inactive and the notice arrives. */
+    fun deactivate() {
+        answerInactive()
+        notice()
+    }
+
+    /** Whether the only open active request is the high-frequency one of [kind]. */
+    fun inHighFrequency(kind: RequestKind = RequestKind.HIGH): Boolean =
+        tracking.activeRequests.map { it.isHighFrequency(kind) } == listOf(true)
+
+    /** Whether any high-frequency request was ever opened. */
+    fun everHighFrequency(): Boolean = tracking.opened.any { it.isHighFrequency(it.kind) }
+
+    /** The closed requests so far. */
+    fun closedCount(): Int = tracking.events.count { it is TrackingEvent.Closed }
+
+    /** The `state` of every sample's `tracking` the server received, in order. */
+    fun serverStates(): List<String?> =
+        serverTrackings().map { (it as? JsonObject)?.get("state")?.jsonPrimitive?.content }
 }
+
+/** The device name of the anti-theft status route in the harness (fake). */
+const val STATUS_DEVICE = "device-example-1"
+
+/** The high-frequency request (#146): 30 s, no minimum distance, no minimum interval; HIGH with Play services. */
+fun ActiveRequest.isHighFrequency(kind: RequestKind = RequestKind.HIGH): Boolean =
+    this.kind == kind && (kind == RequestKind.HIGH || kind == RequestKind.GPS) && intervalMs == 30_000L &&
+        minDistanceM == 0.0 && minIntervalMs == null
 
 /** Rules shared by the tracking tests: a temporary folder for the files directory and the local test server. */
 abstract class TrackingTestBase {
@@ -355,7 +452,16 @@ abstract class TrackingTestBase {
         permissions: Array<String> = WITH_RECOGNITION,
         playServices: Boolean = true,
         source: FakeLocationSource = hiAfter5s(),
-    ) = TrackingHarness(this, tmp.newFolder(), server, FakePermissionState(*permissions), playServices, source)
+        antiTheft: Boolean = false,
+    ) = TrackingHarness(
+        this,
+        tmp.newFolder(),
+        server,
+        FakePermissionState(*permissions),
+        playServices,
+        source,
+        withAntiTheft = antiTheft,
+    )
 
     /** One run in its own virtual time starting at T0, returning what [block] observed; a case may have several. */
     fun <T> run(block: TestScope.() -> T): T {

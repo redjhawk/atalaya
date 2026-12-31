@@ -129,6 +129,41 @@ class LogPrivacyTest : TrackingTestBase() {
     }
 
     @Test
+    fun `TC-068 entering, renewing and leaving high-frequency tracking logs no coordinate`() {
+        val captured = ByteArrayOutputStream()
+        val out = System.out
+        val err = System.err
+        val capture = PrintStream(captured, true, "UTF-8")
+        val outcome = try {
+            System.setOut(capture)
+            System.setErr(capture)
+            run {
+                val d = device(antiTheft = true)
+                d.start(BOOT)
+                d.at(60_000)
+                d.activate(3_600_000)
+                val entered = d.inHighFrequency()
+                (1..4).forEach { k ->
+                    d.at(60_000L + 30_000L * k)
+                    d.active(Pos(10.123 + 0.0001 * k, 20.456))
+                }
+                d.activate(7_200_000)
+                d.at(300_000)
+                d.passive(Pos(10.125, 20.456))
+                d.deactivate()
+                entered to d.serverFixes().size
+            }
+        } finally {
+            System.setOut(out)
+            System.setErr(err)
+        }
+        val text = captured.toString("UTF-8")
+        val found = listOf("10.12", "20.45", "1012", "2045").filter { it in text }
+
+        assertEquals((true to 5) to emptyList<String>(), outcome to found)
+    }
+
+    @Test
     fun `TC-276 reporting the tracking state logs no coordinate`() {
         val captured = ByteArrayOutputStream()
         val out = System.out

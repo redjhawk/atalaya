@@ -1,0 +1,10 @@
+[
+  {
+    "id": "R2-01",
+    "blocking": true,
+    "fix": "code",
+    "reason": "Verified: the PR diff still rewrites the TS-ATTRACK-005 row of technical.md (outside the code stage's editable paths) from 'after acks.flush and acks.pending' to 'before acks.pending', and the code follows the edited order. The specified order is the main version; the code must match it and the spec edit must be reverted.",
+    "followup": "none",
+    "todo": "Restore the TS-ATTRACK-005 row in docs/specifications/locator-anti-theft-tracking/technical.md to its main version (git show main:<path>), and in CommandChannel.kt Listener.onOpen move the anti-theft query after `acks.pending(...)?.forEach { execute(...) }`."
+  }
+]

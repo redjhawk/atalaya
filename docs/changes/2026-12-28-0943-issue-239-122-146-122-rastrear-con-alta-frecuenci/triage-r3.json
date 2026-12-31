@@ -1,0 +1,4 @@
+[
+  {"id": "R3-01", "blocking": true, "fix": "code", "reason": "git diff main shows the PR rewrites TS-ATTRACK-005 and the CommandChannel.kt section of the fixed technical.md to 'before acks.pending', which is outside the code stage's editable paths and changes the spec to fit the code. Both edits must be reverted to main.", "followup": "none"},
+  {"id": "R3-02", "blocking": true, "fix": "code", "reason": "CommandChannel.kt onOpen calls antiTheftStatus?.statusChanged() at line 246, before acks.pending(...)?.forEach at line 249; TS-ATTRACK-005 on main requires the query after acks.flush and acks.pending. Move the call after the pending loop.", "followup": "none"}
+]

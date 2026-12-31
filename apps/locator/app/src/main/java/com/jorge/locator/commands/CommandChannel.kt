@@ -46,6 +46,11 @@ interface AntiTheftCommandHandler {
     suspend fun reload(): Boolean
 }
 
+/** Runs `ANTI_THEFT_CHANGED`: asks the server for the anti-theft state; `true` when a valid answer was applied. */
+interface AntiTheftStatusHandler {
+    suspend fun statusChanged(): Boolean
+}
+
 fun interface Cancellable {
     fun cancel()
 }
@@ -99,6 +104,10 @@ class CommandChannel(
 
     @Volatile
     var antiTheft: AntiTheftCommandHandler? = null
+
+    /** The `ANTI_THEFT_CHANGED` handler, also asked on every connection open. */
+    @Volatile
+    var antiTheftStatus: AntiTheftStatusHandler? = null
 
     private var running = false
     private var socket: WebSocket? = null
@@ -201,6 +210,7 @@ class CommandChannel(
                 RELOAD_LOCK_SCHEDULES -> kiosk?.reloadSchedules() ?: false
                 UPDATE_CALL_POLICY -> calls?.updatePolicy() ?: false
                 RELOAD_ANTI_THEFT -> antiTheft?.reload() ?: false
+                ANTI_THEFT_CHANGED -> antiTheftStatus?.statusChanged() ?: false
                 else -> false
             }
             val status = if (carried) OK else ERROR
@@ -235,6 +245,8 @@ class CommandChannel(
                 // Commands left pending while the connection was down (#32). The server also sends its pending
                 // commands over the new connection; each one is delivered once, by one of the two.
                 acks.pending(base, id)?.forEach { execute(it, mine, base, id) }
+                // The anti-theft state is asked on every connection open (#146).
+                antiTheftStatus?.statusChanged()
             }
         }
 
@@ -264,6 +276,7 @@ class CommandChannel(
         const val RELOAD_LOCK_SCHEDULES = "RELOAD_LOCK_SCHEDULES"
         const val UPDATE_CALL_POLICY = "UPDATE_CALL_POLICY"
         const val RELOAD_ANTI_THEFT = "RELOAD_ANTI_THEFT"
+        const val ANTI_THEFT_CHANGED = "ANTI_THEFT_CHANGED"
         const val OK = "ok"
         const val ERROR = "error"
         private const val NORMAL_CLOSURE = 1000

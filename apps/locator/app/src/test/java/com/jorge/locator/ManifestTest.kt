@@ -236,6 +236,30 @@ class ManifestTest {
     }
 
     @Test
+    fun `TC-069 high-frequency tracking adds no permission to the list on main`() {
+        val expected = listOf(
+            "ACCESS_FINE_LOCATION",
+            "ACCESS_COARSE_LOCATION",
+            "ACCESS_BACKGROUND_LOCATION",
+            "FOREGROUND_SERVICE",
+            "FOREGROUND_SERVICE_LOCATION",
+            "INTERNET",
+            "ACCESS_NETWORK_STATE",
+            "RECEIVE_BOOT_COMPLETED",
+            "POST_NOTIFICATIONS",
+            "ACTIVITY_RECOGNITION",
+            "SCHEDULE_EXACT_ALARM",
+            "SYSTEM_ALERT_WINDOW",
+            "READ_CONTACTS",
+            "SEND_SMS",
+            "CALL_PHONE",
+            "ANSWER_PHONE_CALLS",
+        ).map { "android.permission.$it" }.toSet()
+
+        assertEquals(expected, declaredPermissions(mergedXml()))
+    }
+
+    @Test
     fun `TC-161 fixture with exactly the allowed permissions is accepted`() {
         assertEquals(emptyList<String>(), checkManifest(fixture()))
     }

@@ -1,0 +1,34 @@
+[
+  {
+    "file": "docs/specifications/locator-anti-theft-tracking/technical.md",
+    "line": 38,
+    "category": "spec",
+    "body": "The implementation commit 76ae48b rewrote TS-ATTRACK-005 and the CommandChannel section of the technical specification. Before, the spec said the open-time query runs \"after `acks.flush` and `acks.pending`\" and calls `antiTheft?.refresh()`. Now it says the query runs \"before `acks.pending`\" and that pending commands run one after another through `carryOutAndAck` instead of `execute`. The code stage may only edit `apps/locator/app/src/**` and `apps/locator/README.md`, and the specification is the owner's input. Here the implementation changed the spec so the spec matches the code. The new order may well be better: the state is fresh before a pending ANTI_THEFT_CHANGED runs. But it also changes how all pending commands are run, from parallel to sequential (CommandChannel.kt onOpen), and nobody signed off on that through the specification stage. Fix: revert the technical.md edit in this PR and send the ordering change back to the technical-specification stage for approval, or have a human confirm the rewritten TS-ATTRACK-005 before merge.",
+    "axis": "spec",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/tracking/TrackingStatus.kt",
+    "line": 6,
+    "category": "nit",
+    "body": "Three adjacent Boolean parameters (location, highFrequency, reduced) are easy to transpose at call sites. Judgement call: pass named arguments at the call in LocationServiceCore.trackingState(), or group them.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/foreground/LocationServiceCore.kt",
+    "line": 215,
+    "category": "readability",
+    "body": "applyMode(initial: Boolean = false) is a flag argument that changes whether the change is reported. Judgement call: have watchAntiTheft() set `highFrequency` and call tracker.setHighFrequency directly, so applyMode needs no flag.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/foreground/LocationServiceCore.kt",
+    "line": 230,
+    "category": "nit",
+    "body": "`known.isActiveAt(now) || endsAt == null` checks endsAt twice, because isActiveAt already implies endsAt != null. Judgement call: read `val endsAt = known.endsAt ?: return` first, or give AntiTheftState a non-null accessor, so there is one null check.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]

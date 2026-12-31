@@ -34,11 +34,11 @@ class AndroidTrackingLocation(private val context: Context, private val playServ
                 val listener = LocationListener { onReading(it.toRawReading()) }
                 val platformRequest = PlatformRequest.Builder(request.intervalMs)
                     .setMinUpdateDistanceMeters(request.minDistanceM.toFloat())
-                    .setQuality(PlatformRequest.QUALITY_BALANCED_POWER_ACCURACY)
+                    .setQuality(platformQualityOf(request.kind))
                     .apply { request.minIntervalMs?.let { setMinUpdateIntervalMillis(it) } }
                     .build()
                 manager.requestLocationUpdates(
-                    LocationManager.NETWORK_PROVIDER,
+                    platformProviderOf(request.kind),
                     platformRequest,
                     context.mainExecutor,
                     listener,
@@ -79,6 +79,14 @@ class AndroidTrackingLocation(private val context: Context, private val playServ
 }
 
 private val FUSED_KINDS = setOf(RequestKind.BALANCED, RequestKind.HIGH)
+
+/** The platform provider of a request that does not go to the fused client: `gps` only for `GPS`. */
+internal fun platformProviderOf(kind: RequestKind): String =
+    if (kind == RequestKind.GPS) LocationManager.GPS_PROVIDER else LocationManager.NETWORK_PROVIDER
+
+/** The platform quality of a request that does not go to the fused client: high accuracy only for `GPS`. */
+internal fun platformQualityOf(kind: RequestKind): Int =
+    if (kind == RequestKind.GPS) PlatformRequest.QUALITY_HIGH_ACCURACY else PlatformRequest.QUALITY_BALANCED_POWER_ACCURACY
 
 /** The fused request for an [ActiveRequest]: high accuracy for `HIGH`, balanced power otherwise. */
 internal fun ActiveRequest.toFusedRequest(): FusedRequest =
