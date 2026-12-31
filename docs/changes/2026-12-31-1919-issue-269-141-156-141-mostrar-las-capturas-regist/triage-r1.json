@@ -1,0 +1,23 @@
+[
+  {
+    "id": "R1-01",
+    "blocking": false,
+    "reason": "testcases.md TC-001 scopes the search explicitly to `agent/module/*.sh` and `agent/module/lib/*.sh`, which the test reads; the module has no deeper lib directory today, so nothing escapes the check now.",
+    "followup": "note",
+    "todo": "TC-001 in `agent/tests/run.sh:1777` reads only one level of `lib/`. Consider searching with `find \"$module\" -name '*.sh'` like `network_hits` so a future `lib/sub/*.sh` is covered, plus a planted-fragment mutation case."
+  },
+  {
+    "id": "R1-02",
+    "blocking": false,
+    "reason": "TC-005 in testcases.md asks to prove that no new fake Android command was needed, and the test does that; it is coupled to the harness, but it matches the agreed test case and does not hide a bug.",
+    "followup": "note",
+    "todo": "TC-005 at `agent/tests/run.sh:1811` pins the exact list of fakes in `$WORK/bin` and will need editing whenever a later change adds a fake. Consider dropping it in a later change, since a missing fake already fails the suite."
+  },
+  {
+    "id": "R1-03",
+    "blocking": false,
+    "reason": "The terms are exactly the route fragments that testcases.md TC-001 lists, and comment lines are already excluded; no current line matches, and a future false positive would show up as a visible test failure, not a silent bug.",
+    "followup": "note",
+    "todo": "TC-001 at `agent/tests/run.sh:1776` matches broad words (`captures`, `bursts`). If a future log message trips it, narrow the terms to route-shaped strings such as `/bursts` or `anti-theft/`."
+  }
+]
