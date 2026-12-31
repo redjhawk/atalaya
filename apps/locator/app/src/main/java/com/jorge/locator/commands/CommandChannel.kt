@@ -118,6 +118,10 @@ class CommandChannel(
     @Volatile
     var alarm: AlarmCommandHandler? = null
 
+    /** Runs, off the main thread, each time a connection opens: kept alarm reports are resent. */
+    @Volatile
+    var onOpened: (() -> Unit)? = null
+
     private var running = false
     private var socket: WebSocket? = null
     private var generation = 0
@@ -262,6 +266,7 @@ class CommandChannel(
                 state = ChannelState.CONNECTED
                 failures = 0
             }
+            scope.launch { onOpened?.invoke() }
             scope.launch {
                 acks.flush(base, id)
                 // Commands left pending while the connection was down (#32). The server also sends its pending
