@@ -1,0 +1,10 @@
+[
+  {
+    "file": "agent/tests/run.sh",
+    "line": 1780,
+    "category": "nit",
+    "body": "The TC-002 grep pattern `getprop[^|;]*(imei|iccid|sim)` is case-sensitive and matches substrings such as `simple`. It can miss `IMEI` and can match unrelated words. Add -i and word-ish boundaries, for example `-iE`, if false positives or misses matter.",
+    "axis": "standards",
+    "id": "R1-01"
+  }
+]
