@@ -1770,6 +1770,18 @@ for term in 'anti-theft-alerts' 'RELOAD_ANTI_THEFT' 'pending' 'activation_id' 'n
         "$(cat "$module"/*.sh "$module"/lib/*.sh | grep -F -- "$term" || true)"
 done
 
+# #265 (contract device-info): the agent takes no part in REQUEST_DEVICE_INFO; it never sends a reply, never gathers
+# SIM or IMEI identifiers and never handles the command.
+check "#265 TC-001 the module never talks to the network" "" "$(network_hits "$module")"
+check "#265 TC-001 no script or .prop of the module mentions the /device-info/ route" "" \
+    "$(grep -rF -- '/device-info/' "$module" || true)"
+check "#265 TC-002 the module never captures" "" "$(capture_hits "$module")"
+check "#265 TC-002 the module never reads IMEI, ICCID or the SIM number" "" \
+    "$(grep -rE 'iphonesubinfo|telephony\.registry|getprop[^|;]*(imei|iccid|sim)' "$module" || true)"
+for term in 'REQUEST_DEVICE_INFO' 'request_id'; do
+    check "#265 TC-003 the module never mentions $term" "" "$(grep -rF -- "$term" "$module" || true)"
+done
+
 # ---- documentation (#215) ----
 
 check "TC-023 the README says the suite runs under busybox sh, also with standalone applets" "yes" \
