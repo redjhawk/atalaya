@@ -302,6 +302,8 @@ El objeto **número de aviso** tiene exactamente `name` y `number` (E.164):
 - **FR-ANTIALERT-058**: Cada entrada del listado de devices y la página del mapa tienen un enlace «Modo antirrobo» a
   `/anti-theft-mode/{device}`; la página tiene un enlace «← Mapa» a `/map/{device}`.
 
+Desde #199 la página tiene además el bloque «Alarma» (FR-ALARM-044 a FR-ALARM-047); la alarma no produce avisos.
+
 ### Estado y acciones
 
 - **FR-ANTIALERT-059**: La página muestra si el modo está activo y hasta cuándo: «Activo hasta HH:MM» (fin en la zona
