@@ -8,5 +8,6 @@
     "server",
     "locator",
     "agent"
-  ]
+  ],
+  "contract": "docs/specifications/burst-panel/contract.md"
 }
