@@ -2,8 +2,9 @@
 
 // The anti-theft mode page of a device (#151): its state and the actions
 // activate, renew and deactivate; its alert numbers (a form sent whole);
-// and the alerts of the most recent activation. State and alerts are
-// refreshed every 10 s while the tab is visible; the form is never touched
+// the alerts of the most recent activation; and the device information
+// (#204). State, alerts and information are refreshed every 10 s while the
+// tab is visible; the form is never touched
 // by a refresh. Built with DOM nodes and textContent only.
 (() => {
   const REFRESH_EVERY = 10000;
@@ -89,10 +90,14 @@
       (typeof body.activation === 'object' && Number.isFinite(body.activation.ends_at));
   }
 
+  let modeActive = false;
+
   function renderState(body) {
+    modeActive = body.activation !== null;
     show('state', body.activation === null
       ? 'Inactivo'
       : 'Activo hasta ' + formatTime(body.activation.ends_at));
+    renderDeviceInfo();
   }
 
   /** Loads the state; returns whether it was shown. */
@@ -135,7 +140,7 @@
     } catch {
       // The failure message is already set.
     }
-    if (done) await Promise.all([loadState(), loadAlerts()]);
+    if (done) await Promise.all([loadState(), loadAlerts(), loadDeviceInfo()]);
     show('action-status', message);
     acting = false;
     for (const id of ACTIONS) byId(id).disabled = false;
@@ -347,7 +352,127 @@
     return false;
   }
 
-  // Refresh: every 10 s while the tab is visible, state and alerts only.
+  // Device information: the current request, the last reply and «Pedir
+  // información», shown only while the mode is active.
+
+  const REQUEST_TEXT = {
+    pending: 'Información: pendiente',
+    answered: 'Información: recibida',
+    error: 'Información: el device no pudo darla',
+  };
+  const NETWORK_TEXT = { wifi: 'wifi', mobile: 'datos móviles' };
+  const NOT_AVAILABLE = 'no disponible';
+
+  /** The text of a request's state; `null` when none was made. */
+  function requestText(request) {
+    if (request === null) return 'Información: sin pedir';
+    return REQUEST_TEXT[request.status] ?? 'Información: ' + request.status;
+  }
+
+  /** `dd/mm/aaaa` and `hh:mm:ss` of `ms` in the browser's zone. */
+  function dateAndTime(ms) {
+    const date = new Date(ms);
+    return {
+      day: pad(date.getDate()) + '/' + pad(date.getMonth() + 1) + '/' + date.getFullYear(),
+      time: pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds()),
+    };
+  }
+
+  const datum = (value, text = (v) => String(v)) =>
+    value === null || value === undefined ? NOT_AVAILABLE : text(value);
+
+  const yesNo = (value) => (value ? 'sí' : 'no');
+
+  /** The lines of the last reply; one line when none was received. */
+  function replyLines(reply) {
+    if (reply === null) return ['Sin información recibida'];
+    const battery = reply.battery ?? {};
+    const network = reply.network ?? {};
+    const sim = reply.sim ?? {};
+    const { day, time } = dateAndTime(reply.received_at);
+    return [
+      'Recibida el ' + day + ' a las ' + time,
+      'Batería: ' + datum(battery.level, (v) => v + ' %'),
+      'Cargando: ' + datum(battery.charging, yesNo),
+      'Red: ' + datum(network.type, (v) => NETWORK_TEXT[v] ?? v),
+      'Tipo de red: ' + datum(network.generation),
+      'Operador: ' + datum(reply.operator),
+      'SIM: ' + datum(sim.inserted, (v) => (v ? 'insertada' : 'no insertada')),
+      'ICCID: ' + datum(sim.iccid),
+      'Número: ' + datum(sim.number),
+      'IMEI: ' + datum(reply.imei),
+    ];
+  }
+
+  let deviceInfo = null;
+  let asking = false;
+
+  function renderDeviceInfo() {
+    byId('device-info-request').hidden = !modeActive;
+    if (deviceInfo === null) return;
+    show('device-info-state', requestText(deviceInfo.request));
+    const list = byId('device-info-reply');
+    list.replaceChildren(...replyLines(deviceInfo.reply).map((line) => {
+      const li = document.createElement('li');
+      li.textContent = line;
+      return li;
+    }));
+    list.hidden = false;
+  }
+
+  function isDeviceInfo(body) {
+    return body && typeof body === 'object' && 'request' in body && 'reply' in body;
+  }
+
+  /** Loads the device information; returns whether it was shown. */
+  async function loadDeviceInfo() {
+    const result = await read(base + '/device-info');
+    if (unknown) return false;
+    if (result.kind === 'unknown') {
+      setUnknown();
+      return false;
+    }
+    if (result.kind === 'ok' && isDeviceInfo(result.body)) {
+      deviceInfo = { request: result.body.request, reply: result.body.reply };
+      renderDeviceInfo();
+      show('device-info-status', '');
+      return true;
+    }
+    show('device-info-status', 'No se pudo cargar la información del device');
+    return false;
+  }
+
+  async function askDeviceInfo() {
+    if (asking) return;
+    asking = true;
+    const askButton = byId('device-info-request');
+    const focused = document.activeElement === askButton;
+    askButton.disabled = true;
+    show('device-info-ask-status', '');
+    let message = 'No se pudo pedir la información';
+    try {
+      const response = await fetch(base + '/device-info/request', { method: 'POST' });
+      if (response.status === 200 || response.status === 201) {
+        const request = await response.json();
+        deviceInfo = { request, reply: deviceInfo === null ? null : deviceInfo.reply };
+        renderDeviceInfo();
+        message = '';
+      } else if (response.status === 409) {
+        message = (await response.text()).trim();
+      } else if (response.status === 404) {
+        setUnknown();
+        message = '';
+      }
+    } catch {
+      // The failure message is already set.
+    }
+    show('device-info-ask-status', message);
+    asking = false;
+    askButton.disabled = false;
+    if (focused && !askButton.hidden) askButton.focus();
+  }
+
+  // Refresh: every 10 s while the tab is visible; the form is never touched.
 
   let timer = null;
   let refreshing = false;
@@ -355,7 +480,7 @@
   async function refresh() {
     if (refreshing || unknown || document.visibilityState !== 'visible') return;
     refreshing = true;
-    const [state, alerts] = await Promise.all([loadState(), loadAlerts()]);
+    const [state, alerts] = await Promise.all([loadState(), loadAlerts(), loadDeviceInfo()]);
     refreshing = false;
     if (unknown) return;
     show('refresh-status', state && alerts ? '' : 'No se pudo actualizar la página.');
@@ -368,8 +493,9 @@
   for (const id of ACTIONS) byId(id).addEventListener('click', () => act(id));
   byId('add-number').addEventListener('click', addNumber);
   byId('save-numbers').addEventListener('click', save);
+  byId('device-info-request').addEventListener('click', askDeviceInfo);
 
-  Promise.all([loadState(), loadNumbers(), loadAlerts()]).then(() => {
+  Promise.all([loadState(), loadNumbers(), loadAlerts(), loadDeviceInfo()]).then(() => {
     if (unknown) return;
     byId('loading').hidden = true;
     timer = setInterval(refresh, REFRESH_EVERY);
