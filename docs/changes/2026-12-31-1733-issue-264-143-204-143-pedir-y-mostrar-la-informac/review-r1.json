@@ -1,0 +1,34 @@
+[
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/deviceinfo/DeviceInfo.kt",
+    "line": 60,
+    "category": "simplify",
+    "body": "objectOf takes vararg Pair<String, Any?> and dispatches on runtime type (primitive obsession, silently drops unsupported types). Suggest typed helpers or building with buildJsonObject and put(key, value) for non-null values.",
+    "axis": "standards",
+    "id": "R1-01"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/deviceinfo/DeviceInfo.kt",
+    "line": 80,
+    "category": "readability",
+    "body": "The `simId` lambda (a lambda taking a lambda, closing over `inserted`) is hard to read. Suggest a small named private function `simText(inserted, read)`.",
+    "axis": "standards",
+    "id": "R1-02"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/deviceinfo/DeviceInfo.kt",
+    "line": 120,
+    "category": "nit",
+    "body": "Magic status codes 200/201 and the 15_000 timeout. Suggest named constants. Also `catch (e: Exception)` in `safely` catches CancellationException and leaves `e` unused; not a problem as the reads are not suspending, but rename it to `_` or narrow it.",
+    "axis": "standards",
+    "id": "R1-03"
+  },
+  {
+    "file": "apps/locator/app/src/main/java/com/jorge/locator/deviceinfo/AndroidDeviceInfoSource.kt",
+    "line": 52,
+    "category": "readability",
+    "body": "The `generation()` mapping lists many NETWORK_TYPE constants across wrapped lines, which is hard to scan. Suggest one constant set per generation, or one line per branch.",
+    "axis": "standards",
+    "id": "R1-04"
+  }
+]
