@@ -232,6 +232,9 @@ evitar ambigüedad y verbosidad. Si un concepto no está aquí, se añade antes 
 - **archivo de la ráfaga** (*burst file*): cada uno de los tres de una ráfaga, `front_photo` (foto frontal),
   `back_photo` (foto trasera) y `audio`; llegan después del registro de la ráfaga, cada uno en su petición. Evitar
   *adjunto*, *media*.
+- **página de capturas** (*captures page*): página del panel de un device (`/anti-theft-captures/{device}`, título
+  «Capturas») con todas sus ráfagas registradas, de la más reciente a la más antigua, con fecha, hora, ubicación, fotos
+  y audio (#156). No es el historial del modo (por activación, con selección y descarga). Evitar *galería*, *media*.
 - **renovación**: acción explícita que da al modo antirrobo otra hora desde ese momento; sin límite
   de renovaciones, cada una registrada y avisada.
 - **activación del modo antirrobo** (*anti-theft activation*): periodo del modo antirrobo de un device, desde que se

@@ -1,0 +1,13 @@
+{
+  "issue": 156,
+  "stage": "split",
+  "round": 0,
+  "series_start": 0,
+  "pr": 266,
+  "components": [
+    "server",
+    "locator",
+    "agent"
+  ],
+  "contract": "docs/specifications/burst-panel/contract.md"
+}

@@ -302,6 +302,7 @@ El objeto **número de aviso** tiene exactamente `name` y `number` (E.164):
 - **FR-ANTIALERT-058**: Cada entrada del listado de devices y la página del mapa tienen un enlace «Modo antirrobo» a
   `/anti-theft-mode/{device}`; la página tiene un enlace «← Mapa» a `/map/{device}`.
 
+Desde #156 la página tiene además un enlace «Capturas» a la página de capturas (FR-BURSTPANEL-012).
 Desde #199 la página tiene además el bloque «Alarma» (FR-ALARM-044 a FR-ALARM-047); la alarma no produce avisos.
 Desde #204 tiene también el bloque «Información del device» (FR-DEVINFO-034 a FR-DEVINFO-038); pedir la información no
 produce avisos.
